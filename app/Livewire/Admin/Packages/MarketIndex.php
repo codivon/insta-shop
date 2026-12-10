@@ -10,6 +10,7 @@ use App\Models\PackagePurchase;
 use App\Services\PackageApiException;
 use App\Support\Fmt;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -147,7 +148,14 @@ class MarketIndex extends Component
             $this->packages = $this->cachedPackages();
             $this->paginationMeta = [];
         } catch (Throwable $e) {
-            $this->apiError = 'خواندن فهرست پکیج‌ها ناموفق بود.';
+            // v0.34.2 — surface the REAL failure (e.g. a DB cache-write error
+            // was silently wiping a successful listing before) + log it
+            Log::error('Package market listing failed', [
+                'class' => get_class($e),
+                'error' => $e->getMessage(),
+            ]);
+
+            $this->apiError = 'خواندن فهرست پکیج‌ها ناموفق بود: '.$e->getMessage();
             $this->packages = [];
         }
 
@@ -158,39 +166,99 @@ class MarketIndex extends Component
         ];
     }
 
-    /** Persist fresh catalog rows into packages_cache (offline fallback). */
+    /**
+     * Persist fresh catalog rows into packages_cache (offline fallback).
+     *
+     * v0.34.2 — a single bad row or a DB write failure (e.g. a utf8mb3
+     * table/connection refusing the 4-byte emoji the marketplace puts in
+     * descriptions) must NEVER break the market listing: rows are sanitized
+     * to the schema limits, stored 3-byte-safe and every write is guarded
+     * individually — the live catalog always comes from the API, the cache
+     * is only the offline bonus.
+     */
     protected function cacheCatalog(array $packages): void
     {
         foreach ($packages as $package) {
-            $slug = (string) ($package['slug'] ?? '');
+            if (! is_array($package)) {
+                continue;
+            }
+
+            $slug = (string) self::safeText($package['slug'] ?? '', 255, '');
 
             if ($slug === '') {
                 continue;
             }
 
-            $versions = collect($package['active_versions'] ?? [])
-                ->pluck('version')
-                ->filter()
-                ->values()
-                ->all();
+            try {
+                $versions = collect(is_array($package['active_versions'] ?? null) ? $package['active_versions'] : [])
+                    ->pluck('version')
+                    ->filter()
+                    ->values()
+                    ->all();
 
-            PackageCache::query()->updateOrCreate(
-                ['slug' => $slug],
-                [
-                    'name' => $package['name'] ?? $slug,
-                    'description' => $package['description'] ?? null,
-                    'latest_version' => (string) ($package['latest_version']['version'] ?? ($versions[0] ?? '1.0.0')),
-                    'author' => $package['author'] ?? null,
-                    'category' => (string) ($package['category'] ?? ''),
-                    'thumbnail' => $package['thumbnail'] ?? ($package['thumbnail_url'] ?? null),
-                    'price' => (int) ($package['price'] ?? 0),
-                    'is_free' => (bool) ($package['is_free'] ?? ((int) ($package['price'] ?? 0) === 0)),
-                    'meta' => $package,
-                    'versions' => $versions,
-                    'fetched_at' => now(),
-                ],
-            );
+                PackageCache::query()->updateOrCreate(
+                    ['slug' => $slug],
+                    [
+                        'name' => (string) self::safeText($package['name'] ?? $slug, 255, $slug),
+                        'description' => self::safeText($package['description'] ?? null, 60000, cutBytes: true),
+                        'latest_version' => (string) self::safeText((string) ($package['latest_version']['version'] ?? ($versions[0] ?? '1.0.0')), 50, '1.0.0'),
+                        'author' => self::safeText($package['author'] ?? null, 255),
+                        'category' => self::safeText((string) ($package['category'] ?? ''), 255),
+                        'thumbnail' => self::safeText($package['thumbnail'] ?? ($package['thumbnail_url'] ?? null), 255),
+                        'price' => (int) ($package['price'] ?? 0),
+                        'is_free' => (bool) ($package['is_free'] ?? ((int) ($package['price'] ?? 0) === 0)),
+                        'meta' => self::safeArray($package),
+                        'versions' => collect($versions)->map(fn ($v) => (string) self::safeText((string) $v, 50, ''))->all(),
+                        'fetched_at' => now(),
+                    ],
+                );
+            } catch (Throwable $e) {
+                // offline cache is a bonus, never a requirement
+                Log::warning('Package cache write failed', ['slug' => $slug, 'error' => $e->getMessage()]);
+            }
         }
+    }
+
+    /**
+     * 3-byte-safe text within a character limit. Strips astral-plane
+     * characters (emoji) that utf8mb3 columns reject, and optionally
+     * byte-cuts (mb_strcut) for TEXT-sized columns.
+     */
+    protected static function safeText($value, int $limit, ?string $fallback = null, bool $cutBytes = false): ?string
+    {
+        $text = is_scalar($value) ? (string) $value : '';
+
+        $text = (string) preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $text);
+
+        if ($text !== '') {
+            $text = $cutBytes
+                ? mb_strcut($text, 0, max($limit, 1), 'UTF-8')
+                : mb_substr($text, 0, max($limit, 1));
+        }
+
+        if ($text === '') {
+            return $fallback;
+        }
+
+        return $text;
+    }
+
+    /** Recursively strip astral-plane chars so utf8mb3 JSON columns accept the payload. */
+    protected static function safeArray(array $data): array
+    {
+        $clean = [];
+
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $clean[$key] = self::safeArray($value);
+            } elseif (is_string($value)) {
+                $clean[$key] = (string) preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $value);
+            } else {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $clean;
     }
 
     /** Offline listing from the local cache table. */

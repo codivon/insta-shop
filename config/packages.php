@@ -19,6 +19,10 @@ return [
 
     'api' => [
         'base_url' => env('PACKAGES_API_URL', 'https://update.weblak.ir'),
+        // v0.34.2 — optional canonical domain sent as X-Project-Url; set it
+        // when a CDN/proxy makes request()->root() differ from the domain
+        // registered on the marketplace server (empty = request()->root()).
+        'project_url' => env('PACKAGES_PROJECT_URL'),
         'token' => env('PACKAGES_API_TOKEN'),
         'project_key' => env('PACKAGES_API_PROJECT_KEY'),
         // budget for in-page calls (list/detail) — never block a page load

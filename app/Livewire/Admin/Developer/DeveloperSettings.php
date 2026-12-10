@@ -5,15 +5,22 @@ namespace App\Livewire\Admin\Developer;
 use App\Livewire\Admin\Concerns\GuardsSuperAdmin;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Setting;
+use App\Services\PackageApiException;
+use App\Services\PackageApiService;
 use App\Support\ActivityLogger;
 use App\Support\BotTrap;
 use App\Support\EnvEditor;
+use App\Support\Fmt;
+use App\Support\JDate;
 use App\Support\MigrationInspector;
 use App\Support\Phone;
 use App\Support\SchemaReady;
+use App\Support\Version;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -78,6 +85,11 @@ class DeveloperSettings extends Component
     public string $packagesProjectKey = '';
 
     public bool $savingPackageKeys = false;
+
+    /** v0.34.2 — نتیجهٔ «تست اتصال به بازار» (ok/message/detail/subscription). */
+    public ?array $packagesTestResult = null;
+
+    public bool $testingPackages = false;
 
     /* ── Migrations ── */
     public bool $runningMigrations = false;
@@ -359,7 +371,9 @@ class DeveloperSettings extends Component
 
     public function currentVersion(): string
     {
-        return (string) config('instashop.version', '0.0.0');
+        // v0.34.2 — read straight from the config/app.php FILE so a cached
+        // config can never freeze the «نسخهٔ نصبشده» stamp (was stuck 0.21.4).
+        return Version::code();
     }
 
     protected function cachedUpdateInfo(): ?array
@@ -409,7 +423,7 @@ class DeveloperSettings extends Component
 
         $latest = ltrim($data['tag'], 'vV');
 
-        $data['newer'] = $latest !== '' && version_compare($latest, (string) config('instashop.version'), '>');
+        $data['newer'] = $latest !== '' && version_compare($latest, Version::code(), '>');
 
         return $data;
     }
@@ -541,6 +555,72 @@ class DeveloperSettings extends Component
         session()->flash('admin-developer-flash', $token !== ''
             ? 'کلیدهای بازار پکیج‌ها ذخیره شد — بازار از این پس با این اعتبارنامه‌ها کار می‌کند.'
             : 'کلیدهای بازار پکیج‌ها پاک شد (در صورت تنظیم، مقدار .env به‌عنوان جایگزین استفاده می‌شود).');
+    }
+
+    /**
+     * v0.34.2 — «تست اتصال به بازار پکیج‌ها»: یک درخواست واقعیِ سبک به
+     * سرور مرکزی می‌زند و دقیقاً می‌گوید چه شد — تعداد پکیج‌ها و وضعیت
+     * اشتراک در موفقیت، یا کلاس + متن استثنا در شکست. همان خطایی که کاربر
+     * در صفحهٔ بازار می‌بیند را بدون نیاز به دسترسی سرور نشان می‌دهد.
+     */
+    public function testPackagesConnection(): void
+    {
+        $this->testingPackages = true;
+        $this->packagesTestResult = null;
+
+        try {
+            $api = app(PackageApiService::class);
+
+            if (! $api->configured()) {
+                $this->packagesTestResult = [
+                    'ok' => false,
+                    'message' => 'اعتبارنامه‌ها کامل نیستند — «شماره سفارش (توکن آپدیت‌کننده)» را وارد و ذخیره کنید.',
+                ];
+            } else {
+                $response = $api->listPackages(['per_page' => 1]);
+
+                $meta = is_array($response['meta'] ?? null) ? $response['meta'] : [];
+                $total = (int) ($meta['total'] ?? count($response['data'] ?? []));
+                $subscription = is_array($response['subscription_summary'] ?? null) ? $response['subscription_summary'] : null;
+
+                $this->packagesTestResult = [
+                    'ok' => true,
+                    'message' => 'اتصال به سرور بازار برقرار شد — '.Fmt::fa($total).' پکیج در بازار ثبت شده است.',
+                    'subscription' => $subscription
+                        ? (($subscription['plan_name'] ?? '') !== '' ? $subscription['plan_name'] : 'اشتراک فعال')
+                        : null,
+                    'subscription_expires' => filled($subscription['expires_at'] ?? null)
+                        ? $this->jexpirySafe($subscription['expires_at'])
+                        : null,
+                ];
+            }
+        } catch (PackageApiException $e) {
+            $this->packagesTestResult = [
+                'ok' => false,
+                'message' => $e->getMessage(),
+                'detail' => $e->unreachable ? 'نوع: عدم دسترسی به سرور (شبکه/SSL/DNS)' : 'نوع: پاسخ رد شدهٔ سرور',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Packages market connection test failed', ['class' => get_class($e), 'error' => $e->getMessage()]);
+
+            $this->packagesTestResult = [
+                'ok' => false,
+                'message' => $e->getMessage(),
+                'detail' => 'کلاس خطا: '.class_basename($e),
+            ];
+        }
+
+        $this->testingPackages = false;
+    }
+
+    /** Jalali date for the test result (never throws). */
+    protected function jexpirySafe($date): string
+    {
+        try {
+            return JDate::date(Carbon::parse($date));
+        } catch (\Throwable) {
+            return (string) $date;
+        }
     }
 
     /* ══════════════════════ OTHER — CACHE ══════════════════════ */

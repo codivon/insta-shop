@@ -332,6 +332,9 @@
                             <input id="packages-project-key" type="text" dir="ltr" wire:model="packagesProjectKey"
                                    placeholder="project_xxxxxxxx"
                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs shadow-sm outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
+                            <p class="mt-1 text-[10px] leading-4 text-slate-400">
+                                فقط کلید سادهٔ پروژه — اگر ندارید خالی بگذارید (سیستم از همان شماره سفارش استفاده می‌کند). کلید عمومی PEM اینجا قرار نمی‌گیرد.
+                            </p>
                             @error('packagesProjectKey') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     </div>
@@ -340,13 +343,46 @@
                         <p class="text-[11px] leading-5 text-slate-400">
                             مقدار ذخیره‌شده در دیتابیس بر <span class="font-mono" dir="ltr">.env</span> اولویت دارد؛ برای حذف، کادر را خالی کنید و ذخیره بزنید.
                         </p>
-                        <button type="button" wire:click="savePackageKeys" wire:loading.attr="disabled" wire:target="savePackageKeys"
-                                class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 py-2.5 text-[11px] font-extrabold text-white shadow-md shadow-primary-600/25 transition hover:bg-primary-700 active:scale-95 disabled:opacity-60">
-                            <span wire:loading wire:target="savePackageKeys" class="inline-block size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
-                            <span wire:loading.remove wire:target="savePackageKeys"><x-icon name="check" class="size-3.5" /></span>
-                            ذخیره کلیدها
-                        </button>
+                        <div class="flex shrink-0 flex-wrap items-center gap-2">
+                            {{-- v0.34.2 — تست اتصال واقعی به سرور بازار --}}
+                            <button type="button" wire:click="testPackagesConnection" wire:loading.attr="disabled" wire:target="testPackagesConnection"
+                                    class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-extrabold text-slate-600 shadow-sm transition hover:border-primary-300 hover:text-primary-600 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                <span wire:loading wire:target="testPackagesConnection" class="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+                                <span wire:loading.remove wire:target="testPackagesConnection"><x-icon name="zap" class="size-3.5" /></span>
+                                تست اتصال به بازار
+                            </button>
+                            <button type="button" wire:click="savePackageKeys" wire:loading.attr="disabled" wire:target="savePackageKeys"
+                                    class="inline-flex items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 py-2.5 text-[11px] font-extrabold text-white shadow-md shadow-primary-600/25 transition hover:bg-primary-700 active:scale-95 disabled:opacity-60">
+                                <span wire:loading wire:target="savePackageKeys" class="inline-block size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+                                <span wire:loading.remove wire:target="savePackageKeys"><x-icon name="check" class="size-3.5" /></span>
+                                ذخیره کلیدها
+                            </button>
+                        </div>
                     </div>
+
+                    {{-- ── نتیجهٔ تست اتصال (v0.34.2) ── --}}
+                    @if ($packagesTestResult)
+                        <div wire:key="packages-test-result"
+                             class="flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs leading-6 {{ ($packagesTestResult['ok'] ?? false)
+                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                 : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300' }}">
+                            <x-icon name="{{ ($packagesTestResult['ok'] ?? false) ? 'circle-check' : 'alert' }}" class="mt-0.5 size-4 shrink-0" />
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <p class="font-bold">{{ $packagesTestResult['message'] ?? '' }}</p>
+                                @if (filled($packagesTestResult['subscription'] ?? null))
+                                    <p class="text-[11px] font-semibold opacity-90">
+                                        اشتراک: {{ $packagesTestResult['subscription'] }}
+                                        @if (filled($packagesTestResult['subscription_expires'] ?? null))
+                                            — انقضا: {{ $packagesTestResult['subscription_expires'] }}
+                                        @endif
+                                    </p>
+                                @endif
+                                @if (filled($packagesTestResult['detail'] ?? null))
+                                    <p class="text-[11px] opacity-80">{{ $packagesTestResult['detail'] }}</p>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
                 </section>
 
                 {{-- ── development mode ── --}}

@@ -38,7 +38,7 @@ class PackageApiService
         // برنامه‌نویس (settings table); a DB value wins over the .env
         // fallback, and an explicitly CLEARED DB value falls back again.
         $this->token = self::resolveCredential('packages.api_token', 'packages.api.token');
-        $this->projectKey = self::resolveCredential('packages.project_key', 'packages.api.project_key');
+        $this->projectKey = self::resolveProjectKey($this->token);
 
         $this->timeout = (int) config('packages.api.timeout', 15);
         $this->connectTimeout = (int) config('packages.api.connect_timeout', 5);
@@ -60,6 +60,27 @@ class PackageApiService
         }
 
         return (string) config($configKey, '');
+    }
+
+    /**
+     * v0.34.2 — «کلید پروژه» self-healing:
+     *
+     * the marketplace identifies the project by its «شماره سفارش» (the same
+     * access token) — exactly like the reference project maps
+     * project_key → SELF_UPDATER_HTTP_PRIVATE_ACCESS_TOKEN. A PEM public
+     * key pasted by mistake (e.g. PACKAGE_LICENSE_PUBLIC_KEY from the
+     * reference .env) or an empty value falls back to the token so the
+     * market never breaks because of a wrong-shaped key.
+     */
+    protected static function resolveProjectKey(string $token): string
+    {
+        $key = self::resolveCredential('packages.project_key', 'packages.api.project_key');
+
+        if ($key === '' || str_contains($key, '-----BEGIN')) {
+            return $token;
+        }
+
+        return $key;
     }
 
     /** Is the market configured at all? (token + base url present) */
@@ -138,11 +159,16 @@ class PackageApiService
         try {
             $http = Http::timeout($timeoutSec ?? $this->timeout)
                 ->connectTimeout($connectSec ?? $this->connectTimeout)
-                ->withToken($this->token)
+                ->withToken(self::headerSafe($this->token))
                 ->withHeaders([
                     'Accept' => 'application/json',
-                    'X-Project-Key' => $this->projectKey,
-                    'X-Project-Url' => request()->root(),
+                    'X-Project-Key' => self::headerSafe($this->projectKey),
+                    // v0.34.2 — PACKAGES_PROJECT_URL lets the admin pin the
+                    // canonical domain (CDN/proxy setups where request()->root()
+                    // is not the registered marketplace domain).
+                    'X-Project-Url' => self::headerSafe(
+                        (string) (config('packages.api.project_url', '') ?: request()->root())
+                    ),
                 ]);
 
             $response = $method === 'GET'
@@ -192,5 +218,11 @@ class PackageApiService
 
             throw new PackageApiException('خطای نامشخص در ارتباط با سرور پکیج‌ها.', true);
         }
+    }
+
+    /** HTTP header values must be single-line printable text (v0.34.2). */
+    protected static function headerSafe(string $value): string
+    {
+        return (string) preg_replace('/[\r\n\x00-\x1F\x7F]/', ' ', trim($value));
     }
 }
