@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Setting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -32,10 +33,33 @@ class PackageApiService
     {
         // empty token/url must not fatal — requests fail later with a clear message
         $this->baseUrl = rtrim((string) config('packages.api.base_url', ''), '/');
-        $this->token = (string) config('packages.api.token', '');
-        $this->projectKey = (string) config('packages.api.project_key', '');
+
+        // v0.34.1 — the admin can enter both credentials from تنظیمات
+        // برنامه‌نویس (settings table); a DB value wins over the .env
+        // fallback, and an explicitly CLEARED DB value falls back again.
+        $this->token = self::resolveCredential('packages.api_token', 'packages.api.token');
+        $this->projectKey = self::resolveCredential('packages.project_key', 'packages.api.project_key');
+
         $this->timeout = (int) config('packages.api.timeout', 15);
         $this->connectTimeout = (int) config('packages.api.connect_timeout', 5);
+    }
+
+    /** DB setting (panel-editable) wins; falls back to the .env-backed config. */
+    protected static function resolveCredential(string $settingKey, string $configKey): string
+    {
+        $fromDb = null;
+
+        try {
+            $fromDb = Setting::get($settingKey);
+        } catch (Throwable) {
+            // fresh install without the settings table yet → env only
+        }
+
+        if (is_string($fromDb) && trim($fromDb) !== '') {
+            return trim($fromDb);
+        }
+
+        return (string) config($configKey, '');
     }
 
     /** Is the market configured at all? (token + base url present) */

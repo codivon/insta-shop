@@ -66,7 +66,7 @@ trait InteractsWithPackages
         $this->lastInstallError = null;
 
         if (! app(PackageApiService::class)->configured()) {
-            $this->lastInstallError = 'سرور پکیج‌ها تنظیم نشده است (PACKAGES_API_TOKEN در فایل .env).';
+            $this->lastInstallError = 'سرور پکیج‌ها تنظیم نشده است — توکن را از تنظیمات برنامه‌نویس (کلیدهای بازار پکیج‌ها) وارد کنید یا PACKAGES_API_TOKEN را در .env بگذارید.';
 
             return;
         }

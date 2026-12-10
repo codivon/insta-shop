@@ -116,7 +116,7 @@ class MarketIndex extends Component
         $api = $this->api();
 
         if (! $api->configured()) {
-            $this->apiError = 'سرور پکیج‌ها تنظیم نشده است — کلیدهای PACKAGES_API_URL و PACKAGES_API_TOKEN را در فایل .env تنظیم کنید.';
+            $this->apiError = 'سرور پکیج‌ها تنظیم نشده است — «شماره سفارش (توکن آپدیت‌کننده)» را از تنظیمات برنامه‌نویس (کلیدهای بازار پکیج‌ها) وارد کنید یا PACKAGES_API_TOKEN را در .env بگذارید.';
             $this->offlineMode = false;
             $this->packages = [];
             $this->paginationMeta = [];

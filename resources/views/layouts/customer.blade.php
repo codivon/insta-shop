@@ -47,6 +47,18 @@
         @endphp
         <main class="min-h-0 flex-1 overscroll-contain {{ $focusedShell ? 'flex flex-col overflow-hidden' : 'scroll-slim overflow-y-auto' }} {{ $showTabBar ? 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' : '' }}">
             @yield('content')
+
+            {{-- ───────── مجوزها / نمادهای اعتماد (تنظیمات سیستم → مجوزها) ─────────
+                 v0.34.1 — the «جای مخصوص مجوزها» also lives at the bottom of the
+                 customer app pages (the shop «صفحهٔ اصلی» had NO footer at all,
+                 so the badges only ever appeared on the landing). Renders
+                 nothing when no active license exists. Hidden on focused
+                 pages where <main> must not scroll (product/ticket chat). ───────── --}}
+            @if (! $focusedShell)
+                <footer class="mt-auto shrink-0 border-t border-slate-200/70 px-4 pt-4 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] dark:border-slate-800">
+                    @include('partials.trust-badges')
+                </footer>
+            @endif
         </main>
 
         {{-- ───────── Bottom tab bar ─────────

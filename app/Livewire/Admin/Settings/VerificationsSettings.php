@@ -157,7 +157,17 @@ class VerificationsSettings extends Component
             $payload['image_url'] = $this->source === 'url' ? (trim($this->imageUrl) ?: null) : null;
 
             if (empty($payload['image_path']) && empty($payload['image_url'])) {
-                $this->addError('image', 'یک تصویر آپلود کنید یا آدرس تصویر را وارد کنید.');
+                // v0.34.1 — report the error on the field the admin actually
+                // sees in the CURRENT source mode: the old code always keyed
+                // it to «image», which renders only in upload mode → switching
+                // to URL mode and saving with an empty address silently did
+                // nothing (the reported «مجوز در فوتر نمایش داده نمی‌شود»).
+                $this->addError(
+                    $this->source === 'url' ? 'imageUrl' : 'image',
+                    $this->source === 'url'
+                        ? 'آدرس تصویر را وارد کنید (یا «آپلود مستقیم» را انتخاب کنید).'
+                        : 'یک تصویر آپلود کنید یا «آدرس تصویر» را انتخاب و آدرس را وارد کنید.'
+                );
 
                 return;
             }

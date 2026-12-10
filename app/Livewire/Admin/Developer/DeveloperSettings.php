@@ -72,6 +72,13 @@ class DeveloperSettings extends Component
 
     public bool $savingAppEnv = false;
 
+    /* ── بازار پکیج‌ها — کلیدهای سرور مرکزی (v0.34.1) ── */
+    public string $packagesApiToken = '';
+
+    public string $packagesProjectKey = '';
+
+    public bool $savingPackageKeys = false;
+
     /* ── Migrations ── */
     public bool $runningMigrations = false;
 
@@ -176,6 +183,12 @@ class DeveloperSettings extends Component
 
         /* ── Other ── */
         $this->devMode = (bool) Setting::get('developer.dev_mode');
+
+        /* ── بازار پکیج‌ها — DB setting wins over the .env fallback so the
+             admin can enter the credentials from the panel (cPanel hosts
+             make .env edits painful). Empty DB value = show the env value. ── */
+        $this->packagesApiToken = (string) Setting::get('packages.api_token', (string) config('packages.api.token', ''));
+        $this->packagesProjectKey = (string) Setting::get('packages.project_key', (string) config('packages.api.project_key', ''));
 
         /* ── APP_ENV — the .env file is the source of truth (fallback: runtime config) ── */
         $this->appEnv = EnvEditor::get('APP_ENV') ?: (string) config('app.env', 'production');
@@ -485,6 +498,49 @@ class DeveloperSettings extends Component
         session()->flash('admin-developer-flash', $env === 'production'
             ? 'محیط برنامه روی production تنظیم شد — کش‌ها فعال و خطاها مخفی می‌شوند.'
             : 'محیط برنامه روی '.$env.' تنظیم شد'.($env === 'local' ? ' — جزئیات خطاها نمایش داده می‌شود.' : '.'));
+    }
+
+    /* ══════════════════════ OTHER — PACKAGES KEYS ══════════════════════ */
+
+    /**
+     * Save the two marketplace credentials («شماره سفارش / توکن آپدیت‌کننده»
+     * and «کلید پروژه») into the settings table — PackageApiService prefers
+     * them over the .env fallbacks (PACKAGES_API_TOKEN / PACKAGES_API_PROJECT_KEY).
+     */
+    public function savePackageKeys(): void
+    {
+        $this->validateWithToast(fn () => $this->validate([
+            'packagesApiToken' => ['nullable', 'string', 'max:191'],
+            'packagesProjectKey' => ['nullable', 'string', 'max:191'],
+        ], [
+            'packagesApiToken.max' => 'توکن آپدیت‌کننده حداکثر ۱۹۱ کاراکتر است.',
+            'packagesProjectKey.max' => 'کلید پروژه حداکثر ۱۹۱ کاراکتر است.',
+        ]), 'ذخیرهٔ کلیدهای بازار پکیج‌ها ممکن نشد');
+
+        $token = trim($this->packagesApiToken);
+        $projectKey = trim($this->packagesProjectKey);
+
+        Setting::setMany([
+            'packages.api_token' => ['value' => $token, 'type' => 'text'],
+            'packages.project_key' => ['value' => $projectKey, 'type' => 'text'],
+        ]);
+
+        // refresh the in-component values from what actually persisted
+        $this->packagesApiToken = $token;
+        $this->packagesProjectKey = $projectKey;
+
+        ActivityLogger::log(
+            'settings.updated',
+            'کلیدهای بازار پکیج‌ها ذخیره شد',
+            after: [
+                'token_set' => $token !== '',
+                'project_key_set' => $projectKey !== '',
+            ],
+        );
+
+        session()->flash('admin-developer-flash', $token !== ''
+            ? 'کلیدهای بازار پکیج‌ها ذخیره شد — بازار از این پس با این اعتبارنامه‌ها کار می‌کند.'
+            : 'کلیدهای بازار پکیج‌ها پاک شد (در صورت تنظیم، مقدار .env به‌عنوان جایگزین استفاده می‌شود).');
     }
 
     /* ══════════════════════ OTHER — CACHE ══════════════════════ */

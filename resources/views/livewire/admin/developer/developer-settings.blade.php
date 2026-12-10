@@ -295,6 +295,60 @@
                     </p>
                 </section>
 
+                {{-- ── کلیدهای بازار پکیج‌ها (v0.34.1) ──
+                     دو کلیدِ ارتباط با سرور مرکزی بازار: «شماره سفارش (توکن
+                     آپدیت‌کننده)» و «کلید پروژه» — از پنل وارد می‌شوند تا روی
+                     هاست‌هایی که ویرایش .env سخت است هم قابل تنظیم باشند؛
+                     مقدار اینجا بر PACKAGES_API_TOKEN / PACKAGES_API_PROJECT_KEY
+                     در .env اولویت دارد. --}}
+                <section class="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h3 class="flex items-center gap-1.5 text-[13px] font-bold">
+                                <x-icon name="package" class="size-4 text-primary-600 dark:text-primary-400" />
+                                کلیدهای بازار پکیج‌ها
+                            </h3>
+                            <span class="mt-1 block text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+                                اعتبارنامهٔ اتصال به سرور مرکزی بازار (update.weblak.ir) — بعد از ذخیره، تب «بازار» با همین کلیدها کار می‌کند.
+                            </span>
+                        </div>
+                        <span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold {{ trim($packagesApiToken) !== ''
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' }}">
+                            {{ trim($packagesApiToken) !== '' ? 'تنظیم شده' : 'تنظیم نشده' }}
+                        </span>
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="packages-api-token" class="mb-1.5 block text-xs font-bold">شماره سفارش (توکن آپدیت‌کننده)</label>
+                            <input id="packages-api-token" type="text" dir="ltr" wire:model="packagesApiToken"
+                                   placeholder="C26EB8084098"
+                                   class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs shadow-sm outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
+                            @error('packagesApiToken') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label for="packages-project-key" class="mb-1.5 block text-xs font-bold">کلید پروژه (اختیاری)</label>
+                            <input id="packages-project-key" type="text" dir="ltr" wire:model="packagesProjectKey"
+                                   placeholder="project_xxxxxxxx"
+                                   class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-xs shadow-sm outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
+                            @error('packagesProjectKey') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <p class="text-[11px] leading-5 text-slate-400">
+                            مقدار ذخیره‌شده در دیتابیس بر <span class="font-mono" dir="ltr">.env</span> اولویت دارد؛ برای حذف، کادر را خالی کنید و ذخیره بزنید.
+                        </p>
+                        <button type="button" wire:click="savePackageKeys" wire:loading.attr="disabled" wire:target="savePackageKeys"
+                                class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 py-2.5 text-[11px] font-extrabold text-white shadow-md shadow-primary-600/25 transition hover:bg-primary-700 active:scale-95 disabled:opacity-60">
+                            <span wire:loading wire:target="savePackageKeys" class="inline-block size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+                            <span wire:loading.remove wire:target="savePackageKeys"><x-icon name="check" class="size-3.5" /></span>
+                            ذخیره کلیدها
+                        </button>
+                    </div>
+                </section>
+
                 {{-- ── development mode ── --}}
                 <section class="space-y-2 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
                     <div class="flex items-center justify-between gap-3">

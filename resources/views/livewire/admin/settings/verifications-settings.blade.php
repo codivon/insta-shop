@@ -214,7 +214,11 @@
                     </div>
 
                     <div class="flex gap-2 pt-1">
-                        <button type="submit" wire:loading.attr="disabled"
+                        {{-- v0.34.1 — the loading disable is scoped to «save»:
+                             unscoped, ANY commit (switching نوع/منبع, opening the
+                             modal…) disabled the button mid-click and the save
+                             click was silently swallowed. --}}
+                        <button type="submit" wire:loading.attr="disabled" wire:target="save"
                                 class="flex-1 rounded-xl bg-primary-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-primary-600/25 transition hover:bg-primary-700 disabled:opacity-50">
                             {{ $editingId ? 'ذخیره تغییرات' : 'افزودن مجوز' }}
                             <span wire:loading wire:target="save" class="inline-block size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
