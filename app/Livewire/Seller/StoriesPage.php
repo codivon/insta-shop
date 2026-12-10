@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Shop;
@@ -15,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -28,10 +30,12 @@ use Livewire\WithFileUploads;
  * moderation mode come from the admin stories settings; in «manual» mode
  * a new story waits in the admin queue as «در انتظار تأیید».
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class StoriesPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
     use WithFileUploads;
 
     /** null = create mode, otherwise the story being edited. */

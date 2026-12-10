@@ -3,11 +3,13 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BankCard;
 use App\Support\Banking;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -17,10 +19,12 @@ use Livewire\Component;
  * with Luhn + mod-97 validation), delete + set-default. The default
  * card pre-fills the wallet withdrawal sheba.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class BankCardsPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     public const MAX_CARDS = 5;
 

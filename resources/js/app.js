@@ -337,6 +337,217 @@ document.addEventListener('alpine:init', () => {
     }));
 
     /* ═════════════════════════════════════════════════════════════
+       ipCatTreeMulti — MULTI-pick category tree sheet (discount form).
+       Basalam-style bottom sheet exactly like ipCatPicker, but the
+       circles are checkboxes (multi-select) and the picked ids commit
+       into the given Livewire array prop (includeIds / excludeIds) on
+       «تایید». Data (whole tree) is read from a single
+       <script type="application/json" id="df-cat-tree"> rendered by the
+       page — picking is 100% client-side: zero round-trips, instant.
+       Usage: <div x-data="ipCatTreeMulti('includeIds')"> … </div>
+       ═════════════════════════════════════════════════════════════ */
+    Alpine.data('ipCatTreeMulti', (wireProp = 'includeIds') => ({
+        wireProp,
+        open: false,
+        query: '',
+        sel: {},          // id → true (preview, committed by «تایید»)
+        expanded: {},     // branch id → true
+        tree: [],         // nested [{i, n, c}]
+        index: new Map(), // id → { id, name, path, parentId, children }
+
+        init() {
+            try {
+                this.tree = JSON.parse(document.getElementById('df-cat-tree')?.textContent || '[]');
+            } catch (e) {
+                this.tree = [];
+            }
+
+            const index = this.index;
+            const walk = (nodes, parentId, path) => {
+                (nodes || []).forEach((node) => {
+                    const nodePath = path ? path + ' › ' + node.n : node.n;
+
+                    index.set(node.i, {
+                        id: node.i,
+                        name: node.n,
+                        path: nodePath,
+                        parentId,
+                        children: node.c || [],
+                    });
+
+                    walk(node.c, node.i, nodePath);
+                });
+            };
+
+            walk(this.tree, null, '');
+        },
+
+        faNum: (n) => faDigits(n),
+
+        toggle(id) {
+            this.sel[id] = !this.sel[id];
+        },
+
+        toggleBranch(id) {
+            this.expanded[id] = !this.expanded[id];
+        },
+
+        openPicker() {
+            this.query = '';
+            this.expanded = {};
+            this.sel = {};
+            (this.$wire.get(this.wireProp) || []).forEach((id) => {
+                this.sel[id] = true;
+            });
+            this.open = true;
+        },
+
+        cancel() {
+            this.open = false;
+        },
+
+        confirm() {
+            const ids = Object.keys(this.sel).filter((k) => this.sel[k]).map(Number);
+
+            this.$wire.set(this.wireProp, ids);
+            this.open = false;
+        },
+
+        get selectedCount() {
+            return Object.keys(this.sel).filter((k) => this.sel[k]).length;
+        },
+
+        get searching() {
+            return this.query.trim() !== '';
+        },
+
+        /* flat match list (name or full path contains the query) */
+        get searchRows() {
+            const q = normFa(this.query);
+
+            if (q === '') {
+                return [];
+            }
+
+            const out = [];
+
+            for (const node of this.index.values()) {
+                if (normFa(node.name).includes(q) || normFa(node.path).includes(q)) {
+                    out.push({ id: node.id, name: node.name, path: node.path });
+
+                    if (out.length >= 60) {
+                        break;
+                    }
+                }
+            }
+
+            return out;
+        },
+
+        /* depth-first visible rows of the expanded tree */
+        get treeRows() {
+            const rows = [];
+            const walk = (nodes, depth) => {
+                (nodes || []).forEach((node) => {
+                    rows.push({
+                        id: node.i,
+                        name: node.n,
+                        depth,
+                        childCount: (node.c || []).length,
+                    });
+
+                    if (this.expanded[node.i] && (node.c || []).length) {
+                        walk(node.c, depth + 1);
+                    }
+                });
+            };
+
+            walk(this.tree, 0);
+
+            return rows;
+        },
+    }));
+
+    /* ═════════════════════════════════════════════════════════════
+       ipProdMulti — MULTI-pick product sheet (discount form).
+       Bottom sheet with instant client-side search + sort chips
+       (جدیدترین/قدیمی‌ترین/ارزان‌ترین/گران‌ترین) + thumbnail/price/stock
+       rows + multi-pick checkboxes, committed into the given Livewire
+       array prop on «تایید». Products come from a single
+       <script type="application/json" id="df-products"> the page renders
+       once — the whole picker runs client-side with ZERO round-trips.
+       Usage: <div x-data="ipProdMulti('includeIds')"> … </div>
+       ═════════════════════════════════════════════════════════════ */
+    Alpine.data('ipProdMulti', (wireProp = 'includeIds') => ({
+        wireProp,
+        open: false,
+        query: '',
+        sort: 'new', // new | old | cheap | expensive
+        sel: {},     // id → true (preview, committed by «تایید»)
+        items: [],   // [{i, n, p, s, u}]
+
+        init() {
+            try {
+                this.items = JSON.parse(document.getElementById('df-products')?.textContent || '[]');
+            } catch (e) {
+                this.items = [];
+            }
+        },
+
+        faNum: (n) => faDigits(n),
+
+        faMoney(n) {
+            try {
+                return Number(n || 0).toLocaleString('fa-IR');
+            } catch (e) {
+                return faDigits(n);
+            }
+        },
+
+        toggle(id) {
+            this.sel[id] = !this.sel[id];
+        },
+
+        openPicker() {
+            this.query = '';
+            this.sort = 'new';
+            this.sel = {};
+            (this.$wire.get(this.wireProp) || []).forEach((id) => {
+                this.sel[id] = true;
+            });
+            this.open = true;
+        },
+
+        cancel() {
+            this.open = false;
+        },
+
+        confirm() {
+            const ids = Object.keys(this.sel).filter((k) => this.sel[k]).map(Number);
+
+            this.$wire.set(this.wireProp, ids);
+            this.open = false;
+        },
+
+        get selectedCount() {
+            return Object.keys(this.sel).filter((k) => this.sel[k]).length;
+        },
+
+        get rows() {
+            const q = normFa(this.query);
+            const list = this.items.filter((p) => q === '' || normFa(p.n).includes(q));
+            const sorters = {
+                new: (a, b) => b.i - a.i,
+                old: (a, b) => a.i - b.i,
+                cheap: (a, b) => (a.p || 0) - (b.p || 0),
+                expensive: (a, b) => (b.p || 0) - (a.p || 0),
+            };
+
+            return list.sort(sorters[this.sort] || sorters.new);
+        },
+    }));
+
+    /* ═════════════════════════════════════════════════════════════
        ipChatThread — ticket chat (admin / seller / customer)
 
        The page NEVER scrolls: the header and the reply composer are

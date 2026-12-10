@@ -3,16 +3,20 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Shop;
 use App\Models\ShopAttribute;
 use App\Models\ShopAttributeValue;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class AttributeManager extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     /** new-attribute form */
     public string $name = '';

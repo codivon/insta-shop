@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Plan;
 use App\Models\Seller;
 use App\Models\SellerSubscription;
@@ -12,6 +13,7 @@ use App\Support\ActivityLogger;
 use App\Support\Fmt;
 use App\Support\Subscription\SubscriptionService;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -23,10 +25,12 @@ use Livewire\Component;
  * earned) or a manual admin grant — the Instagram-seller way. Online
  * gateway checkout for plans can ride on the same service later.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class SubscriptionPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     /* ── purchase confirm modal ── */
     public bool $buyOpen = false;

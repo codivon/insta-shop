@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Seller\Notifications;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\SellerNotification;
 use App\Support\WebPusher;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -16,10 +18,12 @@ use Livewire\WithPagination;
  * with an all/unread filter, mark-read actions and one-click Web Push
  * registration for this device (phone/desktop, works when closed).
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 #[Title('نوتیفیکیشن‌ها')]
 class NotificationsPage extends Component
 {
+    use SellerLazySkeleton;
     use WithPagination;
 
     /** all | unread */

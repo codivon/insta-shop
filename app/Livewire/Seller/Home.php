@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BankCard;
 use App\Models\Carrier;
 use App\Models\OrderItem;
@@ -14,11 +15,15 @@ use App\Support\Fmt;
 use App\Support\JDate;
 use Carbon\CarbonImmutable;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class Home extends Component
 {
+    use SellerLazySkeleton;
+
     /* ── chart controls ── */
     public string $chartMode = 'daily'; // daily | monthly | yearly
 

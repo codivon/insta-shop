@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Product;
 use App\Models\ProductVariantValue;
 use App\Models\Shop;
@@ -11,6 +12,7 @@ use App\Models\ShopFilterItem;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -24,10 +26,12 @@ use Livewire\Component;
  * On the storefront, every published filter becomes a block per attribute
  * with the distinct values the seller actually used.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class FilteringManager extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     /* ══════════ modal state ══════════ */
 

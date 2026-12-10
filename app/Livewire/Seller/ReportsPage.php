@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -14,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -26,9 +28,12 @@ use Livewire\Component;
  *                    downloadable as CSV
  *  • top viewed products (→ full ranking page seller.reports.views)
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class ReportsPage extends Component
 {
+    use SellerLazySkeleton;
+
     public const MODES = ['daily', 'weekly', 'monthly', 'yearly'];
 
     /* ── sales chart controls ── */

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Shop;
 use App\Models\Story;
 use App\Models\StoryView;
@@ -9,6 +10,7 @@ use App\Support\Fmt;
 use App\Support\JDate;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -17,9 +19,12 @@ use Livewire\Component;
  * a CSS bar chart of views per story + the full story list. The chart data
  * covers the 14 most recent stories of the shop.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class StoryViewsPage extends Component
 {
+    use SellerLazySkeleton;
+
     public function render()
     {
         $shop = Shop::ensureForSeller(auth('seller')->user());

@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Carrier;
 use App\Models\CarrierTariff;
 use App\Models\City;
@@ -17,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -28,10 +30,12 @@ use Livewire\WithFileUploads;
  * fields. Provinces & cities come from the seeded location tables and are
  * managed ONLY from the admin panel.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot', ['hideTabbar' => true])]
 class ShippingPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
     use WithFileUploads;
 
     /* ══════════ modal state ══════════ */

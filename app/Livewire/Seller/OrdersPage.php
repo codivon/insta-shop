@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Order;
 use App\Models\OrderShipment;
 use App\Models\Shop;
@@ -11,6 +12,7 @@ use App\Support\AdminNotifier;
 use App\Support\Fmt;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -20,10 +22,12 @@ use Livewire\Component;
  * lifecycle (processing / shipped / delivered + tracking code) and
  * its own cancellation (with a reason).
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class OrdersPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     public string $statusFilter = 'all';
 

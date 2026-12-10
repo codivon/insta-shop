@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\InstallmentExclusion;
 use App\Models\SellerBnplSetting;
 use App\Models\Setting;
@@ -14,13 +15,16 @@ use App\Support\Phone;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class ShopEdit extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
     use WithFileUploads;
 
     public string $name = '';

@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Discount;
@@ -14,6 +15,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -22,10 +24,12 @@ use Livewire\Component;
  * window, percent/amount value with ceiling, minimum order rules, allowed
  * customers, quantity caps and the include/exclude product scope.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot', ['hideTabbar' => true])]
 class DiscountForm extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     public ?int $discountId = null;
 
@@ -173,6 +177,28 @@ class DiscountForm extends Component
         }
     }
 
+    /** حذف یک مورد از چیپ‌های «مشمول/مستثنی» (commit پیکرها با $wire.set انجام می‌شود). */
+    public function removePickerItem(string $target, int $id): void
+    {
+        if ($target === 'include') {
+            $this->includeIds = array_values(array_diff(array_map('intval', $this->includeIds), [$id]));
+        } elseif ($target === 'exclude') {
+            $this->excludeIds = array_values(array_diff(array_map('intval', $this->excludeIds), [$id]));
+        }
+    }
+
+    /** تغییر نوع مشمول (همه/دسته/محصول) → فهرست قبلی دیگر معنا ندارد؛ پاک می‌شود. */
+    public function updatedIncludeType(): void
+    {
+        $this->includeIds = [];
+    }
+
+    /** تغییر نوع مستثنی → پاک‌کردن فهرست قبلی. */
+    public function updatedExcludeType(): void
+    {
+        $this->excludeIds = [];
+    }
+
     /**
      * SECURITY (v0.20.0): the client can put ANY id into customerIds /
      * includeIds / excludeIds (public Livewire props) — every id is
@@ -192,8 +218,11 @@ class DiscountForm extends Component
             ->pluck('id')->map(fn ($v) => (int) $v)->all();
 
         // include / exclude: meaning depends on the selected type —
-        // categories must exist (root rows, same as the picker),
-        // products must belong to THIS shop.
+        // categories may be ANY level of the tree (root or sub-category):
+        // the evaluator (DiscountEvaluator::expandCategoryIds) expands every
+        // picked id into its whole branch before matching, so a sub-category
+        // pick is just as valid as a root pick. Products must belong to
+        // THIS shop.
         $resolveIds = function (array $ids, bool $categories) use ($shop): array {
             $ids = array_map('intval', $ids);
 
@@ -202,7 +231,7 @@ class DiscountForm extends Component
             }
 
             return $categories
-                ? Category::query()->whereIn('id', $ids)->whereNull('parent_id')->pluck('id')->map(fn ($v) => (int) $v)->all()
+                ? Category::query()->whereIn('id', $ids)->pluck('id')->map(fn ($v) => (int) $v)->all()
                 : Product::query()->whereIn('id', $ids)->where('shop_id', $shop->id)->pluck('id')->map(fn ($v) => (int) $v)->all();
         };
 
@@ -342,18 +371,78 @@ class DiscountForm extends Component
 
     /* ══════════ computed data ══════════ */
 
-    public function getCategoriesProperty(): Collection
+    /**
+     * Whole platform category tree as compact nested JSON for the
+     * client-side multi-picker ({i: id, n: name, c: children}) —
+     * rendered ONCE into <script type="application/json"> at the top of
+     * the form; the Basalam-style sheet (search + expandable branches +
+     * multi-pick circles) runs entirely in the browser with ZERO server
+     * round-trips while picking.
+     */
+    protected function categoryTreeJson(): string
     {
-        // Global (admin-managed) main categories — a pick covers the whole branch.
-        return Category::query()->whereNull('parent_id')->orderBy('sort')->orderBy('id')->get(['id', 'name']);
+        $nodes = Category::query()
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get(['id', 'parent_id', 'name']);
+
+        $byParent = $nodes->groupBy(fn ($node) => $node->parent_id === null ? 0 : (int) $node->parent_id);
+
+        $build = function (int $parentId) use (&$build, $byParent): array {
+            return $byParent
+                ->get($parentId, collect())
+                ->map(fn ($node) => [
+                    'i' => (int) $node->id,
+                    'n' => $node->name,
+                    'c' => $build((int) $node->id),
+                ])
+                ->values()
+                ->all();
+        };
+
+        return (string) json_encode($build(0), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    public function getProductsProperty(): Collection
+    /**
+     * This shop's products as compact JSON for the client-side product
+     * picker (search + sort + multi-pick, zero round-trips). Only the
+     * fields the sheet shows are serialized: i/id, n/name, p/price,
+     * s/stock, u/thumbnail url.
+     */
+    protected function productsJson(): string
+    {
+        $rows = Product::query()
+            ->where('shop_id', $this->shop()->id)
+            ->with('mainImage')
+            ->orderByDesc('id')
+            ->get(['id', 'name', 'price', 'stock']);
+
+        return (string) json_encode(
+            $rows->map(fn (Product $p) => [
+                'i' => (int) $p->id,
+                'n' => (string) $p->name,
+                'p' => (int) $p->price,
+                's' => (int) $p->stock,
+                'u' => $p->mainImage?->url(),
+            ])->values()->all(),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    /** id → name map of EVERY category (chips of picked roots AND sub-categories). */
+    public function getCategoryNamesProperty(): array
+    {
+        return Category::query()->pluck('name', 'id')->map(fn ($n) => (string) $n)->all();
+    }
+
+    /** id → name map of THIS shop's products (chips). */
+    public function getProductNamesProperty(): array
     {
         return Product::query()
             ->where('shop_id', $this->shop()->id)
-            ->orderBy('name')
-            ->get(['id', 'name']);
+            ->pluck('name', 'id')
+            ->map(fn ($n) => (string) $n)
+            ->all();
     }
 
     /** Customer search results for the «انتخاب مشتریان» picker.
@@ -397,8 +486,10 @@ class DiscountForm extends Component
     public function render()
     {
         return view('livewire.seller.discount-form', [
-            'categories' => $this->categories,
-            'products' => $this->products,
+            'categoryTreeJson' => $this->categoryTreeJson(),
+            'productsJson' => $this->productsJson(),
+            'categoryNames' => $this->categoryNames,
+            'productNames' => $this->productNames,
             'searchResults' => $this->searchResults,
             'selectedCustomers' => $this->selectedCustomers,
         ])->title($this->discountId ? 'ویرایش کد تخفیف' : 'ایجاد تخفیف جدید');

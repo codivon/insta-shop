@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BumpPlan;
 use App\Models\ProductBump;
 use App\Models\Shop;
@@ -12,6 +13,7 @@ use App\Support\ActivityLogger;
 use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -31,10 +33,12 @@ use Livewire\Component;
  * section is hidden from the seller panel (home strip) and this page
  * shows a friendly disabled state.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class BumpPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     /* ── shop purchase confirm modal ── */
     public bool $buyShopOpen = false;

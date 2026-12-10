@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -11,9 +13,12 @@ use Livewire\Component;
  * section: what it does, how to use it, and what it changes in the
  * seller's public store. Reached from the profile page.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class GuidePage extends Component
 {
+    use SellerLazySkeleton;
+
     public function render()
     {
         return view('livewire.seller.guide-page', [

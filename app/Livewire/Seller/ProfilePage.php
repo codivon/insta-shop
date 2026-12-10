@@ -3,18 +3,22 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BankCard;
 use App\Models\Order;
 use App\Models\Wallet;
 use App\Support\Bump\BumpService;
 use App\Support\JDate;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class ProfilePage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     // ── Computed data ────────────────────────────────────────────────
 

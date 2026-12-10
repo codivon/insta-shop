@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BankCard;
 use App\Models\BnplSettlement;
 use App\Models\Shop;
@@ -20,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -31,10 +33,12 @@ use Livewire\Component;
  * and a withdrawal-request modal (balance reserved immediately,
  * admin approves/rejects from the shops management page).
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class WalletPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     public const MODES = ['daily', 'weekly', 'monthly', 'yearly'];
 

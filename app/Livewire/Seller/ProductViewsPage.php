@@ -2,11 +2,13 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Product;
 use App\Models\ProductView;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -15,9 +17,12 @@ use Livewire\Component;
  * (همه/امروز/۷روز/۳۰روز/بازه دلخواه), searchable, sortable asc/desc,
  * lazily loaded 12 rows at a time («نمایش بیشتر»).
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class ProductViewsPage extends Component
 {
+    use SellerLazySkeleton;
+
     public const PER_PAGE = 12;
 
     public string $search = '';

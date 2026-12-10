@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BumpPlan;
 use App\Models\Category;
 use App\Models\Product;
@@ -14,12 +15,16 @@ use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class ShopIndex extends Component
 {
+    use SellerLazySkeleton;
+
     /** Filters */
     public string $search = '';
 

@@ -117,6 +117,47 @@ body {
     animation: ip-fade-up 0.28s ease-out;
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   Dark-mode field fix (فیلد سفید روی تم تیره).
+   Nearly all text fields/textarea/select use `focus:bg-white`
+   (a light-mode affordance) WITHOUT a dark: focus override — on
+   the dark theme, tapping a field flipped its background to WHITE
+   while the text stayed light ⇒ typed text became invisible.
+   Instead of patching 128 class strings by hand, one
+   attribute-selector rule restores the dark field surface
+   (slate-800 — the exact `dark:bg-slate-800` every one of those
+   fields already uses) the moment they are focused.
+   ═══════════════════════════════════════════════════════════════ */
+.dark [class~="focus:bg-white"]:focus {
+    background-color: rgb(30 41 59); /* slate-800 */
+}
+.dark [class~="focus-within:bg-white"]:focus-within {
+    background-color: rgb(30 41 59); /* slate-800 */
+}
+
+/* ── Lazy-loading skeleton shimmer (seller app pages) ──
+   Pages marked #[Lazy] render this shimmering shell INSTANTLY;
+   the real content streams in right after page load. ── */
+.ip-skel {
+    background: linear-gradient(100deg,
+        rgb(226 232 240 / 0.9) 38%,
+        rgb(241 245 249 / 0.95) 50%,
+        rgb(226 232 240 / 0.9) 62%);
+    background-size: 200% 100%;
+    animation: ip-skel 1.4s ease-in-out infinite;
+}
+.dark .ip-skel {
+    background: linear-gradient(100deg,
+        rgb(30 41 59 / 0.9) 38%,
+        rgb(51 65 85 / 0.8) 50%,
+        rgb(30 41 59 / 0.9) 62%);
+    background-size: 200% 100%;
+}
+@keyframes ip-skel {
+    from { background-position: 200% 0; }
+    to   { background-position: -200% 0; }
+}
+
 /* ── Storefront performance: off-screen sections (product sliders) skip
    layout/paint until scrolled near the viewport — the browser only loads
    and renders what is (almost) visible. `contain-intrinsic-size` keeps

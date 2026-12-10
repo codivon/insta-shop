@@ -3,11 +3,13 @@
 namespace App\Livewire\Seller\Support;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Seller;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Support\AdminNotifier;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -18,10 +20,12 @@ use Livewire\Component;
  * layout switches <main> to a flex column so the page owns an inner
  * scroller and the reply composer stays glued to the bottom.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot', ['hideTabbar' => true, 'focus' => true])]
 class TicketShowPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     public SupportTicket $ticket;
 

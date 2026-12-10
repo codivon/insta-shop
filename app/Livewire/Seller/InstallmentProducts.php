@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Category;
 use App\Models\InstallmentExclusion;
 use App\Models\Product;
@@ -13,11 +14,15 @@ use App\Support\Payments\PaymentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class InstallmentProducts extends Component
 {
+    use SellerLazySkeleton;
+
     /** جستجوی زندهٔ نام محصول (لاتین/فارسی هر دو با like ساده). */
     public string $search = '';
 

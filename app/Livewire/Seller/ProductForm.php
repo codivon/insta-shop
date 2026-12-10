@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductFile;
@@ -20,13 +21,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
+#[Lazy]
 #[Layout('layouts.seller-slot', ['hideTabbar' => true])]
 class ProductForm extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
     use WithFileUploads;
 
     public ?int $productId = null;

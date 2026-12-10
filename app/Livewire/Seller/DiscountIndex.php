@@ -2,10 +2,12 @@
 
 namespace App\Livewire\Seller;
 
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Discount;
 use App\Models\Shop;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -13,9 +15,12 @@ use Livewire\Component;
  * seller profile AND the my-shop page). Create/edit happens in the
  * full-page DiscountForm.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class DiscountIndex extends Component
 {
+    use SellerLazySkeleton;
+
     public function deleteDiscount(int $id): void
     {
         $discount = $this->findDiscount($id);

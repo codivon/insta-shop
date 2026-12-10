@@ -2,6 +2,12 @@
      x-data="{ tab: 'info' }"
      x-on:discount-form-errors.window="tab = $event.detail.tab || 'info'; document.getElementById('df-error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
 
+    {{-- دادهٔ پیکرهای چندانتخابی (درخت دسته‌ها + محصولات فروشگاه) — یک‌بار
+         رندر می‌شود و پیکرها کاملاً سمت کلاینت کار می‌کنند (بدون رفت‌وبرگشت).
+         تگ script عنصر raw-text است؛ فقط «<» به \u003c امن‌سازی می‌شود. --}}
+    <script type="application/json" id="df-cat-tree">{!! str_replace('<', '\u003c', $categoryTreeJson) !!}</script>
+    <script type="application/json" id="df-products">{!! str_replace('<', '\u003c', $productsJson) !!}</script>
+
     {{-- ───────── Sticky page header ───────── --}}
     <div class="sticky top-0 z-20 border-b border-slate-200/80 bg-slate-50/95 px-4 py-3 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-950/95">
         <div class="flex items-center gap-2.5">
@@ -283,29 +289,47 @@
                 </div>
 
                 @if ($include_type === 'category')
-                    <div class="scroll-slim mt-3 grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto">
-                        @foreach ($categories as $category)
-                            <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition {{ in_array($category->id, $includeIds)
-                                ? 'border-primary-400 bg-primary-50 text-primary-700 dark:border-primary-700 dark:bg-primary-950/40 dark:text-primary-300'
-                                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300' }}" wire:key="inc-cat-{{ $category->id }}">
-                                <input type="checkbox" value="{{ $category->id }}" wire:model="includeIds" class="size-3.5 accent-primary-600">
-                                <span class="truncate">{{ $category->name }}</span>
-                            </label>
-                        @endforeach
+                    <div class="mt-3">
+                        {{-- چیپ‌های دسته‌های انتخاب‌شده --}}
+                        @if (count($includeIds) > 0)
+                            <div class="mb-2 flex flex-wrap gap-1.5">
+                                @foreach ($includeIds as $pickedCatId)
+                                    <span class="inline-flex items-center gap-1 rounded-full border border-primary-200 bg-primary-50 px-2.5 py-1 text-[10px] font-bold text-primary-700 dark:border-primary-800 dark:bg-primary-950/40 dark:text-primary-300"
+                                          wire:key="inc-chip-{{ $pickedCatId }}">
+                                        {{ $categoryNames[$pickedCatId] ?? 'دسته #'.\App\Support\Fmt::toFa($pickedCatId) }}
+                                        <button type="button" wire:click="removePickerItem('include', {{ $pickedCatId }})"
+                                                class="grid size-4 place-items-center rounded-full text-primary-500 transition hover:bg-primary-100 dark:hover:bg-primary-900"
+                                                aria-label="حذف این دسته">
+                                            <x-icon name="x" class="size-2.5" />
+                                        </button>
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                        @include('livewire.partials.cat-tree-multi-picker', ['wireProp' => 'includeIds', 'accent' => 'primary'])
+                        @error('includeIds') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
-                    @error('includeIds') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                 @elseif ($include_type === 'product')
-                    <div class="scroll-slim mt-3 max-h-40 space-y-1 overflow-y-auto">
-                        @foreach ($products as $product)
-                            <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition {{ in_array($product->id, $includeIds)
-                                ? 'border-primary-400 bg-primary-50 text-primary-700 dark:border-primary-700 dark:bg-primary-950/40 dark:text-primary-300'
-                                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300' }}" wire:key="inc-prod-{{ $product->id }}">
-                                <input type="checkbox" value="{{ $product->id }}" wire:model="includeIds" class="size-3.5 shrink-0 accent-primary-600">
-                                <span class="min-w-0 truncate">{{ $product->name }}</span>
-                            </label>
-                        @endforeach
+                    <div class="mt-3">
+                        {{-- چیپ‌های محصولات انتخاب‌شده --}}
+                        @if (count($includeIds) > 0)
+                            <div class="mb-2 flex flex-wrap gap-1.5">
+                                @foreach ($includeIds as $pickedProdId)
+                                    <span class="inline-flex items-center gap-1 rounded-full border border-primary-200 bg-primary-50 px-2.5 py-1 text-[10px] font-bold text-primary-700 dark:border-primary-800 dark:bg-primary-950/40 dark:text-primary-300"
+                                          wire:key="inc-pchip-{{ $pickedProdId }}">
+                                        {{ $productNames[$pickedProdId] ?? 'محصول #'.\App\Support\Fmt::toFa($pickedProdId) }}
+                                        <button type="button" wire:click="removePickerItem('include', {{ $pickedProdId }})"
+                                                class="grid size-4 place-items-center rounded-full text-primary-500 transition hover:bg-primary-100 dark:hover:bg-primary-900"
+                                                aria-label="حذف این محصول">
+                                            <x-icon name="x" class="size-2.5" />
+                                        </button>
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                        @include('livewire.partials.product-multi-picker', ['wireProp' => 'includeIds', 'accent' => 'primary'])
+                        @error('includeIds') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
-                    @error('includeIds') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                 @endif
             </div>
 
@@ -334,26 +358,46 @@
                 </div>
 
                 @if ($exclude_type === 'category')
-                    <div class="scroll-slim mt-3 grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto">
-                        @foreach ($categories as $category)
-                            <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition {{ in_array($category->id, $excludeIds)
-                                ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300' }}" wire:key="exc-cat-{{ $category->id }}">
-                                <input type="checkbox" value="{{ $category->id }}" wire:model="excludeIds" class="size-3.5 accent-amber-600">
-                                <span class="truncate">{{ $category->name }}</span>
-                            </label>
-                        @endforeach
+                    <div class="mt-3">
+                        {{-- چیپ‌های دسته‌های مستثنی‌شده --}}
+                        @if (count($excludeIds) > 0)
+                            <div class="mb-2 flex flex-wrap gap-1.5">
+                                @foreach ($excludeIds as $pickedCatId)
+                                    <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                          wire:key="exc-chip-{{ $pickedCatId }}">
+                                        {{ $categoryNames[$pickedCatId] ?? 'دسته #'.\App\Support\Fmt::toFa($pickedCatId) }}
+                                        <button type="button" wire:click="removePickerItem('exclude', {{ $pickedCatId }})"
+                                                class="grid size-4 place-items-center rounded-full text-amber-500 transition hover:bg-amber-100 dark:hover:bg-amber-900"
+                                                aria-label="حذف این دسته">
+                                            <x-icon name="x" class="size-2.5" />
+                                        </button>
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                        @include('livewire.partials.cat-tree-multi-picker', ['wireProp' => 'excludeIds', 'accent' => 'amber'])
+                        @error('excludeIds') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
                 @elseif ($exclude_type === 'product')
-                    <div class="scroll-slim mt-3 max-h-40 space-y-1 overflow-y-auto">
-                        @foreach ($products as $product)
-                            <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition {{ in_array($product->id, $excludeIds)
-                                ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
-                                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300' }}" wire:key="exc-prod-{{ $product->id }}">
-                                <input type="checkbox" value="{{ $product->id }}" wire:model="excludeIds" class="size-3.5 shrink-0 accent-amber-600">
-                                <span class="min-w-0 truncate">{{ $product->name }}</span>
-                            </label>
-                        @endforeach
+                    <div class="mt-3">
+                        {{-- چیپ‌های محصولات مستثنی‌شده --}}
+                        @if (count($excludeIds) > 0)
+                            <div class="mb-2 flex flex-wrap gap-1.5">
+                                @foreach ($excludeIds as $pickedProdId)
+                                    <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                          wire:key="exc-pchip-{{ $pickedProdId }}">
+                                        {{ $productNames[$pickedProdId] ?? 'محصول #'.\App\Support\Fmt::toFa($pickedProdId) }}
+                                        <button type="button" wire:click="removePickerItem('exclude', {{ $pickedProdId }})"
+                                                class="grid size-4 place-items-center rounded-full text-amber-500 transition hover:bg-amber-100 dark:hover:bg-amber-900"
+                                                aria-label="حذف این محصول">
+                                            <x-icon name="x" class="size-2.5" />
+                                        </button>
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                        @include('livewire.partials.product-multi-picker', ['wireProp' => 'excludeIds', 'accent' => 'amber'])
+                        @error('excludeIds') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
                 @endif
             </div>

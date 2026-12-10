@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller\Support;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
+use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Seller;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
@@ -10,6 +11,7 @@ use App\Support\AdminNotifier;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -17,10 +19,12 @@ use Livewire\Component;
  * seller's own tickets + a create-ticket modal (subject, category,
  * first message). Threads open in seller.support.show.
  */
+#[Lazy]
 #[Layout('layouts.seller-slot')]
 class TicketsPage extends Component
 {
     use NotifiesOnValidation;
+    use SellerLazySkeleton;
 
     public bool $createOpen = false;
 
