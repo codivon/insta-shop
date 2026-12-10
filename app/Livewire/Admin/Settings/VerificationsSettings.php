@@ -18,12 +18,17 @@ use Livewire\WithFileUploads;
  * admin adds for ownership verifications and trust badges:
  *
  *  - type=image → badge picture (direct upload OR external address) plus an
- *    optional link — rendered in the public footer (storefront + landing);
- *  - type=html  → raw HTML/script snippet (e.g. webmaster verification tag,
- *    third-party widget) injected into <head> (or end of <body>).
+ *    optional certificate link;
+ *  - type=html  → raw HTML/script snippet (e.g. enamad script, third-party
+ *    widget).
+ *
+ *  BOTH types render in the SAME dedicated spot: the public footer of the
+ *  main pages (storefront + landing) via partials/trust-badges — no manual
+ *  placement choice anymore (v0.34.0: the «محل قرارگیری کد» select was
+ *  removed per client request).
  *
  * One «افزودن مجوز جدید» button opens the modal; each type reveals its own
- * fields. Active entries are rendered by partials/seo-head + partials/trust-badges.
+ * fields. Active entries are rendered by partials/trust-badges (footer).
  */
 #[Layout('layouts.admin-slot')]
 #[Title('مجوزها')]
@@ -56,9 +61,6 @@ class VerificationsSettings extends Component
 
     public string $code = '';
 
-    /** html position: head | body_end */
-    public string $position = 'head';
-
     public bool $isActive = true;
 
     public int $sort = 0;
@@ -78,7 +80,6 @@ class VerificationsSettings extends Component
             'imageUrl' => ['nullable', 'url', 'max:500'],
             'link' => ['nullable', 'url', 'max:500'],
             'code' => ['nullable', 'string', 'max:10000'],
-            'position' => ['required', 'in:head,body_end'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
         ];
     }
@@ -119,7 +120,6 @@ class VerificationsSettings extends Component
         $this->imageUrl = (string) $entry->image_url;
         $this->link = (string) $entry->link;
         $this->code = (string) $entry->code;
-        $this->position = $entry->position ?: 'head';
         $this->isActive = $entry->is_active;
         $this->sort = $entry->sort;
         $this->resetErrorBag();
@@ -136,7 +136,7 @@ class VerificationsSettings extends Component
             'title' => $this->title,
             'type' => $this->type,
             'link' => trim($this->link) ?: null,
-            'position' => $this->type === 'html' ? $this->position : 'head',
+            'position' => 'footer',
             'is_active' => $this->isActive,
             'sort' => $this->sort,
             'image_path' => null,
@@ -229,7 +229,6 @@ class VerificationsSettings extends Component
         $this->imageUrl = '';
         $this->link = '';
         $this->code = '';
-        $this->position = 'head';
         $this->isActive = true;
         $this->sort = 0;
     }

@@ -6,8 +6,9 @@
       ['title' => ..., 'description' => ..., 'canonical' => ...,
        'robots' => 'noindex, follow', 'schema' => '@@array-ld@@']
     When absent, sensible per-route defaults resolve from تنظیمات سئو.
-    Also injects: webmaster verification metas, Google Analytics/GTM,
-    «مجوزها» HTML snippets (head) + JSON-LD structured data.
+    Also injects: webmaster verification metas, Google Analytics/GTM
+    + JSON-LD structured data. («مجوزها» HTML snippets moved to the
+    footer — partials/trust-badges — in v0.34.0.)
 --}}
 @php
     $seoPage = $seo ?? [];
@@ -96,7 +97,7 @@
     @endif
 @endif
 
-{{-- «مجوزها» — HTML verification snippets injected into <head> --}}
-@foreach (\App\Models\Verification::query()->where('is_active', true)->where('type', 'html')->where('position', 'head')->orderBy('sort')->orderBy('id')->get() as $seoVerification)
-    {!! $seoVerification->code !!}
-@endforeach
+{{-- «مجوزها» HTML snippets are NOT injected here anymore — since v0.34.0
+     every license (image and HTML) renders in the public footer via
+     partials/trust-badges. Webmaster verification metas come from
+     تنظیمات سئو (Seo::webmasterMetas) above. --}}

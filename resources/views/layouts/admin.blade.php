@@ -174,6 +174,43 @@
             </div>
             @endif
 
+            {{-- market group (collapsible) — بازار پکیج‌ها + نصب‌شده‌ها --}}
+            @php
+                $marketItems = array_values(array_filter([
+                    ['route' => 'admin.packages',          'icon' => 'package',  'label' => 'بازار پکیج‌ها'],
+                    ['route' => 'admin.packages.installed','icon' => 'download', 'label' => 'پکیج‌های نصب‌شده'],
+                ], fn ($item) => $can($item['route'])));
+                $showMarket = $marketItems !== [];
+                $marketOpen = request()->routeIs('admin.packages*');
+            @endphp
+
+            @if ($showMarket)
+            <div x-data="{ open: {{ $marketOpen ? 'true' : 'false' }} }" class="pt-5">
+                <button type="button" x-on:click="open = !open"
+                        data-active="{{ $marketOpen ? '1' : '0' }}"
+                        class="admin-nav-item flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm transition"
+                        :aria-expanded="open" aria-controls="admin-market-menu">
+                    <span class="flex items-center gap-2.5">
+                        <x-icon name="package" class="admin-nav-icon size-4.5" />
+                        بازار
+                    </span>
+                    <x-icon name="chevron-down" class="admin-nav-icon size-3.5 transition-transform duration-300" x-bind:class="open ? 'rotate-180' : ''" />
+                </button>
+
+                <div id="admin-market-menu" x-show="open" x-transition:enter="transition duration-200 ease-out" x-transition:enter-start="-translate-y-1 opacity-0" x-transition:enter-end="translate-y-0 opacity-100" x-cloak class="mt-1 space-y-0.5 border-e-2 border-slate-100 pe-1 dark:border-slate-800">
+                    @foreach ($marketItems as $item)
+                        @php $isActive = request()->routeIs($item['route']); @endphp
+                        <a href="{{ route($item['route']) }}" wire:navigate data-close-sidebar
+                           data-active="{{ $isActive ? '1' : '0' }}"
+                           class="admin-nav-sub admin-nav-sub--primary ms-4 flex items-center gap-2 rounded-xl px-3 py-2 text-[12.5px] transition">
+                            <x-icon name="{{ $item['icon'] }}" class="admin-nav-icon size-3.5" />
+                            {{ $item['label'] }}
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+            @endif
+
             {{-- settings: SINGLE menu item — sections are inside the page --}}
             @if ($showSettings)
                 <a href="{{ route('admin.settings') }}" wire:navigate data-close-sidebar

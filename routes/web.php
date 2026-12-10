@@ -30,6 +30,8 @@ use App\Livewire\Admin\LocationsPage;
 use App\Livewire\Admin\Notifications\NotificationsPage;
 use App\Livewire\Admin\OrderShow;
 use App\Livewire\Admin\OrdersIndex;
+use App\Livewire\Admin\Packages\InstalledPackages;
+use App\Livewire\Admin\Packages\MarketIndex;
 use App\Livewire\Admin\PaymentLogsPage;
 use App\Livewire\Admin\PlansPage;
 use App\Livewire\Admin\ProductForm as AdminProductForm;
@@ -282,6 +284,11 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
         Route::get('/bnpl-settings', BnplSettingsPage::class)->name('bnpl.settings');
         Route::get('/settings/stories', fn () => redirect()->route('admin.settings', ['tab' => 'stories']))
             ->name('settings.stories');
+        // ── بازار پکیج‌ها: STANDALONE section (v0.34.0) — the packages
+        //    marketplace (browse/purchase/install) + installed management.
+        Route::get('/packages', MarketIndex::class)->name('packages');
+        Route::get('/packages/installed', InstalledPackages::class)->name('packages.installed');
+        Route::get('/packages/payment/callback', App\Livewire\Admin\Packages\PaymentCallback::class)->name('packages.payment.callback');
 
         // ── Managers: admins list (and roles live under access.roles) ──
         Route::get('/admins', AdminsIndex::class)->name('admins');

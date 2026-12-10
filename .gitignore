@@ -35,3 +35,7 @@ pwa-src
 
 # local dev sqlite (sandbox)
 db/
+
+# packages modules system (v0.34.0)
+/Modules/
+modules_statuses.json

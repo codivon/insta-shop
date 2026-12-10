@@ -16,7 +16,7 @@
                 مجوزها
             </h2>
             <p class="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                مجوزهای تصویری (نماد اعتماد، گواهی‌ها) در فوتر سایت نمایش داده می‌شوند و کدهای HTML (تأییدیه‌ها و اسکریپت‌ها) در صفحهٔ سایت قرار می‌گیرند.
+                همهٔ مجوزها (تصویر و کد HTML) در جای مخصوص خود — فوتر صفحهٔ اصلی سایت — نمایش داده می‌شوند.
             </p>
         </div>
         <button type="button" wire:click="create"
@@ -61,9 +61,6 @@
                                 </span>
                                 @if ($entry->type === 'image' && $entry->link)
                                     <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400" dir="ltr">{{ \Illuminate\Support\Str::limit(parse_url($entry->link, PHP_URL_HOST) ?: $entry->link, 28) }}</span>
-                                @endif
-                                @if ($entry->type === 'html')
-                                    <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">{{ $entry->position === 'head' ? 'داخل head' : 'انتهای body' }}</span>
                                 @endif
                                 <span class="rounded-md px-1.5 py-0.5 text-[9px] font-black {{ $entry->is_active
                                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
@@ -197,20 +194,14 @@
                             @error('link') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                         </div>
                     @else
-                        {{-- ── HTML fields ── --}}
+                        {{-- ── HTML fields ──
+                             v0.34.0: the «محل قرارگیری کد» select was removed —
+                             every license (image and HTML) lives in the footer. --}}
                         <div>
                             <label class="mb-1.5 block text-xs font-bold">کد HTML / اسکریپت</label>
-                            <textarea rows="5" dir="ltr" wire:model="code" placeholder="<meta name='google-site-verification' content='...' />"
+                            <textarea rows="5" dir="ltr" wire:model="code" placeholder="<script src='https://trustseal.enamad.ir/...' ></script>"
                                       class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-xs shadow-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950"></textarea>
                             @error('code') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label class="mb-1.5 block text-xs font-bold">محل قرارگیری کد</label>
-                            <select wire:model="position"
-                                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm focus:border-primary-500 dark:border-slate-700 dark:bg-slate-950">
-                                <option value="head">داخل head (تگ‌های تأیید و متا)</option>
-                                <option value="body_end">انتهای body (ویجت‌ها و اسکریپت‌ها)</option>
-                            </select>
                         </div>
                     @endif
 

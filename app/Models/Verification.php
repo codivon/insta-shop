@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Storage;
  * v0.33.0 — «مجوزها» entry: a trust badge image (uploaded or by URL, with
  * an optional certificate link) or a raw HTML verification snippet, shown
  * on the public site. Managed from تنظیمات سیستم → مجوزها.
+ *
+ * v0.34.0 — every entry (image AND html) renders in the ONE dedicated
+ * spot: the public footer (partials/trust-badges). The old «position»
+ * column keeps its default for schema stability but is no longer used.
  */
 #[Fillable(['title', 'type', 'image_path', 'image_url', 'link', 'code', 'position', 'is_active', 'sort'])]
 class Verification extends Model
@@ -17,10 +21,6 @@ class Verification extends Model
     public const TYPE_IMAGE = 'image';
 
     public const TYPE_HTML = 'html';
-
-    public const POSITION_HEAD = 'head';
-
-    public const POSITION_BODY_END = 'body_end';
 
     protected $casts = [
         'is_active' => 'boolean',

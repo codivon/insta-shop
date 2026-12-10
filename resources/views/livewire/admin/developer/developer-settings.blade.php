@@ -481,7 +481,7 @@
                                     </span>
                                 </span>
                                 <label class="inline-flex shrink-0 cursor-pointer items-center">
-                                    <input type="checkbox" class="peer sr-only" wire:model="captchaEnabled" aria-label="کلید اصلی کپچا">
+                                    <input type="checkbox" class="peer sr-only" wire:model.live="captchaEnabled" aria-label="کلید اصلی کپچا">
                                     <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
                                 </label>
                             </div>
@@ -721,7 +721,7 @@
                                     </span>
                                 </span>
                                 <label class="inline-flex shrink-0 cursor-pointer items-center">
-                                    <input type="checkbox" class="peer sr-only" wire:model="securityLockoutEnabled" aria-label="کلید اصلی قفل تلاش‌ها">
+                                    <input type="checkbox" class="peer sr-only" wire:model.live="securityLockoutEnabled" aria-label="کلید اصلی قفل تلاش‌ها">
                                     <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
                                 </label>
                             </div>
@@ -832,7 +832,7 @@
                                     <span class="mt-0.5 block text-[11px] leading-5 text-slate-500 dark:text-slate-400">پس از ورودِ رمز، کد ۶ رقمی یک‌بارمصرف درخواست می‌شود (قفل ۵ تلاش در ۵ دقیقه، ارسال مجدد هر ۱ دقیقه).</span>
                                 </span>
                                 <label class="inline-flex shrink-0 cursor-pointer items-center">
-                                    <input type="checkbox" class="peer sr-only" wire:model="adminTwoFactorEnabled" aria-label="فعال‌سازی ورود دومرحله‌ای">
+                                    <input type="checkbox" class="peer sr-only" wire:model.live="adminTwoFactorEnabled" aria-label="فعال‌سازی ورود دومرحله‌ای">
                                     <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
                                 </label>
                             </div>
