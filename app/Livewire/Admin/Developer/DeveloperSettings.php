@@ -6,8 +6,10 @@ use App\Livewire\Admin\Concerns\GuardsSuperAdmin;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Setting;
 use App\Support\ActivityLogger;
+use App\Support\BotTrap;
 use App\Support\EnvEditor;
 use App\Support\MigrationInspector;
+use App\Support\Phone;
 use App\Support\SchemaReady;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -78,6 +80,8 @@ class DeveloperSettings extends Component
 
     public bool $securityHeaders = false;
 
+    public bool $securityHstsEnabled = true;
+
     public bool $botBlocking = false;
 
     public string $botDenyList = '';
@@ -89,6 +93,72 @@ class DeveloperSettings extends Component
     public int $loginLockoutMinutes = 10;
 
     public int $sessionLifetime = 120;
+
+    /* ── Security v0.33.0 — ربات‌گیر (کپچا) ── */
+    public bool $captchaEnabled = false;
+
+    /** context => enabled toggle (six enforcement points) */
+    public array $captchaContexts = [
+        'admin_login' => false,
+        'register' => false,
+        'seller_login' => false,
+        'customer_login' => false,
+        'comments' => false,
+        'forgot_password' => false,
+    ];
+
+    /** context => driver (image | math | hcaptcha | turnstile | recaptcha) */
+    public array $captchaDrivers = [
+        'admin_login' => 'image',
+        'register' => 'image',
+        'seller_login' => 'image',
+        'customer_login' => 'image',
+        'comments' => 'image',
+        'forgot_password' => 'image',
+    ];
+
+    public string $captchaHcaptchaSiteKey = '';
+
+    public string $captchaHcaptchaSecret = '';
+
+    public string $captchaTurnstileSiteKey = '';
+
+    public string $captchaTurnstileSecret = '';
+
+    public string $captchaRecaptchaSiteKey = '';
+
+    public string $captchaRecaptchaSecret = '';
+
+    public int $captchaMathOperands = 2;
+
+    public int $securityTimeTrapSeconds = 0;
+
+    /* ── هانی‌پات + تلهٔ ربات ── */
+    public bool $securityHoneypotEnabled = true;
+
+    public bool $securityBotTrapEnabled = false;
+
+    /* ── قفل تلاش‌ها (brute-force) ── */
+    public bool $securityLockoutEnabled = true;
+
+    public int $securityLockoutAdminMax = 5;
+
+    public int $securityLockoutAdminMinutes = 15;
+
+    public int $securityLockoutCustomerMax = 5;
+
+    public int $securityLockoutCustomerMinutes = 10;
+
+    public int $securityLockoutCommentsMax = 5;
+
+    public int $securityLockoutCommentsMinutes = 10;
+
+    /* ── ورود دومرحله‌ای مدیر (2FA) ── */
+    public bool $adminTwoFactorEnabled = false;
+
+    public string $adminTwoFactorChannel = 'email';
+
+    public string $adminTwoFactorPhone = '';
 
     public function mount(): void
     {
@@ -117,12 +187,46 @@ class DeveloperSettings extends Component
         /* ── Security ── */
         $this->forceHttps = (bool) Setting::get('security.force_https');
         $this->securityHeaders = (bool) Setting::get('security.headers_enabled', true);
+        $this->securityHstsEnabled = (bool) Setting::get('security.hsts_enabled', true);
         $this->botBlocking = (bool) Setting::get('security.bot_blocking');
         $this->botDenyList = (string) Setting::get('security.bot_deny_list', '');
         $this->adminIpWhitelist = (string) Setting::get('security.admin_ip_whitelist', '');
         $this->loginMaxAttempts = max(3, (int) Setting::get('security.login_max_attempts', 5));
         $this->loginLockoutMinutes = max(1, (int) Setting::get('security.login_lockout_minutes', 10));
         $this->sessionLifetime = (int) Setting::get('security.session_lifetime', (int) config('session.lifetime', 120));
+
+        /* ── Security v0.33.0 ── */
+        $this->captchaEnabled = (bool) Setting::get('security.captcha.enabled', false);
+
+        foreach ($this->captchaContexts as $context => $default) {
+            $this->captchaContexts[$context] = (bool) Setting::get('security.captcha.'.$context, false);
+            $driver = (string) Setting::get('security.captcha.driver.'.$context, 'image');
+            $this->captchaDrivers[$context] = in_array($driver, ['image', 'math', 'hcaptcha', 'turnstile', 'recaptcha'], true)
+                ? $driver
+                : 'image';
+        }
+
+        $this->captchaHcaptchaSiteKey = (string) Setting::get('security.captcha.hcaptcha_site_key', '');
+        $this->captchaHcaptchaSecret = (string) Setting::get('security.captcha.hcaptcha_secret', '');
+        $this->captchaTurnstileSiteKey = (string) Setting::get('security.captcha.turnstile_site_key', '');
+        $this->captchaTurnstileSecret = (string) Setting::get('security.captcha.turnstile_secret', '');
+        $this->captchaRecaptchaSiteKey = (string) Setting::get('security.captcha.recaptcha_site_key', '');
+        $this->captchaRecaptchaSecret = (string) Setting::get('security.captcha.recaptcha_secret', '');
+        $this->captchaMathOperands = max(2, min(4, (int) Setting::get('security.captcha.math_operands', 2)));
+        $this->securityTimeTrapSeconds = max(0, min(30, (int) Setting::get('security.time_trap_seconds', 0)));
+        $this->securityHoneypotEnabled = (bool) Setting::get('security.honeypot_enabled', true);
+        $this->securityBotTrapEnabled = (bool) Setting::get('security.bot_trap.enabled', false);
+        $this->securityLockoutEnabled = (bool) Setting::get('security.lockout.enabled', true);
+        $this->securityLockoutAdminMax = (int) Setting::get('security.lockout.admin.max', $this->loginMaxAttempts);
+        $this->securityLockoutAdminMinutes = (int) Setting::get('security.lockout.admin.minutes', $this->loginLockoutMinutes);
+        $this->securityLockoutCustomerMax = (int) Setting::get('security.lockout.customer.max', 5);
+        $this->securityLockoutCustomerMinutes = (int) Setting::get('security.lockout.customer.minutes', 10);
+        $this->securityLockoutCommentsMax = (int) Setting::get('security.lockout.comments.max', 5);
+        $this->securityLockoutCommentsMinutes = (int) Setting::get('security.lockout.comments.minutes', 10);
+        $this->adminTwoFactorEnabled = (bool) Setting::get('security.two_factor.enabled', false);
+        $channel = (string) Setting::get('security.two_factor.channel', 'email');
+        $this->adminTwoFactorChannel = in_array($channel, ['email', 'sms', 'both'], true) ? $channel : 'email';
+        $this->adminTwoFactorPhone = (string) Setting::get('security.two_factor.admin_phone', '');
     }
 
     /* ══════════════════════════ CRON ══════════════════════════ */
@@ -591,10 +695,27 @@ class DeveloperSettings extends Component
             'loginMaxAttempts' => ['required', 'integer', 'min:3', 'max:10'],
             'loginLockoutMinutes' => ['required', 'integer', 'min:1', 'max:120'],
             'sessionLifetime' => ['required', 'integer', 'in:30,60,120,240,480,720,1440'],
+            'captchaHcaptchaSiteKey' => ['nullable', 'string', 'max:120'],
+            'captchaHcaptchaSecret' => ['nullable', 'string', 'max:120'],
+            'captchaTurnstileSiteKey' => ['nullable', 'string', 'max:120'],
+            'captchaTurnstileSecret' => ['nullable', 'string', 'max:120'],
+            'captchaRecaptchaSiteKey' => ['nullable', 'string', 'max:120'],
+            'captchaRecaptchaSecret' => ['nullable', 'string', 'max:120'],
+            'captchaMathOperands' => ['required', 'integer', 'in:2,3,4'],
+            'securityTimeTrapSeconds' => ['required', 'integer', 'min:0', 'max:30'],
+            'securityLockoutAdminMax' => ['required', 'integer', 'min:3', 'max:20'],
+            'securityLockoutAdminMinutes' => ['required', 'integer', 'min:1', 'max:120'],
+            'securityLockoutCustomerMax' => ['required', 'integer', 'min:3', 'max:20'],
+            'securityLockoutCustomerMinutes' => ['required', 'integer', 'min:1', 'max:120'],
+            'securityLockoutCommentsMax' => ['required', 'integer', 'min:3', 'max:20'],
+            'securityLockoutCommentsMinutes' => ['required', 'integer', 'min:1', 'max:120'],
+            'adminTwoFactorChannel' => ['required', 'in:email,sms,both'],
+            'adminTwoFactorPhone' => ['nullable', 'string', 'max:16'],
         ], [
             'adminIpWhitelist.regex' => 'هر خط فقط می‌تواند یک آی‌پی معتبر یا الگوی با ستاره باشد (مثال: 5.190.*.*).',
             'loginMaxAttempts.required' => 'حداکثر تلاش ورود را وارد کنید.',
             'sessionLifetime.in' => 'مدت اعتبار ورود نامعتبر است.',
+            'adminTwoFactorPhone.max' => 'شماره تلفن مدیر نامعتبر است.',
         ]));
 
         $list = trim((string) $this->adminIpWhitelist);
@@ -614,42 +735,102 @@ class DeveloperSettings extends Component
             }
         }
 
-        Setting::setMany([
+        $phone = Phone::normalize($this->adminTwoFactorPhone);
+
+        $payload = [
             'security.force_https' => ['value' => $this->forceHttps ? '1' : '0', 'type' => 'boolean'],
             'security.headers_enabled' => ['value' => $this->securityHeaders ? '1' : '0', 'type' => 'boolean'],
+            'security.hsts_enabled' => ['value' => $this->securityHstsEnabled ? '1' : '0', 'type' => 'boolean'],
             'security.bot_blocking' => ['value' => $this->botBlocking ? '1' : '0', 'type' => 'boolean'],
             'security.bot_deny_list' => ['value' => trim($this->botDenyList), 'type' => 'text'],
             'security.admin_ip_whitelist' => ['value' => $list, 'type' => 'text'],
             'security.login_max_attempts' => ['value' => (string) $this->loginMaxAttempts, 'type' => 'integer'],
             'security.login_lockout_minutes' => ['value' => (string) $this->loginLockoutMinutes, 'type' => 'integer'],
             'security.session_lifetime' => ['value' => (string) $this->sessionLifetime, 'type' => 'integer'],
-        ]);
+
+            /* ── ربات‌گیر (کپچا) ── */
+            'security.captcha.enabled' => ['value' => $this->captchaEnabled ? '1' : '0', 'type' => 'boolean'],
+            'security.captcha.hcaptcha_site_key' => trim($this->captchaHcaptchaSiteKey),
+            'security.captcha.hcaptcha_secret' => trim($this->captchaHcaptchaSecret),
+            'security.captcha.turnstile_site_key' => trim($this->captchaTurnstileSiteKey),
+            'security.captcha.turnstile_secret' => trim($this->captchaTurnstileSecret),
+            'security.captcha.recaptcha_site_key' => trim($this->captchaRecaptchaSiteKey),
+            'security.captcha.recaptcha_secret' => trim($this->captchaRecaptchaSecret),
+            'security.captcha.math_operands' => ['value' => (string) $this->captchaMathOperands, 'type' => 'integer'],
+            'security.time_trap_seconds' => ['value' => (string) $this->securityTimeTrapSeconds, 'type' => 'integer'],
+
+            /* ── هانی‌پات + تلهٔ ربات ── */
+            'security.honeypot_enabled' => ['value' => $this->securityHoneypotEnabled ? '1' : '0', 'type' => 'boolean'],
+            'security.bot_trap.enabled' => ['value' => $this->securityBotTrapEnabled ? '1' : '0', 'type' => 'boolean'],
+
+            /* ── قفل تلاش‌ها ── */
+            'security.lockout.enabled' => ['value' => $this->securityLockoutEnabled ? '1' : '0', 'type' => 'boolean'],
+            'security.lockout.admin.max' => ['value' => (string) $this->securityLockoutAdminMax, 'type' => 'integer'],
+            'security.lockout.admin.minutes' => ['value' => (string) $this->securityLockoutAdminMinutes, 'type' => 'integer'],
+            'security.lockout.customer.max' => ['value' => (string) $this->securityLockoutCustomerMax, 'type' => 'integer'],
+            'security.lockout.customer.minutes' => ['value' => (string) $this->securityLockoutCustomerMinutes, 'type' => 'integer'],
+            'security.lockout.comments.max' => ['value' => (string) $this->securityLockoutCommentsMax, 'type' => 'integer'],
+            'security.lockout.comments.minutes' => ['value' => (string) $this->securityLockoutCommentsMinutes, 'type' => 'integer'],
+
+            /* ── ورود دومرحله‌ای مدیر ── */
+            'security.two_factor.enabled' => ['value' => $this->adminTwoFactorEnabled ? '1' : '0', 'type' => 'boolean'],
+            'security.two_factor.channel' => $this->adminTwoFactorChannel,
+            'security.two_factor.admin_phone' => $phone,
+        ];
+
+        foreach ($this->captchaContexts as $context => $enabled) {
+            $payload['security.captcha.'.$context] = ['value' => $enabled ? '1' : '0', 'type' => 'boolean'];
+            $payload['security.captcha.driver.'.$context] = in_array($this->captchaDrivers[$context] ?? 'image', ['image', 'math', 'hcaptcha', 'turnstile', 'recaptcha'], true)
+                ? $this->captchaDrivers[$context]
+                : 'image';
+        }
+
+        Setting::setMany($payload);
 
         // Apply immediately to the running request as well.
         config(['session.lifetime' => $this->sessionLifetime]);
 
+        // Turning the trap off instantly voids every block (as promised in the hint).
+        if (! $this->securityBotTrapEnabled) {
+            BotTrap::persist([]);
+        }
+
         ActivityLogger::log(
             'settings.updated',
             'تنظیمات امنیت ذخیره و اعمال شد',
-            before: [
-                'security.force_https' => (bool) Setting::get('security.force_https', false),
-                'security.headers_enabled' => (bool) Setting::get('security.headers_enabled', true),
-                'security.bot_blocking' => (bool) Setting::get('security.bot_blocking', false),
-                'security.login_max_attempts' => (int) Setting::get('security.login_max_attempts', 5),
-                'security.login_lockout_minutes' => (int) Setting::get('security.login_lockout_minutes', 10),
-                'security.session_lifetime' => (int) Setting::get('security.session_lifetime', 120),
-            ],
+            before: ActivityLogger::settingsSnapshot([
+                'security.force_https', 'security.headers_enabled', 'security.hsts_enabled',
+                'security.captcha.enabled', 'security.honeypot_enabled', 'security.bot_trap.enabled',
+                'security.lockout.enabled', 'security.two_factor.enabled', 'security.two_factor.channel',
+            ]),
             after: [
                 'security.force_https' => $this->forceHttps,
                 'security.headers_enabled' => $this->securityHeaders,
-                'security.bot_blocking' => $this->botBlocking,
-                'security.login_max_attempts' => $this->loginMaxAttempts,
-                'security.login_lockout_minutes' => $this->loginLockoutMinutes,
-                'security.session_lifetime' => $this->sessionLifetime,
+                'security.hsts_enabled' => $this->securityHstsEnabled,
+                'security.captcha.enabled' => $this->captchaEnabled,
+                'security.honeypot_enabled' => $this->securityHoneypotEnabled,
+                'security.bot_trap.enabled' => $this->securityBotTrapEnabled,
+                'security.lockout.enabled' => $this->securityLockoutEnabled,
+                'security.two_factor.enabled' => $this->adminTwoFactorEnabled,
+                'security.two_factor.channel' => $this->adminTwoFactorChannel,
             ],
         );
 
         session()->flash('admin-developer-flash', 'تنظیمات امنیت ذخیره و اعمال شد.');
+    }
+
+    /** Blocked IPs of the bot trap (fresh view — cache-free). */
+    public function blockedIps(): array
+    {
+        return BotTrap::list();
+    }
+
+    /** Unblock a bot-trap IP from the panel — effective immediately. */
+    public function unblockIp(string $ip): void
+    {
+        BotTrap::unblock($ip);
+
+        session()->flash('admin-developer-flash', 'مسدودی آی‌پی '.$ip.' برداشته شد.');
     }
 
     public function render()

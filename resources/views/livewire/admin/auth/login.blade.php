@@ -1,80 +1,155 @@
-<div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900"
-     x-data="{
-        a: {{ (int) request()->session()->get('admin_captcha_display_a', 0) }},
-        b: {{ (int) request()->session()->get('admin_captcha_display_b', 0) }},
-        fa: (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]),
-     }"
-     x-on:admin-captcha-refresh.window="a = event.detail.a; b = event.detail.b">
+<div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900">
 
-    <form wire:submit="login" class="space-y-4">
-        <div>
-            <label for="email" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">ایمیل</label>
-            <input id="email" type="email" dir="ltr" autocomplete="email"
-                   placeholder="admin@example.com"
-                   class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-left text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
-                   wire:model="email" required autofocus>
-            @error('email') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
-        </div>
+    {{-- honeypot — invisible to humans, autofilled by bots --}}
+    @include('partials.honeypot')
 
-        <div>
-            <label for="password" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">رمز عبور</label>
-            <input id="password" type="password" dir="ltr" autocomplete="current-password"
-                   placeholder="••••••••"
-                   class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-left text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
-                   wire:model="password" required>
-            @error('password') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
-        </div>
+    {{-- ═══════════ STEP 2: two-factor code ═══════════ --}}
+    @if ($step === 'code')
+        <form wire:submit="verifyTwoFactor" class="space-y-4" x-data="{ countdown: {{ \App\Support\AdminTwoFactor::resendIn() }}, tick() { if (this.countdown > 0) setTimeout(() => { this.countdown--; this.tick() }, 1000) }, init() { this.tick() } }" x-init="init()">
+            <div class="flex items-center gap-2 rounded-2xl border border-primary-200 bg-primary-50 px-4 py-3 text-xs font-bold text-primary-700 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">
+                <x-icon name="smartphone" class="size-4 shrink-0" />
+                کد ۶ رقمی به {{ \App\Support\AdminTwoFactor::channelLabel() }} ارسال شد — ۵ دقیقه اعتبار دارد.
+            </div>
 
-        {{-- ── robot check ── ──
-             Image captcha: the challenge is a noisy PNG whose answer lives
-             only in the session — nothing scriptable in the DOM. On hosts
-             without GD it falls back to the legacy math challenge. --}}
-        <div>
-            <label for="captcha" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">کد امنیتی (ربات نیستید؟)</label>
-            <div class="flex items-center gap-2">
-                @if ($captchaImage !== '')
-                    <img src="{{ $captchaImage }}" alt="کد امنیتی" width="190" height="60"
-                         wire:key="captcha-img"
-                         class="h-[52px] w-[164px] shrink-0 select-none rounded-2xl border border-dashed border-primary-300 object-cover dark:border-primary-800"
-                         draggable="false">
-                @else
-                    <span class="flex h-[52px] min-w-[92px] select-none items-center justify-center gap-1.5 rounded-2xl border border-dashed border-primary-300 bg-primary-50 text-base font-black tracking-[0.2em] text-primary-700 dark:border-primary-800 dark:bg-primary-950/40 dark:text-primary-300">
-                        <span x-text="fa(a)"></span>
-                        <span class="text-primary-400">+</span>
-                        <span x-text="fa(b)"></span>
-                        <span class="text-primary-400">=</span>
-                        <span class="text-primary-300">؟</span>
-                    </span>
-                @endif
-                {{-- the captcha is digits-only by design → the numeric
-                     keyboard opens on phones (type="tel" + inputmode="numeric") --}}
-                <input id="captcha" type="tel" inputmode="numeric" pattern="[0-9]*" dir="ltr"
-                       placeholder="کد را وارد کنید"
-                       maxlength="6" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-                       class="h-[52px] w-full rounded-2xl border border-slate-300 bg-white px-4 text-center text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
-                       wire:model="captcha" required>
-                <button type="button" wire:click="regenerateCaptcha" wire:loading.attr="disabled" wire:target="regenerateCaptcha"
-                        class="grid size-[52px] shrink-0 place-items-center rounded-2xl border border-slate-200 text-slate-400 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:hover:text-primary-400"
-                        aria-label="تعویض کد امنیتی" title="تعویض کد امنیتی">
-                    <x-icon name="rotate" class="size-4.5" />
+            <div>
+                <label for="twoFactorCode" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">کد تأیید دومرحله‌ای</label>
+                <input id="twoFactorCode" type="tel" inputmode="numeric" pattern="[0-9]*" dir="ltr"
+                       placeholder="------"
+                       maxlength="6" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"
+                       class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-center text-lg font-black tracking-[0.4em] shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
+                       wire:model="twoFactorCode" required autofocus>
+                @error('twoFactorCode') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+            </div>
+
+            <button type="submit"
+                    class="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 active:scale-[.98] disabled:opacity-60"
+                    wire:loading.attr="disabled" wire:target="verifyTwoFactor">
+                <span wire:loading wire:target="verifyTwoFactor" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                تأیید و ورود
+            </button>
+
+            <div class="flex items-center justify-between text-xs">
+                <button type="button" wire:click="resendTwoFactor" x-show="countdown === 0" wire:loading.attr="disabled" wire:target="resendTwoFactor"
+                        class="font-bold text-primary-600 transition hover:text-primary-700 dark:text-primary-400">
+                    ارسال مجدد کد
+                </button>
+                <span x-show="countdown > 0" class="text-slate-400">ارسال مجدد تا <span x-text="countdown"></span> ثانیه دیگر</span>
+                <button type="button" wire:click="backToPassword" class="font-semibold text-slate-400 transition hover:text-slate-600">
+                    بازگشت
                 </button>
             </div>
-            @error('captcha') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
-        </div>
+        </form>
+    @else
+        {{-- ═══════════ STEP 1: password ═══════════ --}}
+        <form wire:submit="login" class="space-y-4">
+            <div>
+                <label for="email" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">ایمیل</label>
+                <input id="email" type="email" dir="ltr" autocomplete="email"
+                       placeholder="admin@example.com"
+                       class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-left text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
+                       wire:model="email" required autofocus>
+                @error('email') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+            </div>
 
-        <label class="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <input type="checkbox" wire:model="remember"
-                   class="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500/30 dark:border-slate-600 dark:bg-slate-950">
-            مرا به خاطر بسپار
-        </label>
+            <div>
+                <label for="password" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">رمز عبور</label>
+                <input id="password" type="password" dir="ltr" autocomplete="current-password"
+                       placeholder="••••••••"
+                       class="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-left text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
+                       wire:model="password" required>
+                @error('password') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+            </div>
 
-        <button type="submit"
-                class="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 active:scale-[.98] disabled:opacity-60"
-                wire:loading.attr="disabled" wire:target="login">
-            <span wire:loading wire:target="login" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
-            ورود به پنل مدیریت
-        </button>
-    </form>
+            {{-- ── robot check — the platform-wide Captcha service:
+                 noisy PNG / SVG math with Persian digits / cloud widget.
+                 Rendered ONLY when the admin enabled the ربات‌گیر for this
+                 point in Developer Settings → امنیت. --}}
+            @if (\App\Support\Captcha::enabled('admin_login'))
+                <div>
+                    <label for="captcha" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">کد امنیتی (ربات نیستید؟)</label>
+                    @if ($captchaField['provider'] !== '')
+                        @php($widgetIds = ['hcaptcha' => 'h-captcha-response', 'turnstile' => 'cf-turnstile-response', 'recaptcha' => 'g-recaptcha-response'])
+                        <div x-data="{ token: '' }"
+                             x-on:livewire:navigated.window="location.reload()"
+                             class="flex items-center gap-2">
+                            @if ($captchaField['provider'] === 'turnstile')
+                                <div class="cf-turnstile" data-sitekey="{{ $captchaField['site_key'] }}"
+                                     data-callback="adminCaptchaToken"></div>
+                            @elseif ($captchaField['provider'] === 'recaptcha')
+                                <div class="g-recaptcha" data-sitekey="{{ $captchaField['site_key'] }}"
+                                     data-callback="adminCaptchaToken"></div>
+                            @elseif ($captchaField['provider'] === 'hcaptcha')
+                                <div class="h-captcha" data-sitekey="{{ $captchaField['site_key'] }}"
+                                     data-callback="adminCaptchaToken"></div>
+                            @endif
+                            <input type="hidden" wire:model="captchaToken" value="">
+                        </div>
+                        <script>
+                            function adminCaptchaToken(token) {
+                                const el = document.querySelector('[wire\\:model="captchaToken"]');
+                                if (el) el.value = token;
+                                el?.dispatchEvent(new Event('input'));
+                            }
+                        </script>
+                        @if ($captchaField['provider'] === 'turnstile')
+                            <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                        @elseif ($captchaField['provider'] === 'recaptcha')
+                            <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+                        @elseif ($captchaField['provider'] === 'hcaptcha')
+                            <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
+                        @endif
+                    @elseif ($captchaField['image'] !== '')
+                        <div class="flex items-center gap-2">
+                            <img src="{{ $captchaField['image'] }}" alt="کد امنیتی" width="190" height="60"
+                                 wire:key="captcha-img"
+                                 class="h-[52px] w-[164px] shrink-0 select-none rounded-2xl border border-dashed border-primary-300 object-cover dark:border-primary-800"
+                                 draggable="false">
+                            <input id="captcha" type="tel" inputmode="numeric" pattern="[0-9]*" dir="ltr"
+                                   placeholder="کد را وارد کنید"
+                                   maxlength="6" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                                   class="h-[52px] w-full rounded-2xl border border-slate-300 bg-white px-4 text-center text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
+                                   wire:model="captcha">
+                            <button type="button" wire:click="regenerateCaptcha" wire:loading.attr="disabled" wire:target="regenerateCaptcha"
+                                    class="grid size-[52px] shrink-0 place-items-center rounded-2xl border border-slate-200 text-slate-400 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:hover:text-primary-400"
+                                    aria-label="تعویض کد امنیتی" title="تعویض کد امنیتی">
+                                <x-icon name="rotate" class="size-4.5" />
+                            </button>
+                        </div>
+                    @else
+                        <div class="flex items-center gap-2">
+                            <span class="flex h-[52px] w-[164px] shrink-0 select-none items-center justify-center overflow-hidden rounded-2xl border border-dashed border-primary-300 bg-primary-50 dark:border-primary-800 dark:bg-primary-950/40">
+                                {!! $captchaField['svg'] !!}
+                            </span>
+                            <input id="captcha" type="tel" inputmode="numeric" pattern="[0-9]*" dir="ltr"
+                                   placeholder="پاسخ را وارد کنید"
+                                   maxlength="6" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                                   class="h-[52px] w-full rounded-2xl border border-slate-300 bg-white px-4 text-center text-sm font-bold shadow-sm outline-none transition placeholder:text-slate-300 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-slate-700 dark:bg-slate-950 dark:placeholder:text-slate-600"
+                                   wire:model="captcha">
+                            <button type="button" wire:click="regenerateCaptcha" wire:loading.attr="disabled" wire:target="regenerateCaptcha"
+                                    class="grid size-[52px] shrink-0 place-items-center rounded-2xl border border-slate-200 text-slate-400 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:hover:text-primary-400"
+                                    aria-label="تعویض کد امنیتی" title="تعویض کد امنیتی">
+                                <x-icon name="rotate" class="size-4.5" />
+                            </button>
+                        </div>
+                    @endif
+                    @error('captcha') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+                </div>
+            @endif
+
+            <label class="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+                <input type="checkbox" wire:model="remember"
+                       class="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500/30 dark:border-slate-600 dark:bg-slate-950">
+                مرا به خاطر بسپار
+            </label>
+
+            <button type="submit"
+                    class="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 active:scale-[.98] disabled:opacity-60"
+                    wire:loading.attr="disabled" wire:target="login">
+                <span wire:loading wire:target="login" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                ورود به پنل مدیریت
+            </button>
+        </form>
+    @endif
 
     <p class="mt-4 text-center text-[11px] text-slate-400">
         <a href="{{ route('landing') }}" class="font-semibold transition hover:text-primary-600 dark:hover:text-primary-400">بازگشت به صفحه اصلی</a>

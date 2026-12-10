@@ -52,6 +52,8 @@ class SettingsHub extends Component
             'admin.settings.shops',
             'admin.settings.stories',
             'admin.settings.notifications',
+            'admin.settings.seo',
+            'admin.settings.verifications',
             'admin.settings.backups',
         ])->contains(fn (string $p) => $admin->hasPermission($p));
 
@@ -120,6 +122,18 @@ class SettingsHub extends Component
                 'label' => 'نوتیفیکیشن‌ها',
                 'description' => 'اعلان رویدادها + پوش گوشی و سیستم',
                 'perm' => 'admin.settings.notifications',
+            ],
+            'seo' => [
+                'icon' => 'trending-up',
+                'label' => 'تنظیمات سئو',
+                'description' => 'متای صفحات، تأیید مالکیت، آنالیتیکس، خزنده‌های AI و سایت‌مپ',
+                'perm' => 'admin.settings.seo',
+            ],
+            'verifications' => [
+                'icon' => 'shield',
+                'label' => 'مجوزها',
+                'description' => 'نمادهای اعتماد و کدهای تأیید (تصویر یا کد HTML)',
+                'perm' => 'admin.settings.verifications',
             ],
             'backups' => [
                 'icon' => 'database',

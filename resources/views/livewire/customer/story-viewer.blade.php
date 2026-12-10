@@ -222,6 +222,51 @@
 
             {{-- like + comment composer — per-story togglable --}}
             @if ($current->likes_enabled || $current->comments_enabled)
+                {{-- ربات‌گیر (v0.33.0): honeypot + captcha of the comments context --}}
+                @include('partials.honeypot')
+                @if (\App\Support\Captcha::enabled('comments') && auth('customer')->check())
+                    @php($storyCaptcha = $this->captchaField)
+                    <div class="mb-2 rounded-2xl bg-white/10 p-2 backdrop-blur">
+                        @if ($storyCaptcha['provider'] === '')
+                            <div class="flex items-center gap-2">
+                                <span class="flex h-10 w-[130px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/90">
+                                    @if ($storyCaptcha['image'] !== '')
+                                        <img src="{{ $storyCaptcha['image'] }}" alt="کد امنیتی" class="h-10 w-[130px] object-cover" wire:key="story-captcha-img">
+                                    @else
+                                        {!! $storyCaptcha['svg'] !!}
+                                    @endif
+                                </span>
+                                <input type="tel" inputmode="numeric" dir="ltr" maxlength="6" autocomplete="off"
+                                       placeholder="کد امنیتی"
+                                       class="h-10 w-full rounded-xl border border-white/20 bg-white/10 px-3 text-center text-xs font-bold text-white outline-none placeholder:text-white/40 focus:border-white/50"
+                                       wire:model="captcha" aria-label="کد امنیتی">
+                                <button type="button" wire:click="regenerateCaptcha"
+                                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white/70 transition hover:bg-white/20"
+                                        aria-label="تعویض کد امنیتی">
+                                    <x-icon name="rotate" class="size-4" />
+                                </button>
+                            </div>
+                        @else
+                            <div class="flex justify-center overflow-hidden rounded-xl [&>*]:max-w-full">
+                                @if ($storyCaptcha['provider'] === 'turnstile')
+                                    <div class="cf-turnstile" data-sitekey="{{ $storyCaptcha['site_key'] }}" data-theme="dark" data-callback="captchaTokenCb"></div>
+                                @elseif ($storyCaptcha['provider'] === 'recaptcha')
+                                    <div class="g-recaptcha" data-sitekey="{{ $storyCaptcha['site_key'] }}" data-callback="captchaTokenCb"></div>
+                                @elseif ($storyCaptcha['provider'] === 'hcaptcha')
+                                    <div class="h-captcha" data-sitekey="{{ $storyCaptcha['site_key'] }}" data-callback="captchaTokenCb"></div>
+                                @endif
+                            </div>
+                            @if ($storyCaptcha['provider'] === 'turnstile')
+                                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                            @elseif ($storyCaptcha['provider'] === 'recaptcha')
+                                <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+                            @elseif ($storyCaptcha['provider'] === 'hcaptcha')
+                                <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
+                            @endif
+                            <input type="hidden" wire:model="captchaToken" value="">
+                        @endif
+                    </div>
+                @endif
                 <div class="flex items-center gap-2">
                     @if ($current->likes_enabled)
                         <button type="button" wire:click="toggleLike"

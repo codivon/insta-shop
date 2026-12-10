@@ -3,7 +3,9 @@
 namespace App\Support;
 
 /**
- * Image captcha for the admin login (GD-drawn PNG).
+ * Image captcha (GD-drawn PNG) — v0.33.0: context-aware, shared by every
+ * ربات‌گیر enforcement point (admin login, seller/customer login, shop
+ * signup, story comments…) through App\Support\Captcha.
  *
  * The old «math» challenge printed its own operands into the DOM, so any
  * script could read ۷ + ۳ and submit the sum — a captcha a for-loop
@@ -16,11 +18,12 @@ namespace App\Support;
  * seed) on every render, so Livewire re-renders never change the puzzle.
  *
  * Fallback: when GD or the bundled font is missing (rare hosts),
- * available() returns false and the login keeps the legacy math
+ * available() returns false and Captcha degrades to the SVG math
  * challenge — the admin must never be locked out of the panel.
  */
 class ImageCaptcha
 {
+    /** Legacy session keys (context 'admin' keeps working unchanged). */
     public const SESSION_KEY = 'admin_captcha_code';
 
     public const SESSION_SEED = 'admin_captcha_seed';
@@ -42,8 +45,18 @@ class ImageCaptcha
             && is_file(self::fontPath());
     }
 
+    /** Session keys of one context — the legacy 'admin' context keeps its original keys. */
+    protected static function keys(string $context): array
+    {
+        if ($context === 'admin') {
+            return [self::SESSION_KEY, self::SESSION_SEED];
+        }
+
+        return ['captcha_image_'.$context.'_code', 'captcha_image_'.$context.'_seed'];
+    }
+
     /** Fresh challenge into the session (+ its stable noise seed). */
-    public static function issue(): void
+    public static function issue(string $context = 'admin'): void
     {
         $code = '';
 
@@ -51,15 +64,19 @@ class ImageCaptcha
             $code .= self::ALPHABET[random_int(0, strlen(self::ALPHABET) - 1)];
         }
 
+        [$key, $seedKey] = self::keys($context);
+
         session([
-            self::SESSION_KEY => $code,
-            self::SESSION_SEED => random_int(1, PHP_INT_MAX),
+            $key => $code,
+            $seedKey => random_int(1, PHP_INT_MAX),
         ]);
     }
 
-    public static function forget(): void
+    public static function forget(string $context = 'admin'): void
     {
-        session()->forget([self::SESSION_KEY, self::SESSION_SEED]);
+        [$key, $seedKey] = self::keys($context);
+
+        session()->forget([$key, $seedKey]);
     }
 
     /** Persian/Arabic digits → Latin, lowercase, spaces and noise stripped. */
@@ -76,25 +93,27 @@ class ImageCaptcha
     }
 
     /** Constant-time compare of the typed answer against the session code. */
-    public static function verify(string $input): bool
+    public static function verify(string $input, string $context = 'admin'): bool
     {
-        $expected = (string) session(self::SESSION_KEY, '');
+        $expected = (string) session(self::keys($context)[0], '');
 
         return $expected !== ''
             && hash_equals($expected, self::normalize($input));
     }
 
     /** PNG data-URI of the session code — '' when no challenge is live. */
-    public static function dataUri(): string
+    public static function dataUri(string $context = 'admin'): string
     {
-        $code = (string) session(self::SESSION_KEY, '');
+        [$key, $seedKey] = self::keys($context);
+
+        $code = (string) session($key, '');
 
         if ($code === '' || ! self::available()) {
             return '';
         }
 
         // deterministic noise for this challenge's whole lifetime
-        mt_srand((int) session(self::SESSION_SEED, random_int(1, PHP_INT_MAX)));
+        mt_srand((int) session($seedKey, random_int(1, PHP_INT_MAX)));
 
         try {
             $png = self::draw($code);

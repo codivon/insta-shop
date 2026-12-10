@@ -3,6 +3,7 @@
 namespace App\Livewire\Customer;
 
 use App\Models\Category;
+use App\Support\Seo;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -77,6 +78,7 @@ class CategoriesPage extends Component
             'sections' => $this->sections,
             'results' => $this->results,
             'resultsTotal' => $this->resultsTotal,
-        ])->title('دسته‌بندی‌ها');
+        ])->title('دسته‌بندی‌ها')
+            ->layoutData(['seo' => Seo::categories()]);
     }
 }

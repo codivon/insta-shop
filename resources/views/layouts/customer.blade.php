@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/fonts/vazirmatn.css">
     @include('partials.brand-favicon')
     @include('partials.theme-vars')
+    @include('partials.seo-head')
     @include('partials.pwa-head', ['role' => 'customer'])
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>

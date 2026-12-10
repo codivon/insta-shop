@@ -84,6 +84,10 @@
                 @livewire(\App\Livewire\Admin\Settings\StoriesSettings::class, [], key('settings-stories'))
             @elseif ($tab === 'notifications')
                 @livewire(\App\Livewire\Admin\Settings\NotificationsSettings::class, [], key('settings-notifications'))
+            @elseif ($tab === 'seo')
+                @livewire(\App\Livewire\Admin\Settings\SeoSettings::class, [], key('settings-seo'))
+            @elseif ($tab === 'verifications')
+                @livewire(\App\Livewire\Admin\Settings\VerificationsSettings::class, [], key('settings-verifications'))
             @elseif ($tab === 'backups')
                 @livewire(\App\Livewire\Admin\Settings\BackupSettings::class, [], key('settings-backups'))
             @endif

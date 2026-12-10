@@ -104,6 +104,8 @@ return [
                 'admin.settings.shops' => 'تنظیمات فروشگاه‌ها (تایید خودکار، کمیسیون)',
                 'admin.settings.stories' => 'تنظیمات استوری (سقف استوری فعال، حالت تایید)',
                 'admin.settings.notifications' => 'نوتیفیکیشن‌ها (پوش و رویدادها)',
+                'admin.settings.seo' => 'تنظیمات سئو (متای صفحات، تأیید مالکیت، آنالیتیکس، خزنده‌های AI، سایت‌مپ)',
+                'admin.settings.verifications' => 'مجوزها (نمادهای اعتماد تصویری و کدهای تأیید HTML)',
                 'admin.settings.backups' => 'پشتیبان‌گیری خودکار + ایمیل و SMTP',
             ],
         ],

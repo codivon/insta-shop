@@ -92,6 +92,9 @@ use App\Livewire\Seller\WalletPage;
 use App\Livewire\Storefront\StorefrontShow;
 use App\Models\Product;
 use App\Models\Shop;
+use App\Support\BotTrap;
+use App\Support\Seo;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -100,6 +103,57 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::view('/', 'landing')->name('landing');
+
+/*
+|--------------------------------------------------------------------------
+| SEO files (v0.33.0 — تنظیمات سئو) — robots.txt / sitemap.xml / llms.txt
+|--------------------------------------------------------------------------
+| Generated from the settings at request time (no static file in /public,
+| so cPanel's .htaccess forwards these to Laravel too).
+*/
+Route::get('/robots.txt', function () {
+    return response(Seo::robotsTxt(), 200, ['Content-Type' => 'text/plain; charset=utf-8']);
+})->name('seo.robots');
+
+Route::get('/sitemap.xml', function () {
+    if (! Seo::sitemapEnabled()) {
+        abort(404);
+    }
+
+    return response()
+        ->view('seo.sitemap', ['xml' => Cache::remember('instashop.seo.sitemap', now()->addMinutes(30), fn () => Seo::sitemapXml())])
+        ->header('Content-Type', 'application/xml; charset=utf-8');
+})->name('seo.sitemap');
+
+Route::get('/llms.txt', function () {
+    if (! Seo::llmsEnabled()) {
+        abort(404);
+    }
+
+    return response(Seo::llmsTxt(), 200, ['Content-Type' => 'text/plain; charset=utf-8']);
+})->name('seo.llms');
+
+/*
+|--------------------------------------------------------------------------
+| Bot trap (v0.33.0 — تلهٔ ربات) — decoy scanner URLs
+|--------------------------------------------------------------------------
+| No human ever types /wp-login.php on an InstaShop site. One touch while
+| the trap is armed proves bot intent → the IP is blocked for 24h. When
+| the trap is off these paths answer a plain 404 like any unknown route.
+*/
+foreach (BotTrap::TRAP_PATHS as $trapPath) {
+    Route::match(['get', 'post', 'head'], $trapPath.'/{any}', function () use ($trapPath) {
+        BotTrap::hit('تلهٔ ربات — /'.ltrim($trapPath, '/'));
+
+        return response()->view('errors.bot-blocked', ['agent' => (string) request()->userAgent()], 403);
+    })->where('any', '.*');
+
+    Route::match(['get', 'post', 'head'], $trapPath, function () use ($trapPath) {
+        BotTrap::hit('تلهٔ ربات — /'.ltrim($trapPath, '/'));
+
+        return response()->view('errors.bot-blocked', ['agent' => (string) request()->userAgent()], 403);
+    });
+}
 
 /*
 |--------------------------------------------------------------------------

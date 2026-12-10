@@ -11,6 +11,8 @@
     {{-- ───────── Step 1: phone ───────── --}}
     @if ($step === 'phone')
         <form wire:submit="sendOtp" class="mt-6 space-y-4">
+            @include('partials.honeypot')
+            @include('partials.captcha-field', ['context' => 'customer_login', 'field' => $captchaField])
             <div>
                 <label for="phone" class="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">شماره موبایل</label>
                 <div class="relative">

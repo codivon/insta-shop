@@ -14,6 +14,7 @@ use App\Models\Shop;
 use App\Models\ShopBump;
 use App\Models\Story;
 use App\Models\StoryView;
+use App\Support\Seo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
@@ -441,7 +442,8 @@ class Home extends Component
             'bumpProducts' => $this->bumpProducts,
             'bumpProductIds' => $this->bumpProductIds,
             'shopBumpEnds' => $this->shopBumpEnds,
-        ])->title('فروشگاه InstaShop');
+        ])->title('فروشگاه InstaShop')
+            ->layoutData(['seo' => Seo::home()]);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────

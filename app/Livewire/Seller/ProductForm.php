@@ -14,6 +14,7 @@ use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Fmt;
 use App\Support\ImagePayload;
+use App\Support\Seo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -77,6 +78,13 @@ class ProductForm extends Component
     /** Selected template row id (0 = new/none). */
     public int $specTemplateId = 0;
 
+    /* ── سئو (v0.33.0) — meta override; خالی = خودکار از نام و توضیحات ──
+     *  سمت فروشنده به‌صورت خودکار پر می‌شود (فروشنده درگیر سئو نمی‌شود)؛
+     *  فقط پنل مدیریت فیلدهای ویرایش اختصاصی دارد (AdminProductForm). */
+    public string $metaTitle = '';
+
+    public string $metaDescription = '';
+
     /* ── تنوع‌ها (physical) ── */
     public array $variants = [];
 
@@ -111,6 +119,8 @@ class ProductForm extends Component
             $this->specialEndsAt = $product->special_ends_at?->toDateString() ?? '';
             $this->specifications = $product->specifications ?? [];
             $this->specType = (string) ($product->spec_type ?? '');
+            $this->metaTitle = (string) ($product->meta_title ?? '');
+            $this->metaDescription = (string) ($product->meta_description ?? '');
 
             if ($this->specType !== '') {
                 $template = SpecificationTemplate::query()
@@ -570,6 +580,31 @@ class ProductForm extends Component
 
     /* ══════════════════ save ══════════════════ */
 
+    /**
+     * v0.33.0 — live SEO preview (سئوی خودکار): what the product page will
+     * show as meta title/description RIGHT NOW, from the current inputs.
+     * The seller never edits SEO — this card just shows the automation.
+     */
+    public function getSeoPreviewProperty(): array
+    {
+        $draft = new Product([
+            'shop_id' => $this->shopId,
+            'name' => trim($this->name) !== '' ? trim($this->name) : 'نام محصول',
+            'description' => trim($this->description) ?: null,
+            'price' => null,
+        ]);
+
+        $draft->setRelation('shop', $this->shop());
+
+        $auto = Seo::autoForProduct($draft);
+
+        // admin-typed override wins in the admin panel form
+        $title = trim($this->metaTitle) !== '' ? trim($this->metaTitle) : $auto['title'];
+        $description = trim($this->metaDescription) !== '' ? trim($this->metaDescription) : $auto['description'];
+
+        return ['title' => $title, 'description' => $description];
+    }
+
     public function save(): void
     {
         try {
@@ -618,6 +653,14 @@ class ProductForm extends Component
                 'special_ends_at' => $this->isSpecial && $this->specialEndsAt !== ''
                     ? $this->specialEndsAt.' 23:59:59'
                     : null,
+            ]);
+
+            /* ── سئوی خودکار (v0.33.0): سمت فروشنده هیچ ورودی لازم نیست —
+             *  عنوان/توضیح متا وقتی خالی باشند از نام و توضیحات محصول ساخته
+             *  می‌شوند؛ پنل مدیریت می‌تواند در فرم خودش مقادیر اختصاصی بگذارد. */
+            $product->forceFill([
+                'meta_title' => trim($this->metaTitle) !== '' ? mb_substr(trim($this->metaTitle), 0, 150) : null,
+                'meta_description' => trim($this->metaDescription) !== '' ? mb_substr(trim($this->metaDescription), 0, 300) : null,
             ]);
             $product->save();
 

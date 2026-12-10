@@ -458,149 +458,426 @@
             {{-- ═══════════════════ TAB 5: SECURITY («امنیت») ═══════════════════ --}}
             <div x-show="tab === 'security'" class="animate-fade-in space-y-5 p-5 sm:p-6" role="tabpanel">
 
-                <form wire:submit="saveSecurity" class="space-y-4">
+                <form wire:submit="saveSecurity" class="space-y-5">
 
-                    {{-- force https --}}
-                    <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div>
-                            <p class="flex items-center gap-1.5 text-[13px] font-bold">
-                                <x-icon name="globe" class="size-4 text-emerald-600 dark:text-emerald-400" />
-                                اجبار به اتصال امن (HTTPS)
-                            </p>
-                            <p class="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                                همه‌ی بازدیدکنندگان به‌صورت خودکار به آدرس https هدایت می‌شوند. فقط زمانی فعال کنید که گواهی SSL روی دامنه نصب است، وگرنه سایت در دسترس نخواهد بود.
-                            </p>
+                    {{-- ─────────── ۱) ربات‌گیر (کپچا) ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="shield" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">ربات‌گیر (کپچا)</h3>
+                            <span class="ms-auto text-[10px] font-semibold text-slate-400">تشخیص انسان از ربات</span>
                         </div>
-                        <label class="inline-flex shrink-0 cursor-pointer items-center">
-                            <input type="checkbox" class="peer sr-only" wire:model="forceHttps" aria-label="اجبار به HTTPS">
-                            <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
-                        </label>
-                    </div>
+                        <div class="space-y-3 p-4">
 
-                    {{-- security headers --}}
-                    <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div>
-                            <p class="flex items-center gap-1.5 text-[13px] font-bold">
-                                <x-icon name="shield" class="size-4 text-emerald-600 dark:text-emerald-400" />
-                                هدرهای امنیتی مرورگر
-                            </p>
-                            <p class="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                                ارسال هدرهای استاندارد امنیتی <span class="font-mono" dir="ltr">X-Frame-Options، X-Content-Type-Options، Referrer-Policy</span> و <span class="font-mono" dir="ltr">Permissions-Policy</span> برای مقاوم‌سازی سایت در برابر کلیک‌جعل و حملات سمت مرورگر.
-                            </p>
+                            {{-- master key --}}
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50/90 via-emerald-50/40 to-transparent p-3.5 dark:border-emerald-500/20 dark:from-emerald-500/10 dark:via-emerald-500/5 dark:to-transparent">
+                                <span class="flex min-w-0 items-center gap-3">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-600/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                                        <x-icon name="shield" class="size-4.5" />
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="flex items-center gap-2 text-[13px] font-bold">کلید اصلی کپچا <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-black text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300">کلید اصلی</span></span>
+                                        <span class="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">با خاموش‌کردن این کلید، کپچا در همه‌ی نقاط غیرفعال می‌شود</span>
+                                    </span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="captchaEnabled" aria-label="کلید اصلی کپچا">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+
+                            {{-- six enforcement points --}}
+                            @foreach (\App\Support\Captcha::CONTEXTS as $contextKey => $contextLabel)
+                                <div class="grid grid-cols-1 items-center gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_auto_auto] sm:gap-3 dark:border-slate-800 @unless($captchaEnabled) opacity-50 @endunless">
+                                    <div class="flex items-center justify-between gap-3 sm:justify-start">
+                                        <span class="min-w-0 text-xs font-bold">{{ $contextLabel }}</span>
+                                        <label class="inline-flex shrink-0 cursor-pointer items-center sm:hidden">
+                                            <input type="checkbox" class="peer sr-only" wire:model="captchaContexts.{{ $contextKey }}" @disabled(!$captchaEnabled) aria-label="{{ $contextLabel }}">
+                                            <span class="relative inline-flex h-6 w-10 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-4.5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.3rem)] dark:bg-slate-700"></span>
+                                        </label>
+                                    </div>
+                                    <label class="hidden shrink-0 cursor-pointer items-center sm:inline-flex">
+                                        <input type="checkbox" class="peer sr-only" wire:model="captchaContexts.{{ $contextKey }}" @disabled(!$captchaEnabled) aria-label="{{ $contextLabel }}">
+                                        <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                    </label>
+                                    <select wire:model="captchaDrivers.{{ $contextKey }}" @disabled(!$captchaEnabled) aria-label="نوع کپچا — {{ $contextLabel }}"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none sm:w-44 dark:border-slate-700 dark:bg-slate-800">
+                                        @foreach (\App\Support\Captcha::DRIVERS as $driverKey => $driverLabel)
+                                            <option value="{{ $driverKey }}">{{ $driverLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endforeach
                         </div>
-                        <label class="inline-flex shrink-0 cursor-pointer items-center">
-                            <input type="checkbox" class="peer sr-only" wire:model="securityHeaders" aria-label="هدرهای امنیتی مرورگر">
-                            <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
-                        </label>
-                    </div>
+                    </section>
 
-                    {{-- bot blocker --}}
-                    <div class="space-y-2 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="flex items-center gap-1.5 text-[13px] font-bold">
-                                    <x-icon name="circle-slash" class="size-4 text-emerald-600 dark:text-emerald-400" />
-                                    مسدودکردن ربات‌ها و خزنده‌های مزاحم
+                    {{-- ─────────── ۲) کلیدهای کپچای ابری و پیچیدگی ریاضی ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="lock" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">کلیدهای کپچای ابری و پیچیدگی ریاضی</h3>
+                            <span class="ms-auto text-[10px] font-semibold text-slate-400">hCaptcha · Cloudflare Turnstile · Google reCAPTCHA · کپچای ریاضی</span>
+                        </div>
+                        <div class="space-y-3 p-4">
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-bold" dir="ltr">Site Key — hCaptcha</label>
+                                    <input type="text" dir="ltr" wire:model="captchaHcaptchaSiteKey" placeholder="10000000-ffff-ffff-ffff-000000000001"
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-bold" dir="ltr">Secret Key — hCaptcha</label>
+                                    <input type="text" dir="ltr" wire:model="captchaHcaptchaSecret" placeholder="0x0000000000000000000000000000000000000000"
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-bold" dir="ltr">Site Key — Cloudflare Turnstile</label>
+                                    <input type="text" dir="ltr" wire:model="captchaTurnstileSiteKey" placeholder="0x4AAAAAAA..."
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-bold" dir="ltr">Secret Key — Cloudflare Turnstile</label>
+                                    <input type="text" dir="ltr" wire:model="captchaTurnstileSecret" placeholder="0x4AAAAAAA..."
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-bold" dir="ltr">Site Key — Google reCAPTCHA</label>
+                                    <input type="text" dir="ltr" wire:model="captchaRecaptchaSiteKey" placeholder="6Lc_aaaaAAAAAF..."
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-bold" dir="ltr">Secret Key — Google reCAPTCHA</label>
+                                    <input type="text" dir="ltr" wire:model="captchaRecaptchaSecret" placeholder="6Lc_aaaaAAAAAF..."
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                </div>
+                            </div>
+
+                            <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                                <label class="mb-1.5 block text-xs font-bold">پیچیدگی کپچای ریاضی — تعداد عملوند</label>
+                                <select wire:model="captchaMathOperands"
+                                        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                    <option value="2">۲ عملوند — ساده (مثل ۷ + ۴)</option>
+                                    <option value="3">۳ عملوند — با پرانتز (مثل (۷ + ۴) × ۵)</option>
+                                    <option value="4">۴ عملوند — پیچیده (مثل (۷ + ۴) × ۵ − ۸)</option>
+                                </select>
+                                <p class="mt-1.5 text-[10px] leading-5 text-slate-400">عبارت به‌صورت SVG با ارقام فارسی و نویز رندر می‌شود؛ پاسخ یک‌بارمصرف با انقضای ۵ دقیقه است و هم ارقام فارسی و هم انگلیسی پذیرفته می‌شود.</p>
+                            </div>
+
+                            <div class="grid grid-cols-1 items-center gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_auto] dark:border-slate-800">
+                                <div>
+                                    <p class="text-xs font-bold">تلهٔ زمان — حداقل ثانیه‌ی پرکردن فرم (۰ = خاموش)</p>
+                                    <p class="mt-1 text-[10px] leading-5 text-slate-400">ارسال سریع‌تر از این مقدار، رفتار ربات تلقی و رد می‌شود (صفر = غیرفعال)</p>
+                                </div>
+                                <input type="number" min="0" max="30" wire:model="securityTimeTrapSeconds"
+                                       class="w-28 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                            </div>
+
+                            <p class="rounded-xl bg-slate-50 p-3 text-[10px] leading-5 text-slate-400 dark:bg-slate-800/60">کلیدهای این بخش فقط وقتی استفاده می‌شوند که نوع کپچای نقطه‌ی موردنظر روی «hCaptcha / Cloudflare Turnstile / Google reCAPTCHA» گذاشته شده باشد. اگر کلید Secret خالی باشد یا Provider پاسخ ندهد، کپچا به‌طور خودکار به نسخهٔ تصویری/ریاضی خود میزبان سوییچ می‌شود تا هیچ نقطه‌ای بدون محافظ نماند.</p>
+                        </div>
+                    </section>
+
+                    {{-- ─────────── ۳) هانی‌پات ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="eye-off" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">هانی‌پات</h3>
+                        </div>
+                        <div class="p-4">
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                                <span class="min-w-0">
+                                    <span class="block text-[13px] font-bold">فعال‌بودن هانی‌پات</span>
+                                    <span class="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">فیلد مخفی‌ای که فقط ربات‌ها پر می‌کنند؛ پرشدنش به مسدودسازی IP منجر می‌شود</span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="securityHoneypotEnabled" aria-label="فعال‌بودن هانی‌پات">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </section>
+
+                    {{-- ─────────── ۴) تلهٔ ربات و مسدودسازی ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="shield-off" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">تلهٔ ربات و مسدودسازی</h3>
+                            <span class="ms-auto text-[10px] font-semibold text-slate-400">ضد اسکنر و ربات مخرب</span>
+                        </div>
+                        <div class="space-y-3 p-4">
+
+                            {{-- trap master --}}
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50/90 via-emerald-50/40 to-transparent p-3.5 dark:border-emerald-500/20 dark:from-emerald-500/10 dark:via-emerald-500/5 dark:to-transparent">
+                                <span class="flex min-w-0 items-center gap-3">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-600/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                                        <x-icon name="shield-off" class="size-4.5" />
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="flex items-center gap-2 text-[13px] font-bold">کلید اصلی تلهٔ ربات <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-black text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300">کلید اصلی</span></span>
+                                        <span class="mt-0.5 block text-[11px] leading-5 text-slate-500 dark:text-slate-400">آدرس‌های تله‌ای مثل <span dir="ltr" class="font-mono">/wp-admin</span> و <span dir="ltr" class="font-mono">/.env</span> که هیچ انسانی بازدید نمی‌کند؛ یک لمس = مسدودی آی‌پی به مدت ۲۴ ساعت. با خاموش‌کردن آن، هیچ آی‌پی‌ای مسدود نمی‌شود و مسدودی‌های موجود هم فوراً بی‌اثر می‌شوند.</span>
+                                    </span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="securityBotTrapEnabled" aria-label="کلید اصلی تلهٔ ربات">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+
+                            {{-- UA blocker --}}
+                            <div class="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="min-w-0">
+                                        <span class="block text-[13px] font-bold">مسدودکردن User-Agentهای مخرب</span>
+                                        <span class="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">خزنده‌های SEO و اسکریپت‌های شناخته‌شده با صفحهٔ «ربات مسدود شد» پاسخ می‌گیرند؛ موتورهای جستجوی اصلی مسدود نمی‌شوند.</span>
+                                    </span>
+                                    <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                        <input type="checkbox" class="peer sr-only" wire:model="botBlocking" aria-label="مسدودکردن ربات‌ها">
+                                        <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                    </label>
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-xs font-semibold">لیست تکمیلی ربات‌ها (هر خط یک کلمه از User-Agent)</label>
+                                    <textarea rows="2" dir="ltr" wire:model="botDenyList" placeholder="mycustombot&#10;weirdscraper"
+                                              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"></textarea>
+                                    @error('botDenyList') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                                </div>
+                            </div>
+
+                            {{-- blocked IPs list --}}
+                            <div class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                                <p class="mb-2 text-[13px] font-bold">آی‌پی‌های مسدودشده</p>
+                                @php($blockedIps = $this->blockedIps())
+                                @if (count($blockedIps) === 0)
+                                    <div class="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800/50">
+                                        <x-icon name="circle-check" class="size-4" />
+                                        هیچ آی‌پی مسدودشده‌ای وجود ندارد — همه‌چیز سالم است.
+                                    </div>
+                                @else
+                                    <ul class="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                                        @foreach ($blockedIps as $blockedIp => $entry)
+                                            <li wire:key="blocked-ip-{{ md5($blockedIp) }}" class="flex items-center justify-between gap-3 px-3 py-2.5">
+                                                <span class="min-w-0">
+                                                    <span dir="ltr" class="block font-mono text-xs font-bold">{{ $blockedIp }}</span>
+                                                    <span class="block text-[10px] text-slate-400">{{ $entry['reason'] }} · {{ $entry['at'] }}</span>
+                                                </span>
+                                                <button type="button" wire:click="unblockIp('{{ $blockedIp }}')" wire:loading.attr="disabled" wire:target="unblockIp"
+                                                        class="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                                                    رفع مسدودی
+                                                </button>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                    <p class="mt-2 text-[10px] leading-5 text-slate-400">اگر رکورد را مستقیماً از دیتابیس حذف کنید، تا ۱۰ دقیقه مسدودی ممکن است باقی بماند (لیست در کش است). با دکمهٔ «رفع مسدودی» از همین‌جا، کش هم پاک می‌شود و آزادسازی فوراً اثر می‌کند. مسدودی‌ها هم به‌طور خودکار پس از ۲۴ ساعت می‌بَرند.</p>
+                                @endif
+                            </div>
+                        </div>
+                    </section>
+
+                    {{-- ─────────── ۵) فیلتر آی‌پی پنل مدیریت ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="filter" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">فیلتر آی‌پی‌ها</h3>
+                            <span class="ms-auto text-[10px] font-semibold text-slate-400">حد پنل مدیریت</span>
+                        </div>
+                        <div class="space-y-2 p-4">
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-gradient-to-l from-amber-50/90 via-amber-50/40 to-transparent p-3.5 dark:border-amber-500/20 dark:from-amber-500/10 dark:via-amber-500/5 dark:to-transparent">
+                                <span class="min-w-0">
+                                    <span class="flex items-center gap-2 text-[13px] font-bold">فیلتر ورود پنل مدیریت <span class="rounded-md bg-amber-100 px-1.5 py-0.5 text-[9px] font-black text-amber-700 dark:bg-amber-900 dark:text-amber-300">هشدار</span></span>
+                                    <span class="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">فیلد «لیست مجاز» زیر همان نقش را بازی می‌کند: فقط آی‌پی‌های لیست‌شده می‌توانند پنل مدیریت را باز کنند.</span>
+                                </span>
+                            </div>
+                            <div class="flex gap-2">
+                                <textarea rows="3" dir="ltr" wire:model="adminIpWhitelist" placeholder="5.190.24.8&#10;188.121.*.*"
+                                          class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"></textarea>
+                                <button type="button" wire:click="addMyIp"
+                                        class="grid h-fit shrink-0 place-items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                    <x-icon name="plus" class="size-3.5" />
+                                    افزودن IP من
+                                    <span class="font-mono" dir="ltr">{{ $this->currentIp() }}</span>
+                                </button>
+                            </div>
+                            <p class="text-[10px] leading-5 text-slate-400">هر خط یک آی‌پی دقیق یا الگوی با ستاره (مثال: <span dir="ltr" class="font-mono">5.190.*.*</span>). <span class="font-bold text-rose-500">خالی یعنی بدون محدودیت.</span> پنل هرگز خودتان را قفل نمی‌کند: آی‌پی فعلی شما هنگام ذخیره بررسی می‌شود.</p>
+                            @error('adminIpWhitelist') <p class="text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                    </section>
+
+                    {{-- ─────────── ۶) قفل تلاش‌ها ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="lock" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">قفل تلاش‌ها</h3>
+                            <span class="ms-auto text-[10px] font-semibold text-slate-400">ضد حمله‌ی brute-force</span>
+                        </div>
+                        <div class="space-y-3 p-4">
+
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50/90 via-emerald-50/40 to-transparent p-3.5 dark:border-emerald-500/20 dark:from-emerald-500/10 dark:via-emerald-500/5 dark:to-transparent">
+                                <span class="flex min-w-0 items-center gap-3">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-600/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                                        <x-icon name="lock" class="size-4.5" />
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="flex items-center gap-2 text-[13px] font-bold">کلید اصلی قفل تلاش‌ها <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-black text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300">کلید اصلی</span></span>
+                                        <span class="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">با خاموش‌کردن آن، محدودیت تلاش در همه‌ی نقاط برداشته می‌شود (توصیه نمی‌شود)</span>
+                                    </span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="securityLockoutEnabled" aria-label="کلید اصلی قفل تلاش‌ها">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+
+                            <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid grid-cols-3 gap-2 bg-slate-50 px-3 py-2.5 text-[11px] font-black text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+                                    <span>نقطه</span>
+                                    <span class="text-center">سقف تلاش</span>
+                                    <span class="text-center">پنجره (دقیقه)</span>
+                                </div>
+                                @foreach ([['admin', 'ورود مدیر', 'securityLockoutAdminMax', 'securityLockoutAdminMinutes'], ['customer', 'ورود مشتری', 'securityLockoutCustomerMax', 'securityLockoutCustomerMinutes'], ['comments', 'دیدگاه‌ها و بررسی‌ها', 'securityLockoutCommentsMax', 'securityLockoutCommentsMinutes']] as [$scope, $label, $maxField, $minField])
+                                    <div wire:key="lockout-{{ $scope }}" class="grid grid-cols-3 items-center gap-2 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800 @unless($securityLockoutEnabled) opacity-50 @endunless">
+                                        <span class="text-xs font-bold">{{ $label }}</span>
+                                        <input type="number" min="3" max="20" wire:model="{{ $maxField }}" @disabled(!$securityLockoutEnabled) aria-label="سقف تلاش — {{ $label }}"
+                                               class="mx-auto w-20 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-center text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                        <input type="number" min="1" max="120" wire:model="{{ $minField }}" @disabled(!$securityLockoutEnabled) aria-label="پنجره — {{ $label }}"
+                                               class="mx-auto w-20 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-center text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            {{-- session lifetime (kept from the old security tab) --}}
+                            <div class="grid grid-cols-1 items-center gap-3 rounded-xl border border-slate-200 p-3.5 sm:grid-cols-[1fr_auto] dark:border-slate-800">
+                                <div>
+                                    <p class="flex items-center gap-1.5 text-xs font-bold">
+                                        <x-icon name="clock" class="size-4 text-emerald-600 dark:text-emerald-400" />
+                                        مدت اعتبار ورود (نشست)
+                                    </p>
+                                    <p class="mt-1 text-[10px] leading-5 text-slate-400">پس از این مدت بی‌فعالیتی، کاربران به‌صورت خودکار از حساب خارج می‌شوند؛ مدت کوتاه‌تر امن‌تر است.</p>
+                                </div>
+                                <select wire:model="sessionLifetime"
+                                        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none sm:w-40 dark:border-slate-700 dark:bg-slate-800">
+                                    <option value="30">۳۰ دقیقه</option>
+                                    <option value="60">۱ ساعت</option>
+                                    <option value="120">۲ ساعت</option>
+                                    <option value="240">۴ ساعت</option>
+                                    <option value="480">۸ ساعت</option>
+                                    <option value="720">۱۲ ساعت</option>
+                                    <option value="1440">۲۴ ساعت</option>
+                                </select>
+                            </div>
+                        </div>
+                    </section>
+
+                    {{-- ─────────── ۷) هدرهای امنیتی ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="shield" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">هدرهای امنیتی</h3>
+                        </div>
+                        <div class="space-y-3 p-4">
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                                <span class="min-w-0">
+                                    <span class="flex items-center gap-2 text-[13px] font-bold">
+                                        <x-icon name="globe" class="size-4 text-emerald-600 dark:text-emerald-400" />
+                                        اجبار به اتصال امن (HTTPS)
+                                    </span>
+                                    <span class="mt-0.5 block text-[11px] leading-5 text-slate-500 dark:text-slate-400">همه‌ی بازدیدکنندگان به‌صورت خودکار به آدرس https هدایت می‌شوند — فقط با گواهی SSL نصب‌شده فعال کنید.</span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="forceHttps" aria-label="اجبار به HTTPS">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                                <span class="min-w-0">
+                                    <span class="flex items-center gap-2 text-[13px] font-bold">
+                                        <x-icon name="code" class="size-4 text-emerald-600 dark:text-emerald-400" />
+                                        هدرهای استاندارد امنیتی
+                                    </span>
+                                    <span class="mt-0.5 block font-mono text-[11px] leading-5 text-slate-500" dir="ltr">Permissions-Policy، X-Frame-Options، X-Content-Type-Options، Referrer-Policy</span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="securityHeaders" aria-label="هدرهای استاندارد امنیتی">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                                <span class="min-w-0">
+                                    <span class="flex items-center gap-2 text-[13px] font-bold">
+                                        <x-icon name="shield" class="size-4 text-emerald-600 dark:text-emerald-400" />
+                                        HSTS <span class="font-mono text-[10px] font-normal text-slate-400" dir="ltr">(Strict-Transport-Security)</span>
+                                    </span>
+                                    <span class="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">مرورگر را مجبور می‌کند همیشه HTTPS — فقط روی اتصال امن ارسال می‌شود</span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="securityHstsEnabled" aria-label="HSTS">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </section>
+
+                    {{-- ─────────── ۸) ورود دومرحله‌ای مدیر (2FA) ─────────── --}}
+                    <section class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
+                            <x-icon name="smartphone" class="size-4.5 text-emerald-600 dark:text-emerald-400" />
+                            <h3 class="text-[13px] font-bold">ورود دومرحله‌ای مدیر (2FA)</h3>
+                            <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-black text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300">جدید</span>
+                        </div>
+                        <div class="space-y-3 p-4">
+
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-gradient-to-l from-emerald-50/90 via-emerald-50/40 to-transparent p-3.5 dark:border-emerald-500/20 dark:from-emerald-500/10 dark:via-emerald-500/5 dark:to-transparent">
+                                <span class="min-w-0">
+                                    <span class="flex items-center gap-2 text-[13px] font-bold">فعال‌سازی ورود دومرحله‌ای</span>
+                                    <span class="mt-0.5 block text-[11px] leading-5 text-slate-500 dark:text-slate-400">پس از ورودِ رمز، کد ۶ رقمی یک‌بارمصرف درخواست می‌شود (قفل ۵ تلاش در ۵ دقیقه، ارسال مجدد هر ۱ دقیقه).</span>
+                                </span>
+                                <label class="inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" class="peer sr-only" wire:model="adminTwoFactorEnabled" aria-label="فعال‌سازی ورود دومرحله‌ای">
+                                    <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
+                                </label>
+                            </div>
+
+                            <div class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 @unless($adminTwoFactorEnabled) opacity-60 @endunless">
+                                <p class="mb-2 text-xs font-bold">کانال ارسال کد</p>
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    @foreach ([['email', 'ایمیل', 'ایمیل ثبت‌شدهٔ مدیر', 'log-in'], ['sms', 'پیامک', 'شماره تلفن مدیر', 'phone'], ['both', 'هر دو', 'ایمیل + پیامک هم‌زمان', 'layers']] as [$value, $label, $hint, $icon])
+                                        <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 transition {{ $adminTwoFactorChannel === $value
+                                            ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500/30 dark:border-emerald-500/40 dark:bg-emerald-950/30'
+                                            : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/60' }}">
+                                            <input type="radio" class="sr-only" wire:model="adminTwoFactorChannel" value="{{ $value }}" @disabled(!$adminTwoFactorEnabled)>
+                                            <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ $adminTwoFactorChannel === $value
+                                                ? 'bg-emerald-600 text-white'
+                                                : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300' }}">
+                                                <x-icon name="{{ $icon }}" class="size-4" />
+                                            </span>
+                                            <span class="min-w-0">
+                                                <span class="block text-xs font-bold">{{ $label }}</span>
+                                                <span class="block text-[10px] text-slate-400">{{ $hint }}</span>
+                                            </span>
+                                        </label>
+                                    @endforeach
+                                </div>
+
+                                <div class="mt-3">
+                                    <label class="mb-1.5 block text-xs font-semibold">شماره تلفن مدیر (برای کانال پیامک)</label>
+                                    <input type="tel" dir="ltr" wire:model="adminTwoFactorPhone" placeholder="09123456789"
+                                           class="w-full max-w-xs rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                    @error('adminTwoFactorPhone') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                                </div>
+
+                                <p class="mt-3 flex items-start gap-1.5 text-[10px] leading-5 text-slate-400">
+                                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
+                                    پیامک به «شماره تلفن مدیر» همین بخش ارسال می‌شود؛ کانال ایمیل از ایمیل ثبت‌شدهٔ هر مدیر استفاده می‌کند. اگر مقصد کانال انتخابی خالی باشد، کد ارسال نمی‌شود و ورود با پیام واضح متوقف می‌ماند.
                                 </p>
-                                <p class="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                                    خزنده‌های SEO و اسکریپت‌های شناخته‌شده (مثل Ahrefs، Semrush، curl و ربات‌های headless) با صفحهٔ اختصاصی «ربات مسدود شد» پاسخ می‌گیرند. موتورهای جستجوی اصلی (Google/Bing) مسدود نمی‌شوند.
-                                </p>
-                            </div>
-                            <label class="inline-flex shrink-0 cursor-pointer items-center">
-                                <input type="checkbox" class="peer sr-only" wire:model="botBlocking" aria-label="مسدودکردن ربات‌ها">
-                                <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
-                            </label>
-                        </div>
-                        <div>
-                            <label class="mb-1.5 block text-xs font-semibold">لیست تکمیلی ربات‌ها (هر خط یک کلمه از User-Agent)</label>
-                            <textarea rows="2" dir="ltr" wire:model="botDenyList" placeholder="mycustombot&#10;weirdscraper"
-                                      class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"></textarea>
-                            @error('botDenyList') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-
-                    {{-- admin ip allow-list --}}
-                    <div class="space-y-2 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
-                        <p class="flex items-center gap-1.5 text-[13px] font-bold">
-                            <x-icon name="filter" class="size-4 text-emerald-600 dark:text-emerald-400" />
-                            محدودکردن پنل مدیریت به آی‌پی‌های مشخص
-                        </p>
-                        <p class="text-xs leading-6 text-slate-500 dark:text-slate-400">
-                            اگر پر شود، ورود به پنل مدیریت فقط از آی‌پی‌های لیست شده امکان‌پذیر است (هر خط یک آی‌پی). برای بازه‌ها از ستاره استفاده کنید؛ مثال: <span class="font-mono" dir="ltr">5.190.*.*</span>.
-                            <span class="font-bold text-rose-500">خالی گذاشتن یعنی بدون محدودیت.</span>
-                        </p>
-                        <div class="flex gap-2">
-                            <textarea rows="3" dir="ltr" wire:model="adminIpWhitelist" placeholder="5.190.24.8&#10;188.121.*.*"
-                                      class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"></textarea>
-                            <button type="button" wire:click="addMyIp"
-                                    class="grid h-fit shrink-0 place-items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                <x-icon name="plus" class="size-3.5" />
-                                افزودن IP من
-                                <span class="font-mono" dir="ltr">{{ $this->currentIp() }}</span>
-                            </button>
-                        </div>
-                        @error('adminIpWhitelist') <p class="text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                    </div>
-
-                    {{-- login lockout --}}
-                    <div class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 dark:border-slate-800">
-                        <div>
-                            <p class="flex items-center gap-1.5 text-[13px] font-bold">
-                                <x-icon name="alert" class="size-4 text-emerald-600 dark:text-emerald-400" />
-                                قفل خودکار ورود مدیر
-                            </p>
-                            <p class="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                                پس از این تعداد تلاش ناموفق برای ورود با یک ایمیل، ورود برای مدت زمان مشخصی قفل می‌شود (ضد حمله‌ی brute-force).
-                            </p>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="mb-1.5 block text-xs font-semibold">حداکثر تلاش ناموفق</label>
-                                <input type="number" min="3" max="10" wire:model="loginMaxAttempts"
-                                       class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
-                                @error('loginMaxAttempts') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                            </div>
-                            <div>
-                                <label class="mb-1.5 block text-xs font-semibold">مدت قفل (دقیقه)</label>
-                                <input type="number" min="1" max="120" wire:model="loginLockoutMinutes"
-                                       class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
-                                @error('loginLockoutMinutes') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                             </div>
                         </div>
-                    </div>
-
-                    {{-- session lifetime --}}
-                    <div class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 dark:border-slate-800">
-                        <div>
-                            <p class="flex items-center gap-1.5 text-[13px] font-bold">
-                                <x-icon name="clock" class="size-4 text-emerald-600 dark:text-emerald-400" />
-                                مدت اعتبار ورود (نشست)
-                            </p>
-                            <p class="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                                پس از این مدت بی‌فعالیتی، کاربران (مدیر، فروشنده و مشتری) به‌صورت خودکار از حساب خارج می‌شوند. مدت کوتاه‌تر امن‌تر است.
-                            </p>
-                        </div>
-                        <div>
-                            <label class="mb-1.5 block text-xs font-semibold">مدت اعتبار</label>
-                            <select wire:model="sessionLifetime"
-                                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800">
-                                <option value="30">۳۰ دقیقه</option>
-                                <option value="60">۱ ساعت</option>
-                                <option value="120">۲ ساعت</option>
-                                <option value="240">۴ ساعت</option>
-                                <option value="480">۸ ساعت</option>
-                                <option value="720">۱۲ ساعت</option>
-                                <option value="1440">۲۴ ساعت</option>
-                            </select>
-                            @error('sessionLifetime') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
+                    </section>
 
                     <div class="flex items-center gap-3">
                         <button type="submit" wire:loading.attr="disabled"
                                 class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:opacity-50">
                             <x-icon name="check" class="size-4" />
-                            ذخیره تنظیمات امنیت
+                            ذخیره تنظیمات امنیتی
                             <span wire:loading wire:target="saveSecurity" class="inline-block size-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                         </button>
                         <p class="text-[10px] text-slate-400">تغییرات بلافاصله روی سایت اعمال می‌شوند.</p>

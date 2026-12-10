@@ -7,6 +7,7 @@ use App\Models\Story;
 use App\Models\StoryComment;
 use App\Models\StoryLike;
 use App\Models\StoryView;
+use App\Support\Captcha;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\On;
@@ -30,6 +31,27 @@ class StoryViewer extends Component
     public int $index = 0;
 
     public string $commentBody = '';
+
+    /* ── ربات‌گیر (v0.33.0): comments context ── */
+    public string $captcha = '';
+
+    public string $captchaToken = '';
+
+    /* ── honeypot — must arrive empty ── */
+    public string $website = '';
+
+    public function getCaptchaFieldProperty(): array
+    {
+        return Captcha::field('comments');
+    }
+
+    public function regenerateCaptcha(): void
+    {
+        $this->captcha = '';
+        $this->captchaToken = '';
+
+        Captcha::issue('comments');
+    }
 
     #[On('open-stories')]
     public function open(int $shopId, int $startIndex = 0): void
@@ -145,12 +167,46 @@ class StoryViewer extends Component
             return;
         }
 
-        // Rate limit (v0.21.0): 5 comments/min per customer — comment floods
-        // (300 chars each) into story_threads and seller analytics are cut off.
-        if (RateLimiter::tooManyAttempts('story-comment:'.$customer->id, 5)) {
+        /* ── ربات‌گیر (v0.33.0): honeypot → captcha → قفل تلاش‌ها ── */
+        if (! Captcha::honeypotPassed($this->website)) {
+            $this->dispatch('story-toast', message: 'درخواست شما مسدود شد.');
+
+            return;
+        }
+
+        if (Captcha::enabled('comments')) {
+            $field = $this->captchaField;
+
+            $ok = $field['provider'] !== ''
+                ? Captcha::verifyCloud($field['provider'], $this->captchaToken)
+                : ($this->captcha !== '' && Captcha::verify('comments', $this->captcha));
+
+            if (! $ok) {
+                $this->dispatch('story-toast', message: 'کد امنیتی درست نیست — دوباره تلاش کنید.');
+                $this->regenerateCaptcha();
+
+                return;
+            }
+        }
+
+        // Rate limit (v0.33.0): سقف و پنجره از قفل تلاش‌ها (دیدگاه‌ها) —
+        // comment floods into story_threads and seller analytics are cut off.
+        [$lockEnabled, $lockMax, $lockMinutes] = Captcha::lockout('comments');
+
+        if ($lockEnabled) {
+            if (RateLimiter::tooManyAttempts('story-comment:'.$customer->id, $lockMax)) {
+                $this->dispatch('story-toast', message: 'تعداد نظرها زیاد است — کمی بعد دوباره تلاش کنید.');
+
+                return;
+            }
+
+            RateLimiter::hit('story-comment:'.$customer->id, $lockMinutes * 60);
+        } elseif (RateLimiter::tooManyAttempts('story-comment:'.$customer->id, 5)) {
             $this->dispatch('story-toast', message: 'تعداد نظرها زیاد است — کمی بعد دوباره تلاش کنید.');
 
             return;
+        } else {
+            RateLimiter::hit('story-comment:'.$customer->id, 60);
         }
 
         $this->validate([
@@ -159,8 +215,6 @@ class StoryViewer extends Component
             'commentBody.required' => 'متن نظر را بنویسید.',
             'commentBody.max' => 'نظر حداکثر ۳۰۰ کاراکتر است.',
         ]);
-
-        RateLimiter::hit('story-comment:'.$customer->id);
 
         StoryComment::query()->create([
             'story_id' => $story->id,

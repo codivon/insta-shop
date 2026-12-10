@@ -6,9 +6,11 @@ use App\Models\Customer;
 use App\Services\OtpService;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
+use App\Support\Captcha;
 use App\Support\Fmt;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -31,11 +33,35 @@ class PhoneLogin extends Component
     /** Where the login wall intercepted the visitor (persisted across the OTP steps). */
     public ?string $intent = null;
 
+    /* ── ربات‌گیر (v0.33.0): customer_login context ── */
+    public string $captcha = '';
+
+    public string $captchaToken = '';
+
+    /* ── honeypot — must arrive empty ── */
+    public string $website = '';
+
     public function mount(): void
     {
         // Flash from AuthenticatePanel — grabbed into a component property
         // NOW, because the flash itself would expire before verify() runs.
         $this->intent = session('auth-intent');
+
+        Captcha::stampForm('customer_login');
+        $this->regenerateCaptcha();
+    }
+
+    public function getCaptchaFieldProperty(): array
+    {
+        return Captcha::field('customer_login');
+    }
+
+    public function regenerateCaptcha(): void
+    {
+        $this->captcha = '';
+        $this->captchaToken = '';
+
+        Captcha::issue('customer_login');
     }
 
     protected function rules(): array
@@ -60,6 +86,23 @@ class PhoneLogin extends Component
     {
         $this->resetErrorBag();
         $this->validate();
+
+        /* ── ربات‌گیر (v0.33.0): honeypot → time trap → captcha ── */
+        if (! Captcha::honeypotPassed($this->website)) {
+            $this->addError('phone', 'درخواست شما به‌عنوان ربات شناسایی و مسدود شد.');
+
+            return;
+        }
+
+        if (! Captcha::timeTrapPassed('customer_login')) {
+            $this->addError('phone', 'ارسال فرم بیش از حد سریع بود — دوباره تلاش کنید.');
+
+            return;
+        }
+
+        if (! $this->captchaOk()) {
+            return;
+        }
 
         $normalized = Phone::normalize($this->phone);
 
@@ -99,6 +142,31 @@ class PhoneLogin extends Component
         $this->dispatch('otp-countdown', seconds: OtpService::RESEND_SECONDS);
     }
 
+    /** The robot check (local or cloud driver) of the customer_login context. */
+    protected function captchaOk(): bool
+    {
+        if (! Captcha::enabled('customer_login')) {
+            return true;
+        }
+
+        $field = $this->captchaField;
+
+        $ok = $field['provider'] !== ''
+            ? Captcha::verifyCloud($field['provider'], $this->captchaToken)
+            : Captcha::verify('customer_login', $this->captcha);
+
+        // one-time challenge — a fresh one is issued whatever the outcome
+        $this->regenerateCaptcha();
+
+        if ($ok) {
+            return true;
+        }
+
+        $this->addError('captcha', 'کد امنیتی درست نیست.');
+
+        return false;
+    }
+
     /** Fill the code box from the on-screen test code (log driver). */
     public function autofillTestCode(): void
     {
@@ -120,10 +188,28 @@ class PhoneLogin extends Component
         $result = app(OtpService::class)->verify($this->phone, 'customer', $this->code, 'login');
 
         if (! $result['ok']) {
+            // قفل تلاش‌ها — failed OTP attempts count against the customer scope
+            [$lockEnabled, $lockMax, $lockMinutes] = Captcha::lockout('customer');
+
+            if ($lockEnabled) {
+                $key = 'customer-login:'.sha1($this->phone.'|'.(string) request()->ip());
+
+                RateLimiter::hit($key, $lockMinutes * 60);
+
+                if (RateLimiter::tooManyAttempts($key, $lockMax)) {
+                    $this->addError('code', 'تلاش‌های ناموفق بیش از حد مجاز است — ورود برای '
+                        .Fmt::fa((int) ceil(RateLimiter::availableIn($key) / 60)).' دقیقه قفل شد.');
+
+                    return;
+                }
+            }
+
             $this->addError('code', $result['error'] ?? 'کد نامعتبر است.');
 
             return;
         }
+
+        RateLimiter::clear('customer-login:'.sha1($this->phone.'|'.(string) request()->ip()));
 
         $customer = Customer::firstOrCreate(
             ['phone' => $this->phone],
@@ -188,6 +274,8 @@ class PhoneLogin extends Component
 
     public function render()
     {
-        return view('livewire.customer.auth.phone-login');
+        return view('livewire.customer.auth.phone-login', [
+            'captchaField' => $this->captchaField,
+        ]);
     }
 }

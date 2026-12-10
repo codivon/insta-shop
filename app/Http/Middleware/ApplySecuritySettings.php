@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Setting;
+use App\Support\BotTrap;
 use App\Support\PanelContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -24,9 +25,11 @@ use Symfony\Component\HttpFoundation\Response;
  *  3. Bad-bot blocker  — when security.bot_blocking is on, known scraper
  *                        User-Agents (SEO bots, HEAD-less tools) get the
  *                        styled «errors.bot-blocked» 403 page.
- *  4. Security headers — X-Frame-Options, X-Content-Type-Options,
- *                        Referrer-Policy, Permissions-Policy (+ HSTS
- *                        while force-HTTPS is on).
+ *  4. Bot-trap blocks  — IPs caught by the decoy routes / honeypot
+ *                        (App\Support\BotTrap) answer the same 403 page.
+ *  5. Security headers — X-Frame-Options, X-Content-Type-Options,
+ *                        Referrer-Policy, Permissions-Policy (+ HSTS on
+ *                        TLS while the separate hsts toggle is on).
  *
  * Appended to the `web` group AFTER the session middleware, mirroring
  * CheckMaintenanceMode. Every DB read is guarded so pre-install requests
@@ -61,6 +64,14 @@ class ApplySecuritySettings
             if ($this->bool('security.bot_blocking') && $this->isBlockedBot($request)) {
                 return response()->view('errors.bot-blocked', [
                     'agent' => (string) $request->userAgent(),
+                ], 403);
+            }
+
+            /* ── 4) Bot-trap blocked IPs (decoy routes + honeypot) ── */
+            if (BotTrap::isBlocked((string) $request->ip())) {
+                return response()->view('errors.bot-blocked', [
+                    'agent' => (string) $request->userAgent(),
+                    'trappedIp' => (string) $request->ip(),
                 ], 403);
             }
         } catch (\Throwable) {
@@ -100,10 +111,10 @@ class ApplySecuritySettings
                     "base-uri 'self'; ".
                     "form-action 'self'");
 
-                // Any TLS-terminated response gets HSTS (not only when the
-                // force-https redirect is enabled — a site may already sit
-                // behind https without the redirect toggle on).
-                if ($this->requestIsSecure($request)) {
+                // v0.33.0 — HSTS is its OWN toggle now (هدرهای امنیتی → HSTS):
+                // any TLS-terminated response gets it while enabled, even
+                // when the force-https redirect is off.
+                if ($this->bool('security.hsts_enabled', true) && $this->requestIsSecure($request)) {
                     $headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
                 }
             }

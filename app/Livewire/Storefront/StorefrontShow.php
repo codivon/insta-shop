@@ -13,6 +13,7 @@ use App\Models\ShopFilter;
 use App\Models\ShopFilterItem;
 use App\Models\Story;
 use App\Models\StoryView;
+use App\Support\Seo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
@@ -682,7 +683,8 @@ class StorefrontShow extends Component
             return view('livewire.storefront.storefront-closed', [
                 'shop' => $this->shop,
                 'handle' => $this->shop->storefrontHandle(),
-            ])->title($this->shop->name);
+            ])->title($this->shop->name)
+                ->layoutData(['seo' => $this->seoData()]);
         }
 
         return view('livewire.storefront.storefront-show', [
@@ -701,6 +703,31 @@ class StorefrontShow extends Component
             'specPicksCount' => $this->specPicksCount,
             'storefrontStories' => $this->storefrontStories,
             'storefrontSeenIds' => $this->storefrontSeenIds,
-        ])->title($this->shop->name);
+        ])->title($this->shop->name)
+            ->layoutData(['seo' => $this->seoData()]);
+    }
+
+    /**
+     * v0.33.0 — SEO head data of the storefront: تنظیمات سئو template with
+     * {shop} placeholders + Store JSON-LD.
+     */
+    protected function seoData(): array
+    {
+        $meta = Seo::forShop($this->shop);
+
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Store',
+            'name' => $this->shop->name,
+            'description' => $meta['description'],
+            'url' => url()->current(),
+        ];
+
+        return [
+            'title' => $meta['title'],
+            'description' => $meta['description'],
+            'canonical' => url()->current(),
+            'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
     }
 }

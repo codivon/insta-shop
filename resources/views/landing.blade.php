@@ -11,6 +11,7 @@
     @include('partials.theme-vars')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script>document.documentElement.classList.add('js');</script>
+@include('partials.seo-head')
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
 

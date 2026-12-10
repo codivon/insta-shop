@@ -397,6 +397,25 @@
                     </div>
                 @endif
             </div>
+
+            {{-- ── سئوی خودکار (v0.33.0) — فروشنده درگیر سئو نمی‌شود؛
+                 فقط پیش‌نمایش زندهٔ عنوان و توضیحی که در گوگل دیده می‌شود ── --}}
+            <div class="rounded-2xl border border-emerald-200 bg-gradient-to-l from-emerald-50/70 to-transparent p-4 shadow-sm dark:border-emerald-900 dark:from-emerald-950/20">
+                <div class="flex items-center gap-2">
+                    <span class="grid size-7 place-items-center rounded-xl bg-emerald-600/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                        <x-icon name="sparkles" class="size-3.5" />
+                    </span>
+                    <div>
+                        <div class="text-xs font-extrabold">سئو خودکار انجام می‌شود</div>
+                        <div class="text-[9.5px] text-slate-400">از نام و توضیحات محصول برای گوگل و شبکه‌های اجتماعی ساخته می‌شود — نیازی به کار اضافه نیست</div>
+                    </div>
+                </div>
+                <div class="mt-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                    <p class="truncate text-[13px] font-bold text-sky-700 dark:text-sky-300">{{ $this->seoPreview['title'] }}</p>
+                    <p class="mt-0.5 truncate text-[11px] leading-5 text-emerald-700 dark:text-emerald-400" dir="ltr">{{ url('/') }}</p>
+                    <p class="mt-1 line-clamp-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{{ $this->seoPreview['description'] }}</p>
+                </div>
+            </div>
         </div>
 
         {{-- ═══════════════ TAB 2 · قیمت و تنوع‌ها (فقط فیزیکی) ═══════════════ --}}

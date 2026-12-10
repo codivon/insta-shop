@@ -41,6 +41,10 @@
             @endif
         </div>
     </div>
+    {{-- مجوزها / نمادهای اعتماد (تنظیمات سیستم → مجوزها) --}}
+    <div class="mx-auto max-w-6xl px-4 pb-2 sm:px-6">
+        @include('partials.trust-badges')
+    </div>
     <div class="border-t border-slate-100 dark:border-slate-800/70">
         <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-400 sm:flex-row sm:px-6 dark:text-slate-500">
             <span>{{ str_replace(['{year}', '{app}'], [\App\Support\LandingContent::jYear(), $ipAppName], $c['copyright']) }}</span>

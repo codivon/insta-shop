@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="/fonts/vazirmatn.css">
     @include('partials.brand-favicon')
     @include('partials.theme-vars')
+    @include('partials.seo-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="flex ip-fit-dvh flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
@@ -34,6 +35,10 @@
 
     {{-- ═══════════════ FOOTER (sticks to bottom on short pages) ═══════════════ --}}
     <footer class="mt-auto border-t border-slate-200/80 bg-white/70 pb-[env(safe-area-inset-bottom)] dark:border-slate-800 dark:bg-slate-950/70">
+        {{-- مجوزها / نمادهای اعتماد (تنظیمات سیستم → مجوزها) --}}
+        <div class="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+            @include('partials.trust-badges')
+        </div>
         <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-center sm:flex-row sm:px-6 sm:text-right">
             <div class="flex items-center gap-1.5 text-[11px] leading-6 text-slate-400">
                 <x-icon name="shield" class="size-3.5" />

@@ -13,6 +13,7 @@ use App\Models\ProductView;
 use App\Models\SellerBnplSetting;
 use App\Models\Shop;
 use App\Support\Payments\PaymentService;
+use App\Support\Seo;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -662,7 +663,52 @@ class ProductShow extends Component
             'purchaseCap' => $this->purchaseCap,
             'isDownloadable' => $this->isDownloadable,
             'related' => $this->related,
-        ])->title($this->product->name);
+        ])->title($this->product->name)
+            ->layoutData(['seo' => $this->seoData()]);
+    }
+
+    /**
+     * v0.33.0 — SEO head data of the product page: per-product override →
+     * تنظیمات سئو template → auto, plus the Product JSON-LD (rich results).
+     */
+    protected function seoData(): array
+    {
+        $meta = Seo::forProduct($this->product);
+
+        $image = (string) $this->product->images()->first()?->url();
+
+        $schema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Product',
+            'name' => $this->product->name,
+            'description' => $meta['description'],
+            'sku' => 'product-'.$this->product->id,
+            'brand' => ['@type' => 'Brand', 'name' => $this->product->shop?->name ?? ''],
+        ];
+
+        if ($image !== '') {
+            $schema['image'] = [$image];
+        }
+
+        if ($this->product->price !== null) {
+            $schema['offers'] = [
+                '@type' => 'Offer',
+                'price' => $this->product->price,
+                'priceCurrency' => 'IRR',
+                'availability' => ($this->product->stock ?? 1) > 0
+                    ? 'https://schema.org/InStock'
+                    : 'https://schema.org/OutOfStock',
+                'url' => $this->product->publicUrl(),
+            ];
+        }
+
+        return [
+            'title' => $meta['title'],
+            'description' => $meta['description'],
+            'canonical' => $this->product->publicUrl(),
+            'og_type' => 'product',
+            'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ];
     }
 
     /* ─────────────────────── picker internals ─────────────────────── */

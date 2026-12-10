@@ -406,6 +406,39 @@
                     </div>
                 @endif
             </div>
+
+            {{-- ── سئوی محصول (v0.33.0) — فیلد اختصاصی مدیریت؛ خالی = خودکار ── --}}
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div class="flex items-center gap-2">
+                    <span class="grid size-7 place-items-center rounded-xl bg-primary-600/10 text-primary-600 dark:bg-primary-500/15 dark:text-primary-400">
+                        <x-icon name="sparkles" class="size-3.5" />
+                    </span>
+                    <div>
+                        <div class="text-xs font-extrabold">سئوی محصول (اختیاری)</div>
+                        <div class="text-[9.5px] text-slate-400">خالی بگذارید تا به‌صورت خودکار از نام و توضیحات ساخته شود</div>
+                    </div>
+                </div>
+                <div class="mt-3 space-y-3">
+                    <div>
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">عنوان متا (Meta Title) <span class="text-slate-400 font-normal">— حداکثر ۱۵۰ کاراکتر</span></span>
+                        <input type="text" wire:model="metaTitle" maxlength="150"
+                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                               placeholder="همان عنوان پیشنهادی سئو">
+                    </div>
+                    <div>
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">توضیح متا (Meta Description) <span class="text-slate-400 font-normal">— حداکثر ۳۰۰ کاراکتر</span></span>
+                        <textarea rows="3" wire:model="metaDescription" maxlength="300"
+                                  class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                                  placeholder="توضیح کوتاه جذاب با کلمات کلیدی…"></textarea>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+                        <p class="mb-1 text-[9.5px] font-black text-slate-400">پیش‌نمایش نتیجهٔ گوگل</p>
+                        <p class="truncate text-[13px] font-bold text-sky-700 dark:text-sky-300">{{ $this->seoPreview['title'] }}</p>
+                        <p class="mt-0.5 truncate text-[11px] leading-5 text-emerald-700 dark:text-emerald-400" dir="ltr">{{ url('/') }}</p>
+                        <p class="mt-1 line-clamp-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">{{ $this->seoPreview['description'] }}</p>
+                    </div>
+                </div>
+            </div>
         </div>
 
         {{-- ═══════════════ TAB 2 · قیمت و تنوع‌ها (فقط فیزیکی) ═══════════════ --}}

@@ -3,12 +3,11 @@
 namespace App\Livewire\Admin\Auth;
 
 use App\Models\Admin;
-use App\Models\Setting;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
+use App\Support\AdminTwoFactor;
+use App\Support\Captcha;
 use App\Support\Fmt;
-use App\Support\ImageCaptcha;
-use App\Support\SchemaReady;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -16,10 +15,29 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
+/**
+ * Admin login — v0.33.0: robot check is now the platform-wide Captcha
+ * service (image / SVG math / hCaptcha / Turnstile / reCAPTCHA, chosen per
+ * Developer Settings → امنیت → ربات‌گیر) and after the password check a
+ * 6-digit two-factor code (email/SMS/both) can be required.
+ *
+ * Brute-force guard (قفل تلاش‌ها): configurable in Developer Settings →
+ * امنیت → قفل تلاش‌ها (security.lockout.admin.*).
+ *
+ * SECURITY (three independent buckets — one leaked bucket must never
+ * mean unlimited guessing):
+ *  - email+IP   : the classic per-administrator bucket
+ *  - email only : distributed attacks (IP rotation) still hit a
+ *                 GLOBAL ceiling per account
+ *  - IP only    : one source hammering many accounts is capped
+ */
 #[Layout('layouts.admin-auth')]
 #[Title('ورود مدیر')]
 class Login extends Component
 {
+    /** password | code — the 2FA step */
+    public string $step = 'password';
+
     public string $email = '';
 
     public string $password = '';
@@ -29,56 +47,41 @@ class Login extends Component
     /* ── robot check — the answer lives ONLY in the session ── */
     public string $captcha = '';
 
+    /** hCaptcha / Turnstile / reCAPTCHA widget response (cloud drivers) */
+    public string $captchaToken = '';
+
+    /* ── honeypot — must arrive empty (bots autofill it) ── */
+    public string $website = '';
+
+    /* ── 2FA code step ── */
+    public string $twoFactorCode = '';
+
     public function mount(): void
     {
+        // A 2FA challenge may already be pending (refresh / Livewire reload).
+        if (AdminTwoFactor::pending()) {
+            $this->step = 'code';
+        }
+
         $this->regenerateCaptcha();
+        Captcha::stampForm('admin_login');
     }
 
     /**
-     * Fresh challenge. When GD is available the admin gets a drawn PNG
-     * (the answer is OCR-proof and never in the DOM); on exotic hosts
-     * without GD the legacy math challenge stays as a fallback.
+     * Fresh challenge for the CURRENT driver of the admin_login context.
      */
     public function regenerateCaptcha(): void
     {
         $this->captcha = '';
+        $this->captchaToken = '';
 
-        if (ImageCaptcha::available()) {
-            ImageCaptcha::issue();
-
-            return;
-        }
-
-        $a = random_int(2, 9);
-        $b = random_int(1, 9);
-
-        // the SUM is the secret; the two numbers are just for display
-        session([
-            'admin_captcha_sum' => $a + $b,
-            'admin_captcha_display_a' => $a,
-            'admin_captcha_display_b' => $b,
-        ]);
-
-        $this->dispatch('admin-captcha-refresh', a: $a, b: $b);
+        Captcha::issue('admin_login');
     }
 
-    /** The PNG data-URI of the current image challenge ('' → math fallback). */
-    public function getCaptchaImageProperty(): string
+    /** Render data for the blade (driver + image/svg/site key). */
+    public function getCaptchaFieldProperty(): array
     {
-        return ImageCaptcha::available() ? ImageCaptcha::dataUri() : '';
-    }
-
-    /** Persian/Latin digits → int; null when not a number. */
-    protected function captchaValue(string $input): ?int
-    {
-        $normalized = strtr(trim($input), [
-            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-        ]);
-
-        return preg_match('/^\d{1,3}$/', $normalized) ? (int) $normalized : null;
+        return Captcha::field('admin_login');
     }
 
     protected function rules(): array
@@ -98,17 +101,6 @@ class Login extends Component
         ];
     }
 
-    /**
-     * Brute-force guard, configurable in Developer Settings → امنیت
-     * (security.login_max_attempts / security.login_lockout_minutes).
-     *
-     * SECURITY (three independent buckets — one leaked bucket must never
-     * mean unlimited guessing):
-     *  - email+IP   : the classic per-administrator bucket
-     *  - email only : distributed attacks (IP rotation) still hit a
-     *                 GLOBAL ceiling per account
-     *  - IP only    : one source hammering many accounts is capped
-     */
     protected function limiterKeys(): array
     {
         $email = sha1(mb_strtolower(trim($this->email)));
@@ -123,101 +115,80 @@ class Login extends Component
 
     protected function lockoutConfig(): array
     {
-        $max = 5;
-        $minutes = 10;
+        [$enabled, $max, $minutes] = Captcha::lockout('admin');
 
-        try {
-            if (SchemaReady::check('settings')) {
-                $max = max(3, (int) Setting::get('security.login_max_attempts', 5));
-                $minutes = max(1, (int) Setting::get('security.login_lockout_minutes', 10));
-            }
-        } catch (\Throwable) {
-            // fall back to defaults
-        }
-
-        return [$max, $minutes];
+        return [$enabled, $max, $minutes];
     }
+
+    /* ══════════════════════════ STEP 1: password ══════════════════════════ */
 
     public function login(): void
     {
         $this->resetErrorBag();
         $this->validate();
 
+        /* ── honeypot — a filled field is proof of bot intent ── */
+        if (! Captcha::honeypotPassed($this->website)) {
+            $this->addError('email', 'درخواست شما به‌عنوان ربات شناسایی و مسدود شد.');
+
+            return;
+        }
+
+        /* ── time trap — submissions faster than humanly possible are rejected ── */
+        if (! Captcha::timeTrapPassed('admin_login')) {
+            $this->addError('captcha', 'ارسال فرم بیش از حد سریع بود — دوباره تلاش کنید.');
+
+            return;
+        }
+
         /* ── robot check first — captcha failures are throttled per IP ── */
-        $captchaKey = 'admin-captcha-fail:'.sha1((string) request()->ip());
-
-        if (RateLimiter::tooManyAttempts($captchaKey, 15)) {
-            $this->addError('captcha', 'تلاش‌های ناموفق بیش از حد مجاز است. چند دقیقه دیگر دوباره تلاش کنید.');
-
+        if (! $this->checkCaptcha()) {
             return;
         }
 
-        if (ImageCaptcha::available()) {
-            $captchaOk = ImageCaptcha::verify($this->captcha);
-        } elseif (app()->isProduction()) {
-            /*
-             * SECURITY: the math fallback (2 + 3 = ?) is fully visible in
-             * the DOM — scriptable by any bot. On production hosts without
-             * GD we FAIL CLOSED instead of degrading to a solvable riddle:
-             * the operator must enable GD (or solve the deployment), not
-             * the attacker bypass the challenge.
-             */
-            $this->addError('captcha', 'کپچای تصویری روی این سرور در دسترس نیست (افزونهٔ GD فعال نیست) — ورود متوقف است. با سازنده تماس بگیرید.');
-
-            return;
-        } else {
-            $expected = (int) session('admin_captcha_sum', -1);
-            $captchaOk = $expected >= 0 && $this->captchaValue($this->captcha) === $expected;
-        }
-
-        if (! $captchaOk) {
-            RateLimiter::hit($captchaKey, 600);
-
-            $this->addError('captcha', 'کد امنیتی درست نیست.');
-
-            $this->regenerateCaptcha();
-
-            return;
-        }
-
-        [$max, $minutes] = $this->lockoutConfig();
+        [$enabled, $max, $minutes] = $this->lockoutConfig();
 
         $keys = $this->limiterKeys();
 
-        // email-only bucket gets a wider ceiling (one admin from several IPs
-        // is normal); the IP-only bucket covers many-accounts-one-source.
-        $ceilings = [$max, $max * 3, $max * 6];
+        if ($enabled) {
+            // email-only bucket gets a wider ceiling (one admin from several IPs
+            // is normal); the IP-only bucket covers many-accounts-one-source.
+            $ceilings = [$max, $max * 3, $max * 6];
 
-        foreach (array_map(null, $keys, $ceilings) as [$key, $ceiling]) {
-            if (RateLimiter::tooManyAttempts($key, $ceiling)) {
-                $seconds = max(
-                    RateLimiter::availableIn($key),
-                    RateLimiter::availableIn($keys[0]),
-                );
+            foreach (array_map(null, $keys, $ceilings) as [$key, $ceiling]) {
+                if (RateLimiter::tooManyAttempts($key, $ceiling)) {
+                    $seconds = max(
+                        RateLimiter::availableIn($key),
+                        RateLimiter::availableIn($keys[0]),
+                    );
 
-                $this->notifyLockoutOnce($keys[0], $minutes);
+                    $this->notifyLockoutOnce($keys[0], $minutes);
 
-                $this->addError('email', 'به دلیل تلاش‌های ناموفق مکرر، ورود موقتاً قفل شده است. لطفاً '
-                    .Fmt::fa((int) ceil($seconds / 60)).' دقیقه دیگر دوباره تلاش کنید.');
+                    $this->addError('email', 'به دلیل تلاش‌های ناموفق مکرر، ورود موقتاً قفل شده است. لطفاً '
+                        .Fmt::fa((int) ceil($seconds / 60)).' دقیقه دیگر دوباره تلاش کنید.');
 
-                return;
+                    return;
+                }
             }
         }
 
-        $ok = Auth::guard('admin')->attempt(
+        $ok = Auth::guard('admin')->validate(
             ['email' => $this->email, 'password' => $this->password],
-            $this->remember,
         );
 
         if (! $ok) {
-            foreach (array_map(null, $keys, $ceilings) as [$key, $ceiling]) {
-                RateLimiter::hit($key, $minutes * 60);
+            if ($enabled) {
+                foreach (array_map(null, $keys, [$max, $max * 3, $max * 6]) as [$key, $ceiling]) {
+                    RateLimiter::hit($key, $minutes * 60);
+                }
+
+                $left = max(0, $max - RateLimiter::attempts($keys[0]));
+
+                $this->addError('email', 'ایمیل یا رمز عبور نادرست است.'
+                    .($left > 0 && $left <= 2 ? ' '.Fmt::fa($left).' تلاش باقی مانده است.' : ''));
+            } else {
+                $this->addError('email', 'ایمیل یا رمز عبور نادرست است.');
             }
-
-            $left = max(0, $max - RateLimiter::attempts($keys[0]));
-
-            $this->addError('email', 'ایمیل یا رمز عبور نادرست است.'
-                .($left > 0 && $left <= 2 ? ' '.Fmt::fa($left).' تلاش باقی مانده است.' : ''));
 
             // a failed attempt must NEVER keep the same captcha alive
             $this->regenerateCaptcha();
@@ -225,17 +196,146 @@ class Login extends Component
             return;
         }
 
-        foreach ($keys as $key) {
-            RateLimiter::clear($key);
+        /** @var Admin $admin */
+        $admin = Admin::query()->where('email', mb_strtolower(trim($this->email)))->first();
+
+        /* ── STEP 2: two-factor — the session is NOT authenticated yet ── */
+        if (AdminTwoFactor::enabled() && $admin !== null) {
+            $result = AdminTwoFactor::issue($admin);
+
+            if ($result['ok']) {
+                $this->step = 'code';
+                $this->twoFactorCode = '';
+
+                return;
+            }
+
+            AdminTwoFactor::reset();
+            $this->addError('email', $result['error'] ?? 'ارسال کد دومرحله‌ای ناموفق بود.');
+
+            return;
         }
 
-        ImageCaptcha::forget();
-        session()->forget('admin_captcha_sum');
+        $this->completeLogin($admin);
+    }
+
+    /* ══════════════════════════ STEP 2: 2FA code ══════════════════════════ */
+
+    public function verifyTwoFactor(): void
+    {
+        $this->resetErrorBag();
+        $this->validate(['twoFactorCode' => ['required', 'digits:6']], [
+            'twoFactorCode.required' => 'کد تأیید را وارد کنید.',
+            'twoFactorCode.digits' => 'کد تأیید باید ۶ رقم باشد.',
+        ]);
+
+        $adminId = session(AdminTwoFactor::SESSION_PENDING);
+
+        $admin = $adminId ? Admin::find($adminId) : null;
+
+        if ($admin === null) {
+            $this->step = 'password';
+            $this->addError('email', 'نشست ورود منقضی شده است — دوباره وارد شوید.');
+
+            return;
+        }
+
+        if (! AdminTwoFactor::verify($this->twoFactorCode)) {
+            $this->addError('twoFactorCode', 'کد وارد شده نادرست است یا منقضی شده (حداکثر ۵ تلاش در ۵ دقیقه).');
+
+            return;
+        }
+
+        $this->completeLogin($admin);
+    }
+
+    /** Resend the 2FA code (cooldown 60s). */
+    public function resendTwoFactor(): void
+    {
+        if (AdminTwoFactor::resendIn() > 0) {
+            $this->addError('twoFactorCode', 'برای ارسال مجدد '.Fmt::fa(AdminTwoFactor::resendIn()).' ثانیه صبر کنید.');
+
+            return;
+        }
+
+        $adminId = session(AdminTwoFactor::SESSION_PENDING);
+
+        $admin = $adminId ? Admin::find($adminId) : null;
+
+        if ($admin === null) {
+            $this->step = 'password';
+
+            return;
+        }
+
+        $result = AdminTwoFactor::issue($admin);
+
+        if (! $result['ok']) {
+            $this->addError('twoFactorCode', $result['error'] ?? 'ارسال مجدد ناموفق بود.');
+        }
+    }
+
+    /** Go back to the password step (drop the pending challenge). */
+    public function backToPassword(): void
+    {
+        AdminTwoFactor::reset();
+        $this->step = 'password';
+        $this->twoFactorCode = '';
+        $this->resetErrorBag();
+        $this->regenerateCaptcha();
+    }
+
+    /* ══════════════════════════ internals ══════════════════════════ */
+
+    /**
+     * The robot check for every submit path: local drivers verify the typed
+     * answer; cloud drivers verify the widget token server-side (fail-closed).
+     */
+    protected function checkCaptcha(): bool
+    {
+        if (! Captcha::enabled('admin_login')) {
+            return true;
+        }
+
+        $field = Captcha::field('admin_login');
+
+        if ($field['provider'] !== '') {
+            $ok = Captcha::verifyCloud($field['provider'], $this->captchaToken);
+        } else {
+            $ok = Captcha::verify('admin_login', $this->captcha);
+        }
+
+        if ($ok) {
+            return true;
+        }
+
+        $captchaKey = 'admin-captcha-fail:'.sha1((string) request()->ip());
+
+        RateLimiter::hit($captchaKey, 600);
+
+        if (RateLimiter::tooManyAttempts($captchaKey, 15)) {
+            $this->addError('captcha', 'تلاش‌های ناموفق بیش از حد مجاز است. چند دقیقه دیگر دوباره تلاش کنید.');
+        } else {
+            $this->addError('captcha', 'کد امنیتی درست نیست.');
+            $this->regenerateCaptcha();
+        }
+
+        return false;
+    }
+
+    /** The user passed every gate — authenticate, log and redirect. */
+    protected function completeLogin(?Admin $admin): void
+    {
+        if ($admin === null) {
+            $this->addError('email', 'کاربر یافت نشد.');
+
+            return;
+        }
+
+        Auth::guard('admin')->login($admin, $this->remember);
 
         session()->regenerate();
 
-        /** @var Admin $admin */
-        $admin = Auth::guard('admin')->user();
         $admin->forceFill(['last_login_at' => now()])->save();
 
         ActivityLogger::log('auth.login', 'مدیر «'.$admin->name.'» وارد پنل مدیریت شد');
@@ -246,7 +346,7 @@ class Login extends Component
     public function render()
     {
         return view('livewire.admin.auth.login', [
-            'captchaImage' => $this->captchaImage,
+            'captchaField' => $this->captchaField,
         ]);
     }
 

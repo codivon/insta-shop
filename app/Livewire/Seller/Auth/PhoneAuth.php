@@ -8,6 +8,7 @@ use App\Models\Shop;
 use App\Services\OtpService;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
+use App\Support\Captcha;
 use App\Support\Phone;
 use App\Support\Subscription\SubscriptionService;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +38,41 @@ class PhoneAuth extends Component
     public ?bool $instagramTaken = null;
 
     public int $resendIn = 0;
+
+    /* ── ربات‌گیر (v0.33.0): seller_login / register contexts ── */
+    public string $captcha = '';
+
+    public string $captchaToken = '';
+
+    /* ── honeypot — must arrive empty ── */
+    public string $website = '';
+
+    public function mount(): void
+    {
+        Captcha::stampForm('seller_login');
+        Captcha::stampForm('register');
+        $this->regenerateCaptcha();
+    }
+
+    /** The captcha context of the CURRENT form (register vs login). */
+    public function getCaptchaContextProperty(): string
+    {
+        return $this->mode === 'register' ? 'register' : 'seller_login';
+    }
+
+    public function getCaptchaFieldProperty(): array
+    {
+        return Captcha::field($this->captchaContext);
+    }
+
+    public function regenerateCaptcha(): void
+    {
+        $this->captcha = '';
+        $this->captchaToken = '';
+
+        Captcha::issue('seller_login');
+        Captcha::issue('register');
+    }
 
     protected function rules(): array
     {
@@ -97,6 +133,23 @@ class PhoneAuth extends Component
     {
         $this->resetErrorBag();
         $this->validate();
+
+        /* ── ربات‌گیر (v0.33.0): honeypot → time trap → captcha ── */
+        if (! Captcha::honeypotPassed($this->website)) {
+            $this->addError('phone', 'درخواست شما به‌عنوان ربات شناسایی و مسدود شد.');
+
+            return;
+        }
+
+        if (! Captcha::timeTrapPassed($this->captchaContext)) {
+            $this->addError('phone', 'ارسال فرم بیش از حد سریع بود — دوباره تلاش کنید.');
+
+            return;
+        }
+
+        if (! $this->captchaOk()) {
+            return;
+        }
 
         $normalized = Phone::normalize($this->phone);
 
@@ -170,6 +223,32 @@ class PhoneAuth extends Component
         $this->step = 'code';
         $this->code = '';
         $this->dispatch('otp-countdown', seconds: OtpService::RESEND_SECONDS);
+    }
+
+    /** The robot check of the current context (local or cloud driver). */
+    protected function captchaOk(): bool
+    {
+        if (! Captcha::enabled($this->captchaContext)) {
+            return true;
+        }
+
+        $field = $this->captchaField;
+
+        $ok = $field['provider'] !== ''
+            ? Captcha::verifyCloud($field['provider'], $this->captchaToken)
+            : Captcha::verify($this->captchaContext, $this->captcha);
+
+        // one-time challenge — a fresh one is issued whatever the outcome,
+        // so a re-rendered form never carries a consumed puzzle
+        $this->regenerateCaptcha();
+
+        if ($ok) {
+            return true;
+        }
+
+        $this->addError('captcha', 'کد امنیتی درست نیست.');
+
+        return false;
     }
 
     /** Fill the code box from the on-screen test code (log driver). */
@@ -279,6 +358,7 @@ class PhoneAuth extends Component
         $this->devCode = null;
         $this->instagramTaken = null;
         $this->resetErrorBag();
+        $this->regenerateCaptcha();
     }
 
     public function backToPhone(): void
@@ -300,6 +380,9 @@ class PhoneAuth extends Component
 
     public function render()
     {
-        return view('livewire.seller.auth.phone-auth');
+        return view('livewire.seller.auth.phone-auth', [
+            'captchaField' => $this->captchaField,
+            'captchaContext' => $this->captchaContext,
+        ]);
     }
 }
