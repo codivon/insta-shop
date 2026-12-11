@@ -82,7 +82,15 @@
             ];
         @endphp
         @unless ($hideTabbar ?? false)
-        <nav class="shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/95"
+        {{-- @persist: this DOM node is REUSED across wire:navigate swaps (true
+             SPA shell — «موارد ثابت بار اول لود میشوند و بعد لحظه‌ای هستند»).
+             The active highlight therefore can NOT come from the server after
+             navigation: it is synced client-side from the URL via
+             .ip-tab-active (app.css) + syncTabbar() (app.js); the server
+             renders the identical initial state so first paint has no flash. --}}
+        @persist('seller-tabbar')
+        <nav data-ip-tabs
+             class="shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/95"
              aria-label="تب‌های اصلی فروشنده">
             <div class="grid grid-cols-5">
                 @foreach ($sellerTabs as $tab)
@@ -91,11 +99,11 @@
                         // routes that don't exist yet fall back gracefully
                         $href = \Illuminate\Support\Facades\Route::has($tab['route']) ? route($tab['route']) : '#';
                     @endphp
-                    <a href="{{ $href }}" @if ($href !== '#') wire:navigate.hover @endif
+                    <a href="{{ $href }}" data-tab="{{ $tab['route'] }}"
+                       @if ($href !== '#') wire:navigate.hover @endif
                        aria-current="{{ $active ? 'page' : 'false' }}"
-                       class="relative flex flex-col items-center gap-1 py-2.5 text-[9.5px] font-semibold transition
-                              {{ $active ? 'text-primary-600 dark:text-primary-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300' }}">
-                        <span class="grid h-8 w-14 place-items-center rounded-full transition {{ $active ? 'bg-primary-100 dark:bg-primary-950' : '' }}">
+                       class="relative flex flex-col items-center gap-1 py-2.5 text-[9.5px] font-semibold transition text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 {{ $active ? 'ip-tab-active' : '' }}">
+                        <span class="ip-tab-pill grid h-8 w-14 place-items-center rounded-full transition">
                             <x-icon name="{{ $tab['icon'] }}" class="size-5" />
                         </span>
                         {{ $tab['label'] }}
@@ -103,6 +111,7 @@
                 @endforeach
             </div>
         </nav>
+        @endpersist
         @endunless
     </div>
 

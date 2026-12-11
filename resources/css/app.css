@@ -158,6 +158,25 @@ body {
     to   { background-position: -200% 0; }
 }
 
+/* ── Seller tabbar active state (CSS-driven) ──
+   The bottom tab bar is @persist'd across wire:navigate swaps — the DOM
+   node is REUSED, never re-rendered, so its highlight can't come from the
+   server after navigation. These classes are toggled client-side from the
+   URL (data-ip-tabs + a[data-tab]); the server renders the same state on
+   first paint (request()->routeIs) so there is no flash either way. ── */
+.ip-tab-active {
+    color: var(--ip-primary-600);
+}
+.dark .ip-tab-active {
+    color: var(--ip-primary-400);
+}
+.ip-tab-active .ip-tab-pill {
+    background-color: var(--ip-primary-100);
+}
+.dark .ip-tab-active .ip-tab-pill {
+    background-color: var(--ip-primary-950);
+}
+
 /* ── Storefront performance: off-screen sections (product sliders) skip
    layout/paint until scrolled near the viewport — the browser only loads
    and renders what is (almost) visible. `contain-intrinsic-size` keeps

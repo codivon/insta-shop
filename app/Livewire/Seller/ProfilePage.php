@@ -3,45 +3,32 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
-use App\Models\BankCard;
-use App\Models\Order;
-use App\Models\Wallet;
 use App\Support\Bump\BumpService;
 use App\Support\JDate;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
-#[Lazy]
+/**
+ * صفحهٔ پروفایل فروشنده — کاملاً استاتیک و لحظه‌ای.
+ *
+ * NOT #[Lazy] anymore (v0.37.0): the whole page (identity card, shortcut
+ * menus, theme row, logout) is static and renders inline with the page
+ * HTML — wire:navigate swaps it instantly from the prefetch cache. The
+ * ONLY data part (the 3 stats boxes) is a separate #[Lazy] child:
+ * ProfileStats, which streams in with its own mini skeleton — client
+ * request: «منوهای پروفایل موارد ثابت‌اند و باید لحظه‌ای باشند؛ سرعت صفحه
+ * نباید قربانی ۳ باکس اطلاعات شود».
+ */
 #[Layout('layouts.seller-slot')]
 class ProfilePage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     // ── Computed data ────────────────────────────────────────────────
 
-    public function getStatsProperty(): array
-    {
-        $seller = $this->seller();
-        $shop = $seller?->shop;
-        $shopId = $shop?->id ?? 0;
-
-        return [
-            'products' => $shop ? $shop->products()->count() : 0,
-            'orders' => $shopId > 0 ? Order::query()
-                ->whereHas('items', fn ($q) => $q->where('shop_id', $shopId))
-                ->count() : 0,
-            'balance' => $seller ? (int) Wallet::ensureForSeller($seller->id)->balance : 0,
-            'views' => $shop ? (int) $shop->products()->sum('views') : 0,
-            'cards' => $seller ? BankCard::query()->where('seller_id', $seller->id)->count() : 0,
-        ];
-    }
-
     public function getJoinedAtProperty(): string
     {
-        $seller = $this->seller();
+        $seller = auth('seller')->user();
 
         if (! $seller?->created_at) {
             return '';
@@ -52,19 +39,20 @@ class ProfilePage extends Component
 
     public function render()
     {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه خطا
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return view('livewire.partials.seller-page-skeleton');
+        }
+
         return view('livewire.seller.profile-page', [
-            'seller' => $this->seller(),
-            'shop' => $this->seller()?->shop,
-            'stats' => $this->stats,
+            'seller' => $seller,
+            'shop' => $seller->shop,
             'joinedAt' => $this->joinedAt,
             'bumpEnabled' => BumpService::enabled(),
         ])->title('پروفایل');
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────
-
-    private function seller()
-    {
-        return auth('seller')->user();
     }
 }

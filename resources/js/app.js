@@ -736,3 +736,107 @@ document.addEventListener('click', (e) => {
         navOverlay()?.classList.add('hidden');
     });
 })();
+
+/* ═══════════════════════════════════════════════════════════════
+   Seller tabbar — CSS-driven active state for the @persisted bar.
+   The bottom tab bar is @persist'd across wire:navigate swaps (the
+   DOM node is REUSED — true SPA shell: بار اول رندر می‌شود و بعد
+   در همهٔ ناوبری‌ها همان گره حفظ می‌شود). The server renders the
+   identical initial state (request()->routeIs) so first paint has
+   no flash; after each navigation we re-sync the persisted node
+   from the URL. client: «منوهای پایین بار اول لود شوند و بقیه
+   موارد لحظه‌ای».
+   ═══════════════════════════════════════════════════════════════ */
+(() => {
+    const syncTabbar = () => {
+        const bar = document.querySelector('[data-ip-tabs]');
+
+        if (! bar) {
+            return;
+        }
+
+        const path = window.location.pathname.replace(/\/+$/, '') || '/';
+
+        bar.querySelectorAll('a[data-tab]').forEach((a) => {
+            const href = a.getAttribute('href');
+
+            if (! href || href === '#') {
+                return;
+            }
+
+            let target;
+
+            try {
+                target = new URL(href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+            } catch (e) {
+                return;
+            }
+
+            const isHome = a.dataset.tab === 'seller.home';
+            const active = isHome
+                ? (path === '/seller' || path === '/seller/')
+                : (path === target || path.startsWith(target + '/'));
+
+            a.classList.toggle('ip-tab-active', active);
+            a.setAttribute('aria-current', active ? 'page' : 'false');
+        });
+    };
+
+    document.addEventListener('livewire:navigated', syncTabbar);
+    syncTabbar();
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   Idle warm-up of the seller tab cache — tab taps become INSTANT.
+   wire:navigate keeps fetched page HTML in an in-memory cache
+   (~30s). Shortly after each page settles we warm that cache for
+   the other four tab routes by driving Livewire's OWN hover
+   prefetch pipeline (mouseenter held ≥60ms, then mouseleave) —
+   zero internals, zero extra requests at click time. Warm-ups run
+   sequentially with a stagger so a slow shared-host PHP pool is
+   never starved (the page's own lazy-load commit always wins the
+   first 1.5s), and are cancelled the moment a navigation starts.
+   client: «اپ فروشنده مگه spa نیست؟ پس برای اولین بار همه چی باید
+   لود شود و بعد لودینگ فقط برای قسمت اطلاعات باشد».
+   ═══════════════════════════════════════════════════════════════ */
+(() => {
+    let timers = [];
+
+    const clearTimers = () => {
+        timers.forEach(clearTimeout);
+        timers = [];
+    };
+
+    const warmTabs = () => {
+        clearTimers();
+
+        if (navigator.connection && navigator.connection.saveData) {
+            return; // respect data-saver: no background traffic
+        }
+
+        const links = [...document.querySelectorAll('[data-ip-tabs] a[href]')]
+            .filter((a) => a.getAttribute('href') !== '#' && ! a.classList.contains('ip-tab-active'));
+
+        if (! links.length) {
+            return;
+        }
+
+        // let the current page's lazy-load commit finish first
+        timers.push(setTimeout(() => {
+            links.forEach((link, i) => {
+                timers.push(setTimeout(() => {
+                    if (document.visibilityState !== 'visible') {
+                        return;
+                    }
+
+                    link.dispatchEvent(new MouseEvent('mouseenter'));
+                    timers.push(setTimeout(() => link.dispatchEvent(new MouseEvent('mouseleave')), 90));
+                }, i * 400));
+            });
+        }, 1500));
+    };
+
+    document.addEventListener('livewire:navigated', warmTabs);
+    document.addEventListener('livewire:navigating', clearTimers);
+    warmTabs();
+})();
