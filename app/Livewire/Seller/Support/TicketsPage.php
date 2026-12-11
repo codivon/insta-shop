@@ -3,28 +3,33 @@
 namespace App\Livewire\Seller\Support;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Seller;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Support\AdminNotifier;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
- * Seller — «پشتیبانی» (linked from the profile page): list of the
- * seller's own tickets + a create-ticket modal (subject, category,
- * first message). Threads open in seller.support.show.
+ * Seller — «پشتیبانی» — static shell (v0.38.0 R2-6b, linked from the
+ * profile page).
+ *
+ * NOT #[Lazy] anymore: the SHELL (header, «تیکت جدید» button, hint box and
+ * the create-ticket modal with all its fields) renders inline with the
+ * page HTML — client rule: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها جزو
+ * موارد ثابت هستند». The tickets LIST is a separate #[Lazy] child:
+ * TicketsList, which streams in behind a same-height skeleton. Threads
+ * open in seller.support.show (TicketShowPage — focused chat, untouched).
+ *
+ * Bridge (no orphaned pairs):
+ *  • parent → child : submitTicket() dispatches 'ip-tickets-changed' →
+ *    the child re-queries its list (the old single-render covered it).
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class TicketsPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     public bool $createOpen = false;
 
@@ -34,23 +39,7 @@ class TicketsPage extends Component
 
     public string $body = '';
 
-    public int $perPage = 10;
-
-    public bool $hasMore = true;
-
-    private int $lastLoadAt = 0;
-
-    public function loadMore(): void
-    {
-        $now = (int) (microtime(true) * 1000);
-
-        if ($now - $this->lastLoadAt < 400) {
-            return;
-        }
-
-        $this->lastLoadAt = $now;
-        $this->perPage += 10;
-    }
+    /* perPage / hasMore / loadMore → moved to TicketsList (lazy list child) */
 
     /* ── create-ticket modal ── */
 
@@ -71,15 +60,24 @@ class TicketsPage extends Component
 
     public function submitTicket(): void
     {
+        $sellerId = (int) auth('seller')->id();
+
+        if ($sellerId === 0) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه خطا
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return;
+        }
+
         // Rate limit (v0.21.0): 5 tickets/hour per author — each ticket
         // fires an admin notification + web push, floods must not reach it.
-        if (RateLimiter::tooManyAttempts('ticket-seller:'.auth('seller')->id(), 5)) {
+        if (RateLimiter::tooManyAttempts('ticket-seller:'.$sellerId, 5)) {
             $this->dispatch('panel-toast', message: 'تعداد تیکت‌های شما زیاد است — بعداً تلاش کنید.', type: 'error');
 
             return;
         }
 
-        RateLimiter::hit('ticket-seller:'.auth('seller')->id());
+        RateLimiter::hit('ticket-seller:'.$sellerId);
 
         $this->validateWithToast(fn () => $this->validate([
             'subject' => ['required', 'string', 'min:3', 'max:120'],
@@ -101,14 +99,14 @@ class TicketsPage extends Component
             'category' => $this->category,
             'status' => SupportTicket::STATUS_OPEN,
             'ticketable_type' => Seller::class,
-            'ticketable_id' => auth('seller')->id(),
+            'ticketable_id' => $sellerId,
             'last_reply_at' => now(),
         ]);
 
         SupportTicketMessage::query()->create([
             'ticket_id' => $ticket->id,
             'author_type' => Seller::class,
-            'author_id' => auth('seller')->id(),
+            'author_id' => $sellerId,
             'body' => trim($this->body),
         ]);
 
@@ -123,6 +121,10 @@ class TicketsPage extends Component
 
         $this->createOpen = false;
 
+        // the list lives in the #[Lazy] TicketsList child now — tell it
+        // to re-query (the old single-render covered it)
+        $this->dispatch('ip-tickets-changed');
+
         session()->flash('seller-support-flash', 'تیکت شما ثبت شد؛ پاسخ پشتیبانی در همین صفحه نمایش داده می‌شود.');
     }
 
@@ -131,27 +133,19 @@ class TicketsPage extends Component
         return auth('seller')->user()?->shop;
     }
 
-    public function getTicketsProperty(): Collection
-    {
-        $query = SupportTicket::query()
-            ->where('ticketable_type', Seller::class)
-            ->where('ticketable_id', auth('seller')->id())
-            ->withCount('messages')
-            ->orderByDesc('last_reply_at')
-            ->orderByDesc('id');
-
-        $total = (clone $query)->count();
-        $rows = $query->limit(min(max($this->perPage, 1), 50))->get();
-
-        $this->hasMore = $total > min(max($this->perPage, 1), 50);
-
-        return $rows;
-    }
-
     public function render()
     {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه خطا
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return view('livewire.partials.seller-page-skeleton');
+        }
+
         return view('livewire.seller.support.tickets-page', [
-            'tickets' => $this->tickets,
+            'sellerId' => (int) $seller->id,
             'categories' => SupportTicket::CATEGORIES,
         ])->title('پشتیبانی');
     }

@@ -3,7 +3,6 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Shop;
@@ -16,7 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -29,13 +28,22 @@ use Livewire\WithFileUploads;
  * date-time — default 24h. The per-shop running-story limit and the
  * moderation mode come from the admin stories settings; in «manual» mode
  * a new story waits in the admin queue as «در انتظار تأیید».
+ *
+ * NOT #[Lazy] anymore (v0.39.0 sweep R2-6a): the static shell (sticky
+ * header, hero capacity card, «استوری جدید» entry, the add/edit modal)
+ * renders inline with the page HTML — «هدر، عنوان‌ها، متن‌ها، دکمه‌ها،
+ * فیلدها جزو موارد ثابت هستند». ONLY the stories grid is a separate
+ * #[Lazy] child: StoriesList, which streams in with its own same-height
+ * skeleton. The grid child relays taps to this parent's modal via
+ * `story-create-request` / `story-edit-request` / `story-delete-request`
+ * (delete mutates the hero counter too, so destroy() stays here), and
+ * this parent notifies the isolated child via `stories-changed` after
+ * every create/update/delete so the grid refreshes.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class StoriesPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
     use WithFileUploads;
 
     /** null = create mode, otherwise the story being edited. */
@@ -205,16 +213,6 @@ class StoriesPage extends Component
         return Setting::get('stories.moderation', 'auto') === 'manual' ? 'manual' : 'auto';
     }
 
-    public function getStoriesProperty(): Collection
-    {
-        return Story::query()
-            ->where('shop_id', $this->shop()->id)
-            ->withCount(['likes', 'comments'])
-            ->orderByDesc('id')
-            ->limit(60)
-            ->get();
-    }
-
     /** Published products of this shop, filtered by the picker search. */
     public function getProductOptionsProperty(): Collection
     {
@@ -256,7 +254,7 @@ class StoriesPage extends Component
     public function render()
     {
         return view('livewire.seller.stories-page', [
-            'stories' => $this->stories,
+            'shopId' => $this->shop()->id,
             'productOptions' => $this->productOptions,
             'selectedProduct' => $this->selectedProduct,
             'editingStory' => $this->editingStory,
@@ -264,6 +262,29 @@ class StoriesPage extends Component
             'activeLimit' => $this->activeLimit,
             'moderation' => $this->moderation,
         ])->title('استوری‌های فروشگاه');
+    }
+
+    // ── row taps relayed from the StoriesList child ──────────────────
+
+    /** «انتشار اولین استوری» / «استوری جدید» از فرزند فهرست (ایزوله — با ایونت). */
+    #[On('story-create-request')]
+    public function handleCreateRequest(): void
+    {
+        $this->openCreate();
+    }
+
+    /** «ویرایش» روی کارت استوری از فرزند فهرست (ایزوله — با ایونت). */
+    #[On('story-edit-request')]
+    public function handleEditRequest(int $storyId): void
+    {
+        $this->openEdit($storyId);
+    }
+
+    /** «حذف» روی کارت استوری از فرزند فهرست (ایزوله — با ایونت). */
+    #[On('story-delete-request')]
+    public function handleDeleteRequest(int $storyId): void
+    {
+        $this->destroy($storyId);
     }
 
     // ── actions ──────────────────────────────────────────────────────
@@ -308,6 +329,9 @@ class StoriesPage extends Component
         $this->dispatch('panel-toast', message: $story->status === Story::STATUS_PENDING
             ? 'استوری ثبت شد و پس از تایید مدیر منتشر می‌شود. ⏳'
             : 'استوری منتشر شد. ✅', type: 'success');
+
+        // فرزند Lazy ایزوله است — گرید استوری‌ها را با ایونت تازه کن
+        $this->dispatch('stories-changed');
     }
 
     public function updateStory(): void
@@ -340,6 +364,9 @@ class StoriesPage extends Component
 
         $this->closeForm();
         $this->dispatch('panel-toast', message: 'استوری ویرایش شد. ✅', type: 'success');
+
+        // فرزند Lazy ایزوله است — گرید استوری‌ها را با ایونت تازه کن
+        $this->dispatch('stories-changed');
     }
 
     public function destroy(int $storyId): void
@@ -365,6 +392,9 @@ class StoriesPage extends Component
         ActivityLogger::log('story.deleted', 'استوری #'.$storyId.' فروشگاه «'.$this->shop()->name.'» توسط فروشنده حذف شد');
 
         $this->dispatch('panel-toast', message: 'استوری حذف شد. 🗑️', type: 'success');
+
+        // فرزند Lazy ایزوله است — گرید استوری‌ها را با ایونت تازه کن
+        $this->dispatch('stories-changed');
     }
 
     // ── helpers ──────────────────────────────────────────────────────

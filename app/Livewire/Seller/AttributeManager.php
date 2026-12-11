@@ -3,31 +3,31 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Shop;
 use App\Models\ShopAttribute;
-use App\Models\ShopAttributeValue;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
-#[Lazy]
+/**
+ * «ویژگی‌های فروشگاه» — attribute fields manager.
+ *
+ * NOT #[Lazy] anymore (v0.39.0 sweep R2-6a): the static shell (sticky
+ * header, flash banner, the add-attribute form) renders inline with the
+ * page HTML — «هدر، عنوان‌ها، متن‌ها، دکمه‌ها، فیلدها جزو موارد ثابت
+ * هستند». ONLY the attributes list (cards + per-attribute value editors)
+ * is a separate #[Lazy] child: AttributeList, which streams in with its
+ * own same-height skeleton. After addAttribute() the parent notifies the
+ * isolated child via the `attr-added` event so the list refreshes.
+ */
 #[Layout('layouts.seller-slot')]
 class AttributeManager extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     /** new-attribute form */
     public string $name = '';
 
     public string $type = 'select';
-
-    /** per-attribute new value inputs: [attributeId => value] */
-    public array $newValue = [];
-
-    /** per-attribute new color hex: [attributeId => #RRGGBB] */
-    public array $newHex = [];
 
     protected function shop(): Shop
     {
@@ -35,10 +35,7 @@ class AttributeManager extends Component
             $seller = auth('seller')->user();
 
             if (! $seller) {
-                // نشست فروشنده منقضی شده (کامیت Lazy از مسیر update که
-                // میدل‌ور panel.auth را رد نمی‌کند عبور می‌کند) — به شیت
-                // ورود هدایت می‌شویم؛ «new Shop» فقط پوستهٔ گذراست تا کامیت
-                // بدون TypeError تمام شود و ریدایرکت اعمال شود.
+                // نشست فروشنده منقضی شده — به شیت ورود هدایت می‌شویم.
                 $this->redirect(route('seller.login'), navigate: true);
 
                 return new Shop;
@@ -82,73 +79,15 @@ class AttributeManager extends Component
         $this->type = 'select';
 
         session()->flash('attr-flash', 'ویژگی جدید اضافه شد.');
-    }
 
-    public function deleteAttribute(int $attributeId): void
-    {
-        $attribute = $this->shop()->attributes()->whereKey($attributeId)->first();
-
-        if ($attribute) {
-            $attribute->delete();
-            session()->flash('attr-flash', 'ویژگی حذف شد.');
-        }
-    }
-
-    /** Add a value (مقدار) to an attribute. */
-    public function addValue(int $attributeId): void
-    {
-        $attribute = $this->shop()->attributes()->whereKey($attributeId)->first();
-
-        if (! $attribute) {
-            return;
-        }
-
-        $value = trim((string) ($this->newValue[$attributeId] ?? ''));
-
-        $this->validateWithToast(fn () => $this->validate([
-            "newValue.$attributeId" => ['required', 'string', 'max:80'],
-        ], [
-            "newValue.$attributeId.required" => 'مقدار را وارد کنید.',
-            "newValue.$attributeId.max" => 'مقدار حداکثر ۸۰ کاراکتر است.',
-        ]));
-
-        $hex = null;
-
-        if ($attribute->type === 'color') {
-            $candidate = trim((string) ($this->newHex[$attributeId] ?? ''));
-
-            if ($candidate !== '' && preg_match('/^#[0-9a-fA-F]{6}$/', $candidate)) {
-                $hex = strtolower($candidate);
-            }
-        }
-
-        $attribute->values()->create([
-            'value' => $value,
-            'color_hex' => $hex,
-            'sort' => ((int) $attribute->values()->max('sort')) + 1,
-        ]);
-
-        $this->newValue[$attributeId] = '';
-        $this->newHex[$attributeId] = '#D62976';
-    }
-
-    public function deleteValue(int $valueId): void
-    {
-        $value = ShopAttributeValue::query()
-            ->whereKey($valueId)
-            ->whereHas('attribute', fn ($q) => $q->where('shop_id', $this->shop()->id))
-            ->first();
-
-        if ($value) {
-            $value->delete();
-        }
+        // فرزند Lazy ایزوله است — فهرست ویژگی‌ها را با ایونت تازه کن
+        $this->dispatch('attr-added');
     }
 
     public function render()
     {
         return view('livewire.seller.attribute-manager', [
-            'shop' => $this->shop(),
-            'attributeList' => $this->shop()->attributes()->with('values')->get(),
+            'shopId' => $this->shop()->id,
         ])->title('ویژگی‌های فروشگاه');
     }
 }

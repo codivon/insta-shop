@@ -3,28 +3,35 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BankCard;
 use App\Support\Banking;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * Seller — کارت‌های بانکی (bank cards):
- * reached from the profile AND the wallet. Lists the seller's cards as
- * visual bank cards, add-card modal (full name / card number / sheba
- * with Luhn + mod-97 validation), delete + set-default. The default
- * card pre-fills the wallet withdrawal sheba.
+ * Seller — کارت‌های بانکی (bank cards): static shell (v0.38.0 R2-6b).
+ *
+ * NOT #[Lazy] anymore — the whole SHELL (sticky header, add-card button,
+ * the «پرداخت تسهیمی» warning, hint box and the add-card modal with all
+ * its fields) renders inline with the page HTML and wire:navigate swaps
+ * it instantly — client rule: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها
+ * جزو موارد ثابت هستند». The ONLY data part (the cards list with its
+ * delete/set-default row actions) is the separate #[Lazy] child:
+ * BankCardsList, which streams in with a same-height skeleton.
+ *
+ * Bridge (no orphaned pairs):
+ *  • parent → child : dispatch('ip-cards-changed') after submitCard()
+ *    so the list child re-queries (the old unset($this->cards) bust).
+ *  • child → parent : #[On('ip-cards-count-changed')] after the child's
+ *    delete/make-default so the «X از ۵» counter + empty-state warning
+ *    on this shell stay fresh.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class BankCardsPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     public const MAX_CARDS = 5;
 
@@ -38,8 +45,6 @@ class BankCardsPage extends Component
 
     /** Numeric part of the sheba ONLY (۲۴ رقم) — the «IR» prefix lives outside the input. */
     public string $shebaDigits = '';
-
-    public ?int $confirmDeleteId = null;
 
     /* ───────────────────────── modal ───────────────────────── */
 
@@ -92,6 +97,13 @@ class BankCardsPage extends Component
     public function submitCard(): void
     {
         $seller = auth('seller')->user();
+
+        if (! $seller) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه TypeError
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return;
+        }
 
         // belt & suspenders: updated* hooks normalize live input, but
         // normalize again server-side before validating.
@@ -149,76 +161,29 @@ class BankCardsPage extends Component
             'is_default' => $isFirst,
         ]);
 
-        unset($this->cards); // bust the per-request computed cache
-
         $this->closeAdd();
+
+        // list lives in the #[Lazy] child now — tell it to re-query
+        // (was: unset($this->cards) on the single component)
+        $this->dispatch('ip-cards-changed');
 
         session()->flash('cards-flash', 'کارت بانکی ثبت شد. ✅');
     }
 
-    public function askDelete(int $cardId): void
+    /** Child deleted / re-defaulted a card → re-render the shell so the
+     * «X از ۵» counter and the empty-state warning stay honest. */
+    #[On('ip-cards-count-changed')]
+    public function onCardsCountChanged(): void
     {
-        $this->confirmDeleteId = $cardId;
-    }
-
-    public function cancelDelete(): void
-    {
-        $this->confirmDeleteId = null;
-    }
-
-    public function deleteCard(int $cardId): void
-    {
-        $seller = auth('seller')->user();
-
-        $card = BankCard::query()
-            ->where('seller_id', $seller->id)
-            ->find($cardId);
-
-        if ($card) {
-            $wasDefault = $card->is_default;
-            $card->delete();
-
-            // promote the first remaining card when the default is gone
-            if ($wasDefault) {
-                BankCard::query()
-                    ->where('seller_id', $seller->id)
-                    ->orderBy('id')
-                    ->first()
-                    ?->update(['is_default' => true]);
-            }
-        }
-
-        unset($this->cards);
-
-        $this->confirmDeleteId = null;
-
-        session()->flash('cards-flash', 'کارت حذف شد.');
-    }
-
-    public function makeDefault(int $cardId): void
-    {
-        $seller = auth('seller')->user();
-
-        BankCard::query()
-            ->where('seller_id', $seller->id)
-            ->update(['is_default' => false]);
-
-        BankCard::query()
-            ->where('seller_id', $seller->id)
-            ->whereKey($cardId)
-            ->update(['is_default' => true]);
-
-        unset($this->cards);
-
-        session()->flash('cards-flash', 'کارت پیش‌فرض برداشت تغییر کرد. ✅');
+        // empty on purpose: the handled event marks this component dirty
+        // and render() below re-queries the count.
     }
 
     /* ───────────────────────── data ───────────────────────── */
 
     protected function cardsCount(): int
     {
-        // direct count (not the cached computed) — submitCard calls this
-        // BEFORE creating, and the fresh number must not poison the render.
+        // direct count — submitCard/openAdd must never see a stale number
         return BankCard::query()->where('seller_id', auth('seller')->id())->count();
     }
 
@@ -248,19 +213,20 @@ class BankCardsPage extends Component
         return Banking::validSheba('IR'.$this->shebaDigits);
     }
 
-    public function getCardsProperty(): Collection
-    {
-        return BankCard::query()
-            ->where('seller_id', auth('seller')->id())
-            ->orderByDesc('is_default')
-            ->orderBy('id')
-            ->get();
-    }
-
     public function render()
     {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه خطا
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return view('livewire.partials.seller-page-skeleton');
+        }
+
         return view('livewire.seller.bank-cards-page', [
-            'cards' => $this->cards,
+            'sellerId' => (int) $seller->id,
+            'cardsCount' => $this->cardsCount(),
         ])->title('کارت‌های بانکی');
     }
 }

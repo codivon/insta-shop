@@ -3,22 +3,26 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BumpPlan;
-use App\Models\ProductBump;
 use App\Models\Shop;
-use App\Models\ShopBump;
 use App\Models\Wallet;
 use App\Support\ActivityLogger;
 use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * Seller — «نردبان» (v0.25.0, plan-based):
+ * Seller — «نردبان» — static shell (v0.38.0 R2-6b, plan-based):
+ *
+ * NOT #[Lazy] anymore: the SHELL (sticky header, flash toast, and the
+ * shop-purchase confirm modal with all its fields/buttons) renders inline
+ * with the page HTML — client rule: «هدر، عنوان ها، متن ها، دکمه ها،
+ * فلد ها جزو موارد ثابت هستند». All bump DATA (hero counters, shop-bump
+ * status card, the bumped-products list with search + lazy load) is the
+ * separate #[Lazy] child: BumpPanel, which streams in behind a
+ * same-height skeleton.
  *
  *   ① نردبانِ خودِ فروشگاه (client: «نردبان خود فروشگاه هم به صفحه نردبان
  *      اضافه کن، که فروشنده بتونه خود فروشگاهش را هم نردبان کنه») — کارتِ
@@ -31,31 +35,29 @@ use Livewire\Component;
  *
  * When the admin's master toggle is OFF («تنظیمات فروشگاه‌ها»), the whole
  * section is hidden from the seller panel (home strip) and this page
- * shows a friendly disabled state.
+ * shows a friendly disabled state (rendered inside the child).
+ *
+ * Bridge (no orphaned pairs):
+ *  • child → parent : #[On('ip-bump-open-shop-buy')] → openShopBuy() —
+ *    the shop-card buy button lives in the child, the confirm modal HERE.
+ *  • parent → child : dispatch('ip-bump-changed') after confirmShopBuy()
+ *    so the child re-queries hero/status/list.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class BumpPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     /* ── shop purchase confirm modal ── */
     public bool $buyShopOpen = false;
 
     public ?int $buyShopPlanId = null;
 
-    /* ── bumped list (search + lazy load) ── */
-    public string $bumpSearch = '';
-
-    public int $perPage = 8;
-
-    public bool $hasMore = true;
-
-    private int $lastLoadAt = 0;
-
     /* ───────────── shop bump purchase ───────────── */
 
+    /** Shop-card buy button (inside the #[Lazy] BumpPanel child) → this
+     *  parent's confirm modal. One event hop, same request cycle. */
+    #[On('ip-bump-open-shop-buy')]
     public function openShopBuy(): void
     {
         if (! BumpService::enabled()) {
@@ -111,55 +113,21 @@ class BumpPage extends Component
         $this->buyShopOpen = false;
         $this->buyShopPlanId = null;
 
+        // hero/status/list live in the #[Lazy] BumpPanel child now — tell
+        // it to re-query (the old single-render covered it)
+        $this->dispatch('ip-bump-changed');
+
         session()->flash('bump-flash', 'نردبان فروشگاه «'.$shop->name.'» فعال شد 🚀 مبلغ از کیف پول شما کسر شد.');
     }
 
-    /* ───────────── bumped list (search + lazy load) ───────────── */
+    /* ── bumped list (search + lazy load) → moved to BumpPanel (row data
+     *    of the lazy list child): bumpSearch / perPage / hasMore /
+     *    updatingBumpSearch / loadMore #[On('bump-load-more')]. ── */
 
-    public function updatingBumpSearch(): void
-    {
-        $this->perPage = 8;
-        $this->hasMore = true;
-    }
-
-    /** Triggered by the IntersectionObserver sentinel at the bottom of the list. */
-    #[On('bump-load-more')]
-    public function loadMore(): void
-    {
-        $now = (int) (microtime(true) * 1000);
-
-        if ($now - $this->lastLoadAt < 500) {
-            return;
-        }
-
-        $this->lastLoadAt = $now;
-        $this->perPage += 8;
-    }
-
-    /* ───────────────────────── data ───────────────────────── */
-
-    /** The seller's bump rows (products only), searchable + paginated. */
-    public function getBumpRowsProperty(): array
-    {
-        $seller = auth('seller')->user();
-        $sellerId = (int) $seller?->id;
-        $search = trim($this->bumpSearch);
-
-        $query = ProductBump::query()
-            ->where('seller_id', $sellerId)
-            ->when($search !== '', fn ($q) => $q->whereHas('product', fn ($p) => $p->where('name', 'like', '%'.$search.'%')))
-            ->with('product:id,name,shop_id')
-            ->orderByDesc('ends_at') // running bumps (future ends) naturally sit above ended ones
-            ->orderByDesc('id');
-
-        $total = (clone $query)->count();
-        $limit = min(max($this->perPage, 1), 60);
-        $rows = $query->limit($limit)->get();
-
-        $this->hasMore = $total > $limit;
-
-        return $rows->all();
-    }
+    /* ───────────────────────── data ─────────────────────────
+     * The bumped rows (searchable + paginated list) moved to BumpPanel.
+     * This shell only keeps what the purchase-confirm modal renders:
+     * plans, the shop identity and the wallet balance. */
 
     /** The plan chosen in the shop-purchase confirm modal (price preview). */
     public function getBuyShopPlanProperty(): ?BumpPlan
@@ -181,21 +149,14 @@ class BumpPage extends Component
 
         $shop = Shop::ensureForSeller($seller);
 
-        $shopBump = ShopBump::runningForShop((int) $shop->id);
-        $activeCount = ProductBump::query()
-            ->where('seller_id', (int) $seller?->id)
-            ->where('ends_at', '>', now())
-            ->count();
-
         $wallet = $seller ? Wallet::ensureForSeller($seller->id) : null;
 
         return view('livewire.seller.bump-page', [
+            'sellerId' => (int) $seller->id,
+            'shopId' => (int) $shop->id,
             'enabled' => BumpService::enabled(),
             'plans' => BumpService::plans(),
             'shop' => $shop,
-            'shopBump' => $shopBump,
-            'activeCount' => $activeCount,
-            'bumpRows' => $this->bumpRows,
             'walletBalance' => (int) ($wallet?->balance ?? 0),
             'buyShopPlan' => $this->buyShopPlan,
         ])->title('نردبان');

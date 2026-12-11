@@ -3,9 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\BankCard;
-use App\Models\BnplSettlement;
 use App\Models\Shop;
 use App\Models\Wallet;
 use App\Models\WalletDeposit;
@@ -14,51 +12,53 @@ use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Banking;
 use App\Support\Fmt;
-use App\Support\JDate;
 use App\Support\Payments\PaymentService;
 use App\Support\Wallet\WalletService;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * Seller — کیف پول (wallet tab):
- * balance card, income/withdraw stats, deposit-vs-withdrawal CHART
- * (daily/weekly/monthly/yearly + Jalali range), the transaction
- * ledger («گردش حساب») with a date filter + lazy loading + a
- * per-transaction details modal (store share / commission percent),
- * and a withdrawal-request modal (balance reserved immediately,
- * admin approves/rejects from the shops management page).
+ * Seller — کیف پول (wallet tab) — پوستهٔ ثابت و لحظه‌ای صفحه.
+ *
+ * NOT #[Lazy] anymore (الگوی تأییدشدهٔ صفحهٔ پروفایل): the shell renders
+ * inline with the page HTML — sticky header, balance-card chrome (title +
+ * «در انتظار تأیید» chip + واریز/درخواست برداشت buttons), bank-cards
+ * entry, «گردش حساب» heading, the ledger date-filter pickers, the chart
+ * card chrome (title + legend + granularity tabs) and all 3 modals with
+ * their forms (withdraw / deposit / transaction details) — client:
+ * «عنوان‌ها و دکمه‌های واریز و درخواست برداشت جزو ثابت‌ها هستند و فقط
+ * موجودی باید لودینگ داشته باشد؛ بقیهٔ قسمت‌ها به جز عنوان‌ها و دکمه‌ها
+ * لودینگ باشند».
+ *
+ * The DATA streams in as separate #[Lazy] children:
+ *   • WalletBalance      → فقط عدد موجودی (در همان کارت موجودی)
+ *   • WalletActivity ×۵  → واریزهای در انتظار پرداخت / آمار / نمودار /
+ *                          تسویه‌های اقساطی / گردش حساب
+ *
+ * ── refresh coupling ──
+ * پس از برداشت موفق، این صفحه ایونت «wallet-updated» می‌فرستد و فرزندها
+ * تازه‌سازی می‌شوند. واریز از درگاه، در بازگشت کل صفحه را از نو لود
+ * می‌کند. فیلتر تاریخ گردش حساب (txFrom/txTo) و حالت نمودار (chartMode)
+ * روی همین پوسته هستند و با #[Reactive] به فرزندها می‌رسند.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class WalletPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     public const MODES = ['daily', 'weekly', 'monthly', 'yearly'];
 
-    public int $perPage = 10;
-
-    public bool $hasMore = true;
-
-    private int $lastLoadAt = 0;
-
-    /* ── ledger date filter (گردش حساب) ── */
+    /* ── ledger date filter (گردش حساب) — pickers are static chrome; the
+        ledger child receives them via #[Reactive] props ── */
     public string $txFrom = '';
 
     public string $txTo = '';
 
-    /* ── chart controls (نمودار واریز و برداشت) ── */
+    /* ── chart granularity tabs (نمودار واریز و برداشت) — tabs are static
+        chrome; the chart child receives the mode via #[Reactive] prop ── */
     public string $chartMode = 'daily';
-
-    public string $chartFrom = '';
-
-    public string $chartTo = '';
 
     /* ── withdraw modal ── */
     public bool $withdrawOpen = false;
@@ -75,31 +75,9 @@ class WalletPage extends Component
     /* ── transaction details modal ── */
     public ?int $detailId = null;
 
-    public function mount(): void
-    {
-        $today = CarbonImmutable::today();
-
-        // default chart window: last 7 days
-        $this->chartTo = $today->toDateString();
-        $this->chartFrom = $today->subDays(6)->toDateString();
-    }
-
-    public function updating(string $property): void
-    {
-        // a fresh date filter must restart the lazy-loaded ledger
-        if (in_array($property, ['txFrom', 'txTo'], true)) {
-            $this->perPage = 10;
-            $this->hasMore = true;
-        }
-    }
-
     public function setChartMode(string $mode): void
     {
         $this->chartMode = $this->normalizeMode($mode);
-
-        [$from, $to] = $this->defaultWindow($this->chartMode);
-        $this->chartFrom = $from;
-        $this->chartTo = $to;
     }
 
     /** Clear the «گردش حساب» date filter. */
@@ -107,20 +85,11 @@ class WalletPage extends Component
     {
         $this->txFrom = '';
         $this->txTo = '';
-        $this->perPage = 10;
-        $this->hasMore = true;
     }
 
-    public function loadMore(): void
+    private function normalizeMode(string $mode): string
     {
-        $now = (int) (microtime(true) * 1000);
-
-        if ($now - $this->lastLoadAt < 400) {
-            return;
-        }
-
-        $this->lastLoadAt = $now;
-        $this->perPage += 10;
+        return in_array($mode, self::MODES, true) ? $mode : 'daily';
     }
 
     /* ───────────────────────── withdraw modal ───────────────────────── */
@@ -285,11 +254,18 @@ class WalletPage extends Component
         $this->withdrawOpen = false;
         $this->withdrawAmount = '';
 
+        // فرزندهای Lazy (عدد موجودی + آمار/نمودار/گردش حساب/واریزهای در
+        // انتظار) با این ایونت تازه‌سازی می‌شوند — قبلاً رندر خودِ صفحه همه
+        // را با هم به‌روز می‌کرد؛ الان داده در فرزندهاست.
+        $this->dispatch('wallet-updated');
+
         session()->flash('wallet-flash', 'درخواست برداشت ثبت شد؛ پس از تأیید مدیر، مبلغ به کارت بانکی شما واریز می‌شود.');
     }
 
     /* ───────────────── transaction details modal ───────────────── */
 
+    /** Opened from the WalletActivity ledger rows via «wallet-tx-open». */
+    #[On('wallet-tx-open')]
     public function openTxDetails(int $id): void
     {
         $tx = WalletTransaction::query()->find($id);
@@ -352,7 +328,7 @@ class WalletPage extends Component
         });
     }
 
-    /** Pending withdrawal total (already deducted from balance). */
+    /** Pending withdrawal total (already deducted from balance) — hero-card chip. */
     protected function pendingWithdrawals(): int
     {
         return (int) WalletTransaction::query()
@@ -384,162 +360,7 @@ class WalletPage extends Component
         return [$f, $t];
     }
 
-    /* ───────────────── deposit/withdraw chart machinery ───────────────── */
-
-    private function normalizeMode(string $mode): string
-    {
-        return in_array($mode, self::MODES, true) ? $mode : 'daily';
-    }
-
-    /** Sensible default window per granularity. */
-    private function defaultWindow(string $mode): array
-    {
-        $today = CarbonImmutable::today();
-
-        return match ($mode) {
-            'weekly' => [$today->subWeeks(11)->startOfWeek(Carbon::SATURDAY)->toDateString(), $today->toDateString()],
-            'monthly' => [$today->subMonths(11)->startOfMonth()->toDateString(), $today->toDateString()],
-            'yearly' => [$today->subYears(4)->startOfYear()->toDateString(), $today->toDateString()],
-            default => [$today->subDays(6)->toDateString(), $today->toDateString()],
-        };
-    }
-
-    /** Parse + sanitize the chart range and clamp it per mode caps. */
-    private function resolveChartRange(string $from, string $to, string $mode): array
-    {
-        try {
-            $f = CarbonImmutable::parse($from)->startOfDay();
-            $t = CarbonImmutable::parse($to)->endOfDay();
-        } catch (\Throwable) {
-            [$fs, $ts] = $this->defaultWindow($mode);
-            $f = CarbonImmutable::parse($fs)->startOfDay();
-            $t = CarbonImmutable::parse($ts)->endOfDay();
-        }
-
-        if ($f->gt($t)) {
-            [$f, $t] = [$t->startOfDay(), $f->endOfDay()];
-        }
-
-        // hard caps keep the query + loop light on shared hosting
-        $today = CarbonImmutable::today();
-
-        $f = match ($mode) {
-            'daily' => $f->max($today->subDays(91)->startOfDay()),
-            'weekly' => $f->max($today->subDays(364)->startOfDay()),
-            'monthly' => $f->max($today->subYears(3)->startOfDay()),
-            default => $f->max($today->subYears(9)->startOfDay()),
-        };
-
-        return [$f, $t->min($today->endOfDay())];
-    }
-
-    /** Which bucket does this timestamp belong to for the given mode? */
-    private function bucketKey(string $mode, CarbonImmutable $date): string
-    {
-        return match ($mode) {
-            'weekly' => $date->startOfWeek(Carbon::SATURDAY)->toDateString(),
-            'monthly' => JDate::monthKey($date),
-            'yearly' => JDate::yearKey($date),
-            default => $date->toDateString(),
-        };
-    }
-
-    /** Labeled, zero-filled two-series buckets covering the range for the given mode. */
-    private function periodBuckets(string $mode, CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        $buckets = [];
-        $today = CarbonImmutable::today()->toDateString();
-
-        if ($mode === 'daily') {
-            $cursor = $from->startOfDay();
-            $steps = min((int) $from->diffInDays($to->endOfDay()) + 1, 92);
-
-            for ($i = 0; $i < $steps; $i++) {
-                $key = $cursor->toDateString();
-
-                $buckets[$key] = [
-                    'label' => $cursor->locale('fa')->minDayName.' '.Fmt::fa($cursor->day),
-                    'sort' => $key,
-                    'deposit' => 0,
-                    'withdrawal' => 0,
-                    'today' => $key === $today,
-                ];
-                $cursor = $cursor->addDay();
-            }
-        } elseif ($mode === 'weekly') {
-            $cursor = $from->startOfWeek(Carbon::SATURDAY)->startOfDay();
-            $steps = min((int) $cursor->diffInWeeks($to->endOfDay()) + 1, 52);
-
-            for ($i = 0; $i < $steps; $i++) {
-                $key = $cursor->toDateString();
-
-                $buckets[$key] = [
-                    'label' => JDate::short($cursor),
-                    'sort' => $key,
-                    'deposit' => 0,
-                    'withdrawal' => 0,
-                    'today' => $key === $this->bucketKey('weekly', CarbonImmutable::today()),
-                ];
-                $cursor = $cursor->addWeeks(1);
-            }
-        } elseif ($mode === 'monthly') {
-            $buckets = JDate::monthBuckets($from, $to);
-        } else {
-            $buckets = JDate::yearBuckets($from, $to);
-        }
-
-        return $buckets;
-    }
-
-    /** Two-series chart: deposits vs withdrawals over the mode+range (60 s cache). */
-    private function txChart(int $walletId, string $mode, CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        return Cache::remember(
-            'ip:wallet:tx-chart:v1:'.$walletId.':'.$mode.':'.$from->format('YmdHi').':'.$to->format('YmdHi'),
-            60,
-            function () use ($walletId, $mode, $from, $to) {
-                $buckets = $this->periodBuckets($mode, $from, $to);
-
-                WalletTransaction::query()
-                    ->where('wallet_id', $walletId)
-                    ->whereBetween('created_at', [$from, $to])
-                    ->get(['type', 'status', 'amount', 'created_at'])
-                    ->each(function (WalletTransaction $tx) use (&$buckets, $mode) {
-                        $key = $this->bucketKey($mode, CarbonImmutable::parse($tx->created_at));
-
-                        if (! isset($buckets[$key])) {
-                            return;
-                        }
-
-                        if ($tx->type === WalletTransaction::TYPE_DEPOSIT) {
-                            $buckets[$key]['deposit'] = ($buckets[$key]['deposit'] ?? 0) + (int) $tx->amount;
-                        } elseif ($tx->status !== WalletTransaction::STATUS_REJECTED) {
-                            // pending + done withdrawals: money actually leaving the wallet
-                            $buckets[$key]['withdrawal'] = ($buckets[$key]['withdrawal'] ?? 0) + (int) $tx->amount;
-                        }
-                    });
-
-                $series = collect($buckets)
-                    ->sortBy('sort')
-                    ->map(fn ($b) => [
-                        'label' => $b['label'],
-                        'deposit' => (int) ($b['deposit'] ?? 0),
-                        'withdrawal' => (int) ($b['withdrawal'] ?? 0),
-                        'today' => $b['today'],
-                    ])
-                    ->values();
-
-                // plain array — the cache unserializes with allowed_classes=false,
-                // so Collections/objects do NOT survive a cache round-trip
-                return [
-                    'series' => $series->all(),
-                    'depositTotal' => (int) $series->sum('deposit'),
-                    'withdrawalTotal' => (int) $series->sum('withdrawal'),
-                    'max' => max($series->max(fn ($b) => max($b['deposit'], $b['withdrawal'])) ?? 1, 1),
-                ];
-            },
-        );
-    }
+    /* ───────────────────────── render (static shell) ───────────────────────── */
 
     public function render()
     {
@@ -551,66 +372,33 @@ class WalletPage extends Component
         }
 
         $wallet = $this->wallet();
+
+        // bank-cards entry + withdraw modal destination (static chrome)
+        $cards = BankCard::query()
+            ->where('seller_id', auth('seller')->id())
+            ->orderByDesc('is_default')
+            ->orderBy('id')
+            ->get();
+
+        // the «گردش حساب» heading count stays filter-aware (the filter
+        // pickers live on this static shell and reach the ledger child
+        // via #[Reactive] props)
         $txQuery = WalletTransaction::query()->where('wallet_id', $wallet->id);
 
-        // all-time stats stay stable regardless of the ledger date filter
-        $stats = [
-            'income' => (int) (clone $txQuery)->where('type', WalletTransaction::TYPE_DEPOSIT)->sum('amount'),
-            'withdrawn' => (int) (clone $txQuery)->where('type', WalletTransaction::TYPE_WITHDRAWAL)->where('status', WalletTransaction::STATUS_DONE)->sum('amount'),
-            'pending' => $this->pendingWithdrawals(),
-        ];
-
-        // «گردش حساب» date filter (optional from/to)
         if ($this->txFrom !== '' || $this->txTo !== '') {
             [$f, $t] = $this->resolveTxWindow();
             $txQuery->when($f !== null, fn ($q) => $q->where('created_at', '>=', $f))
                 ->when($t !== null, fn ($q) => $q->where('created_at', '<=', $t));
         }
 
-        // newest first — the latest transaction must surface immediately
-        $txQuery->orderByDesc('id');
-
-        $txTotal = (clone $txQuery)->count();
-        $transactions = (clone $txQuery)
-            ->with('order')
-            ->limit(min(max($this->perPage, 1), 60))
-            ->get();
-
-        $txHasMore = $transactions->count() >= min(max($this->perPage, 1), 60);
-
-        [$chartFrom, $chartTo] = $this->resolveChartRange($this->chartFrom, $this->chartTo, $this->chartMode);
-
         return view('livewire.seller.wallet-page', [
             'wallet' => $wallet,
-            'stats' => $stats,
-            'transactions' => $transactions,
-            'txHasMore' => $txHasMore,
-            'txTotal' => $txTotal,
-            'txChart' => $this->txChart($wallet->id, $this->chartMode, $chartFrom, $chartTo),
-            'txDetail' => $this->txDetail,
+            'cards' => $cards,
+            // hero-card chip — در انتظار تأیید
+            'pendingSum' => $this->pendingWithdrawals(),
+            'txTotal' => $txQuery->count(),
             'depositGateways' => PaymentService::availableGateways(),
-            'pendingDeposits' => WalletDeposit::query()
-                ->where('wallet_id', $wallet->id)
-                ->where('status', WalletDeposit::STATUS_PENDING)
-                ->orderByDesc('id')
-                ->limit(3)
-                ->get(),
-            'cards' => BankCard::query()
-                ->where('seller_id', auth('seller')->id())
-                ->orderByDesc('is_default')
-                ->orderBy('id')
-                ->get(),
-            // v0.30.0 — تسویه‌های اقساطی در انتظار واریز (دیجی‌پی/اسنپ‌پی/ترب‌پی):
-            // the money is NOT in the wallet yet — these rows render faded
-            // with the «بعد از تسویه {درگاه} به کیف پول شما واریز می‌شود»
-            // promise until the daily cron / admin deposit pays them out.
-            'bnplPending' => BnplSettlement::query()
-                ->where('seller_id', auth('seller')->id())
-                ->where('status', 'pending')
-                ->with('order:id,status,total_amount')
-                ->orderBy('due_date')
-                ->limit(20)
-                ->get(),
+            'txDetail' => $this->txDetail,
         ])->title('کیف پول');
     }
 }

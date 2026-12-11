@@ -2,9 +2,7 @@
 
 namespace App\Livewire\Seller;
 
-use App\Livewire\Concerns\SellerLazySkeleton;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
 /**
@@ -12,13 +10,17 @@ use Livewire\Component;
  * a complete, screenshot-illustrated walkthrough of every seller-panel
  * section: what it does, how to use it, and what it changes in the
  * seller's public store. Reached from the profile page.
+ *
+ * NOT #[Lazy] anymore (v0.38.0 R2-6b): the whole page is STATIC guide
+ * content (screenshot cards + intro + jump chips — zero seller data and
+ * zero interactive Livewire state), so it renders inline with the page
+ * HTML and wire:navigate swaps it instantly from the prefetch cache —
+ * client rule: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها جزو موارد ثابت
+ * هستند» + the approved ProfilePage pattern. NO #[Lazy] child needed.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class GuidePage extends Component
 {
-    use SellerLazySkeleton;
-
     public function render()
     {
         return view('livewire.seller.guide-page', [

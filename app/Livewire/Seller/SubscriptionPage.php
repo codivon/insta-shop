@@ -3,7 +3,6 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Plan;
 use App\Models\Seller;
 use App\Models\SellerSubscription;
@@ -13,30 +12,42 @@ use App\Support\ActivityLogger;
 use App\Support\Fmt;
 use App\Support\Subscription\SubscriptionService;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * Seller — «اشتراک و ارتقا» (v0.22.0):
- * status card (active plan, days left, the RESOLVED commission rate),
- * the sellable plans grid and a wallet-purchase confirm modal.
+ * Seller — «اشتراک و ارتقا» — static shell (v0.38.0 R2-6b):
+ *
+ * NOT #[Lazy] anymore: the SHELL (header, flash, the purchase-confirm
+ * modal with its fields/buttons) renders inline with the page HTML —
+ * client rule: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها جزو موارد ثابت
+ * هستند». All subscription DATA (status hero card, wallet strip, plans
+ * grid, history) is the separate #[Lazy] child: SubscriptionPanel, which
+ * streams in behind a same-height skeleton.
  *
  * Payment today = wallet balance (the commission the seller already
  * earned) or a manual admin grant — the Instagram-seller way. Online
  * gateway checkout for plans can ride on the same service later.
+ *
+ * Bridge (no orphaned pairs):
+ *  • child → parent : #[On('ip-sub-open-buy')] → openBuy(planId) — the
+ *    plan-grid buy buttons live in the child, the confirm modal HERE.
+ *  • parent → child : dispatch('ip-sub-changed') after confirmBuy() so
+ *    the child re-queries hero/plans/history.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class SubscriptionPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     /* ── purchase confirm modal ── */
     public bool $buyOpen = false;
 
     public ?int $buyPlanId = null;
 
+    /** Plan-grid buy button (inside the #[Lazy] SubscriptionPanel child)
+     *  → this parent's confirm modal. One event hop, same request cycle. */
+    #[On('ip-sub-open-buy')]
     public function openBuy(int $planId): void
     {
         $plan = Plan::query()->where('is_active', true)->find($planId);
@@ -99,10 +110,18 @@ class SubscriptionPage extends Component
         $this->buyOpen = false;
         $this->buyPlanId = null;
 
+        // hero/plans/history live in the #[Lazy] SubscriptionPanel child
+        // now — tell it to re-query (the old single-render covered it)
+        $this->dispatch('ip-sub-changed');
+
         session()->flash('subscription-flash', 'اشتراک «'.$plan->title.'» فعال شد 🎉 مبلغ از کیف پول شما کسر شد.');
     }
 
-    /* ───────────────────────── data ───────────────────────── */
+    /* ───────────────────────── data ─────────────────────────
+     * All subscription data (hero, plans grid, history, owned one-time
+     * locks, resolved commission) moved to SubscriptionPanel. This shell
+     * only keeps what the purchase-confirm modal renders: the active
+     * subscription (تمدید/جایگزینی copy) + wallet balance. */
 
     protected function seller(): ?Seller
     {
@@ -113,38 +132,22 @@ class SubscriptionPage extends Component
     {
         $seller = auth('seller')->user();
 
-        // defensive shop bootstrap — null-safe (نشست منقضی روی مسیر update)
-        if ($seller) {
-            Shop::ensureForSeller($seller);
+        if (! $seller) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه خطا
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return view('livewire.partials.seller-page-skeleton');
         }
 
-        $active = $seller?->activeSubscription();
-        $history = SellerSubscription::query()
-            ->where('seller_id', (int) $seller?->id)
-            ->with('plan:id,title')
-            ->orderByDesc('id')
-            ->limit(10)
-            ->get();
+        // defensive shop bootstrap — unchanged from v0.22.0
+        Shop::ensureForSeller($seller);
 
-        [$commissionType, $commissionValue] = $seller?->resolvedCommission() ?? ['percent', 0];
-
-        $wallet = $seller ? Wallet::ensureForSeller($seller->id) : null;
-
-        // one-time plans the seller has EVER bought — their buy button is locked
-        $ownedPlanIds = SellerSubscription::query()
-            ->where('seller_id', (int) $seller?->id)
-            ->whereNotNull('plan_id')
-            ->pluck('plan_id');
+        $wallet = Wallet::ensureForSeller($seller->id);
 
         return view('livewire.seller.subscription-page', [
-            'active' => $active,
-            'history' => $history,
-            'plans' => Plan::sellable(),
-            'ownedPlanIds' => $ownedPlanIds,
-            'walletBalance' => (int) ($wallet?->balance ?? 0),
-            'commissionLabel' => $commissionType === 'fixed'
-                ? Fmt::money($commissionValue).' ثابت به‌ازای هر سفارش'
-                : Fmt::toFa($commissionValue).'٪ از فروش هر سفارش',
+            'sellerId' => (int) $seller->id,
+            'active' => $seller->activeSubscription(),
+            'walletBalance' => (int) $wallet->balance,
             'buyPlan' => $this->buyPlanId ? Plan::find($this->buyPlanId) : null,
         ])->title('اشتراک و ارتقا');
     }

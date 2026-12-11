@@ -3,7 +3,6 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Product;
 use App\Models\ProductVariantValue;
 use App\Models\Shop;
@@ -12,7 +11,7 @@ use App\Models\ShopFilterItem;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -25,13 +24,21 @@ use Livewire\Component;
  *     سایز و…) with the values actually used on the products' variants.
  * On the storefront, every published filter becomes a block per attribute
  * with the distinct values the seller actually used.
+ *
+ * NOT #[Lazy] anymore (v0.39.0 sweep R2-6a): the static shell (sticky
+ * header, intro card, the create/edit + spec-picker + delete-confirm
+ * modals) renders inline with the page HTML — «هدر، عنوان‌ها، متن‌ها،
+ * دکمه‌ها، فیلدها جزو موارد ثابت هستند». ONLY the filters list is a
+ * separate #[Lazy] child: FilterRuleList, which streams in with its own
+ * same-height skeleton. The child relays row taps (edit/delete) to the
+ * modals here via `filter-edit-request` / `filter-delete-request`, and
+ * this parent notifies the isolated child via `filters-changed` after
+ * every save/delete so the list refreshes.
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 class FilteringManager extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
 
     /* ══════════ modal state ══════════ */
 
@@ -90,26 +97,6 @@ class FilteringManager extends Component
     {
         $this->resetForm();
         $this->resetErrorBag();
-        $this->showModal = true;
-    }
-
-    public function openEditModal(int $id): void
-    {
-        $filter = $this->findFilter($id);
-
-        if (! $filter) {
-            return;
-        }
-
-        $this->resetForm();
-        $this->resetErrorBag();
-
-        $this->editId = $filter->id;
-        $this->title = (string) $filter->title;
-        $this->published = (bool) $filter->published;
-        $this->specNames = $filter->items->where('kind', ShopFilterItem::KIND_SPEC)->pluck('spec_name')->all();
-        $this->attrIds = $filter->items->where('kind', ShopFilterItem::KIND_ATTRIBUTE)->pluck('shop_attribute_id')->map(fn ($id) => (int) $id)->all();
-
         $this->showModal = true;
     }
 
@@ -259,16 +246,12 @@ class FilteringManager extends Component
         $this->dispatch('filters-toast', message: $wasEditing
             ? 'فیلتر به‌روزرسانی شد. ✅'
             : 'فیلتر جدید ساخته شد. ✅');
+
+        // فرزند Lazy ایزوله است — فهرست فیلترها را با ایونت تازه کن
+        $this->dispatch('filters-changed');
     }
 
-    public function togglePublished(int $id): void
-    {
-        $filter = $this->findFilter($id);
-
-        if ($filter) {
-            $filter->update(['published' => ! $filter->published]);
-        }
-    }
+    /* ══════════ row taps relayed from the FilterRuleList child ══════════ */
 
     public function askDelete(int $id): void
     {
@@ -289,6 +272,9 @@ class FilteringManager extends Component
         $filter->delete();
 
         $this->dispatch('filters-toast', message: 'فیلتر حذف شد.');
+
+        // فرزند Lazy ایزوله است — فهرست فیلترها را با ایونت تازه کن
+        $this->dispatch('filters-changed');
     }
 
     private function findFilter(int $id): ?ShopFilter
@@ -322,16 +308,6 @@ class FilteringManager extends Component
     }
 
     /* ══════════ computed data ══════════ */
-
-    public function getFiltersProperty(): Collection
-    {
-        return ShopFilter::query()
-            ->where('shop_id', $this->shop()->id)
-            ->with('items')
-            ->orderBy('sort')
-            ->orderBy('id')
-            ->get();
-    }
 
     /**
      * ALL spec attribute titles (مشخصه‌ها) found in THIS seller's own
@@ -458,10 +434,39 @@ class FilteringManager extends Component
             ->count();
     }
 
+    /** Edit-modal tap from the FilterRuleList child (ایزوله — با ایونت). */
+    #[On('filter-edit-request')]
+    public function openEditModal(int $id): void
+    {
+        $filter = $this->findFilter($id);
+
+        if (! $filter) {
+            return;
+        }
+
+        $this->resetForm();
+        $this->resetErrorBag();
+
+        $this->editId = $filter->id;
+        $this->title = (string) $filter->title;
+        $this->published = (bool) $filter->published;
+        $this->specNames = $filter->items->where('kind', ShopFilterItem::KIND_SPEC)->pluck('spec_name')->all();
+        $this->attrIds = $filter->items->where('kind', ShopFilterItem::KIND_ATTRIBUTE)->pluck('shop_attribute_id')->map(fn ($id) => (int) $id)->all();
+
+        $this->showModal = true;
+    }
+
+    /** Delete-confirm tap from the FilterRuleList child (ایزوله — با ایونت). */
+    #[On('filter-delete-request')]
+    public function handleDeleteRequest(int $id): void
+    {
+        $this->askDelete($id);
+    }
+
     public function render()
     {
         return view('livewire.seller.filtering-manager', [
-            'filters' => $this->filters,
+            'shopId' => $this->shop()->id,
             'availableSpecs' => $this->availableSpecs,
             'specValueCounts' => $this->specValueCounts,
             'availableAttrs' => $this->availableAttrs,

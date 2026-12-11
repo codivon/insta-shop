@@ -298,8 +298,13 @@
         var until = Number(ls('ip.pwa.snooze.' + ROLE) || 0);
         return until && Date.now() < until;
     }
+    // Auth pages (ورود فروشنده / مشتری / مدیر): the OTP form is the whole
+    // job of the page — an auto-opening install sheet covers the form and
+    // misdirects taps (E2E v0.39.0). The install sheet never auto-opens
+    // there; it still works from any other page and on manual open.
+    function onAuthPage() { return /\/login\/?$/.test(location.pathname); }
     function installEligible() {
-        return deferredPrompt !== null && !standalone() && !dismissedForever() && !snoozed() && !installShownThisLoad;
+        return deferredPrompt !== null && !standalone() && !dismissedForever() && !snoozed() && !installShownThisLoad && !onAuthPage();
     }
 
     function maybeQueueVpn() {
@@ -501,6 +506,7 @@
             autoSheetClaim('install', function () {
                 setTimeout(function () {
                     if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
+                    if (onAuthPage()) return; // navigated onto an auth page meanwhile — OTP first
                     fire('ip-pwa-install', true);
                 }, 2500);
             });

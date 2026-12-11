@@ -88,9 +88,12 @@ window.addEventListener('cart-changed', (event) => {
 //                     EVERY Livewire request (commits included).
 //   2. .ip-busy     — the element that was actually clicked gets a busy
 //                     treatment (inline spinner + muted + inert) for the
-//                     duration of that request.
+//                     duration of that request. R2-1: in the SELLER panel,
+//                     NAVIGATION anchors instead get .ip-busy-silent —
+//                     same blocking, NO spinner.
 //   3. #ip-navveil  — soft full-viewport veil while a wire:navigate page
-//                     transition fetches the next document.
+//                     transition fetches the next document (R2-1: SKIPPED
+//                     entirely in the seller panel).
 //
 // The DOM nodes are injected once from JS, so no layout file needs edits.
 // Snapshot-safe: wire:navigate stores the WHOLE <body> in the history
@@ -110,7 +113,9 @@ window.addEventListener('cart-changed', (event) => {
             const veil = document.createElement('div');
             veil.id = 'ip-navveil';
             veil.setAttribute('aria-hidden', 'true');
-            veil.innerHTML = '<div class="ip-navveil-spin"></div>';
+            /* R2-1: the .ip-navveil-spin icon is injected lazily in showVeil()
+               (only when the veil is actually shown) so seller sessions —
+               which never show the veil — never render it at all. */
             document.body.appendChild(veil);
         }
     };
@@ -123,20 +128,53 @@ window.addEventListener('cart-changed', (event) => {
         origin = e.target.closest('button, a, [role="button"], label, summary, [wire\\:click]') || null;
     }, { capture: true });
 
+    /* R2-1 (seller): NAVIGATION-anchor detection — a link that moves the
+       user to another page: an <a> carrying wire:navigate (the attribute
+       name may carry modifiers, e.g. wire:navigate.hover on the tab bar)
+       or any <a> inside a [data-ip-tabs] bar. These block SILENTLY in the
+       seller panel (no spinner); wire:click action buttons (save/filter…)
+       keep the normal spinner .ip-busy treatment. */
+    const isSellerNavAnchor = (el) => {
+        if (!el || document.documentElement.dataset.panel !== 'seller') return false;
+
+        const isNavigateLink = Array.from(el.attributes)
+            .some((a) => a.name.startsWith('wire:navigate'));
+        const isTabLink = !!el.closest('[data-ip-tabs]');
+
+        return el.tagName === 'A' && (isNavigateLink || isTabLink);
+    };
+
     /* hide EVERYTHING, wherever it currently lives — including nodes that
        just came back from a history snapshot with .ip-on baked in */
     const resetOverlays = () => {
         clearTimeout(veilTimer);
         document.getElementById('ip-loadbar')?.classList.remove('ip-on');
         document.getElementById('ip-navveil')?.classList.remove('ip-on');
-        document.querySelectorAll('.ip-busy').forEach((el) => el.classList.remove('ip-busy'));
+        document.querySelectorAll('.ip-busy, .ip-busy-silent')
+            .forEach((el) => el.classList.remove('ip-busy', 'ip-busy-silent'));
     };
 
     let veilTimer = null;
 
     const showVeil = () => {
+        /* R2-1: seller panel — NO circular veil on wire:navigate transitions
+           (the tapped link is silently blocked in the navigate handler
+           below). client: «وقتی روی یک لینک کلیک میشه، لودینگ دایره‌ای که
+           میچرخه را بردار» */
+        if (document.documentElement.dataset.panel === 'seller') {
+            return;
+        }
+
         ensureNodes();
-        document.getElementById('ip-navveil').classList.add('ip-on');
+
+        const veil = document.getElementById('ip-navveil');
+
+        // spin icon injected lazily — seller sessions never render it
+        if (!veil.querySelector('.ip-navveil-spin')) {
+            veil.innerHTML = '<div class="ip-navveil-spin"></div>';
+        }
+
+        veil.classList.add('ip-on');
         // safety net: if the navigation never completes (the fetch failed
         // while the browser still reports "online"), take the veil back
         // off so the user is never trapped behind a frozen loader.
@@ -155,6 +193,10 @@ window.addEventListener('cart-changed', (event) => {
             // the LAST pointerdown before this request wins the busy mark
             if (origin && origin.isConnected) {
                 origin.classList.add('ip-busy');
+                // R2-1: seller nav anchors block silently (no spinner)
+                if (isSellerNavAnchor(origin)) {
+                    origin.classList.add('ip-busy-silent');
+                }
             }
             origin = null;
 
@@ -162,13 +204,33 @@ window.addEventListener('cart-changed', (event) => {
                 inflight = Math.max(0, inflight - 1);
                 if (inflight === 0) {
                     document.getElementById('ip-loadbar')?.classList.remove('ip-on');
-                    document.querySelectorAll('.ip-busy').forEach((el) => el.classList.remove('ip-busy'));
+                    document.querySelectorAll('.ip-busy, .ip-busy-silent')
+                        .forEach((el) => el.classList.remove('ip-busy', 'ip-busy-silent'));
                 }
             });
         });
 
-        // wire:navigate page transitions
-        document.addEventListener('livewire:navigate', showVeil);
+        // wire:navigate page transitions — R2-1: in the seller panel the
+        // tapped navigation link is silently BLOCKED (.ip-busy-silent —
+        // inert/muted, no spinner) and the veil is skipped entirely; every
+        // other panel keeps the veil exactly as before.
+        document.addEventListener('livewire:navigate', () => {
+            if (document.documentElement.dataset.panel === 'seller') {
+                if (origin && origin.isConnected && isSellerNavAnchor(origin)) {
+                    origin.classList.add('ip-busy', 'ip-busy-silent');
+
+                    // same hang/failure safety net the veil uses
+                    clearTimeout(veilTimer);
+                    veilTimer = setTimeout(resetOverlays, 8000);
+                }
+
+                origin = null; // consumed — lazy commits on the next page start clean
+
+                return; // showVeil() would early-return for seller anyway
+            }
+
+            showVeil();
+        });
 
         document.addEventListener('livewire:navigated', () => {
             inflight = 0;
@@ -704,38 +766,10 @@ document.addEventListener('click', (e) => {
     }
 }, true);
 
-/* ═══════════════════════════════════════════════════════════════
-   App-like navigation for the seller shell — skeleton overlay.
-   wire:navigate swaps the page only AFTER the next page's HTML
-   arrives; on slow TTFB the tap felt dead. Every seller page is a
-   #[Lazy] skeleton, so if the swap hasn't landed within ~140ms we
-   flash the shared skeleton overlay (#ip-nav-skeleton in
-   layouts/seller.blade.php) — with hover/press prefetch the swap is
-   instant and the overlay never shows, so it can't flash on fast
-   navigations. client: «وقتی رو یک لینک کلیک میکنم باید موارد ثابت
-   اون صفحه لحظه‌ای باز بشه؛ لودینگ فقط برای قسمت اطلاعات».
-   ═══════════════════════════════════════════════════════════════ */
-(() => {
-    let navTimer = null;
-
-    const navOverlay = () => document.getElementById('ip-nav-skeleton');
-
-    document.addEventListener('livewire:navigating', () => {
-        const ov = navOverlay();
-
-        if (! ov) {
-            return;
-        }
-
-        clearTimeout(navTimer);
-        navTimer = setTimeout(() => ov.classList.remove('hidden'), 140);
-    });
-
-    document.addEventListener('livewire:navigated', () => {
-        clearTimeout(navTimer);
-        navOverlay()?.classList.add('hidden');
-    });
-})();
+/* R2-1: the shared seller nav-skeleton overlay (previously injected from
+   layouts/seller.blade.php) and its 140ms show/hide trigger were REMOVED —
+   superseded by per-page data-area skeletons (v0.39.0 pattern).
+   client: «لودینگ فقط قسمت اطلاعات صفحه». */
 
 /* ═══════════════════════════════════════════════════════════════
    Panel tabbars (seller + customer) — CSS-driven active state for

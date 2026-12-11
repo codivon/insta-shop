@@ -379,6 +379,14 @@ body {
     to { transform: rotate(360deg); }
 }
 
+/* R2-1 (seller panel): navigation links/tabs block SILENTLY — the element
+   keeps the .ip-busy blocking (muted + inert + pointer-events: none) but the
+   circular ::after spinner is removed.
+   client: «وقتی روی یک لینک کلیک میشه، لودینگ دایره‌ای که میچرخه را بردار» */
+.ip-busy.ip-busy-silent::after {
+    display: none;
+}
+
 /* page-transition dim during wire:navigate fetches */
 #ip-navveil {
     position: fixed;

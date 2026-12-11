@@ -2,33 +2,40 @@
 
 namespace App\Livewire\Seller\Notifications;
 
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\SellerNotification;
 use App\Support\WebPusher;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithPagination;
 
 /**
- * Seller — «نوتیفیکیشن‌ها» page: the seller's OWN notification feed
- * (orders with their products, wallet movements, product/shop status…)
- * with an all/unread filter, mark-read actions and one-click Web Push
- * registration for this device (phone/desktop, works when closed).
+ * Seller — «نوتیفیکیشن‌ها» page — static shell (v0.38.0 R2-6b).
+ *
+ * NOT #[Lazy] anymore: the SHELL (sticky header with the unread badge +
+ * «خواندن همه», and the Web Push device-registration card with its enable
+ * button — static chrome per client rule «هدر، عنوان ها، متن ها، دکمه ها،
+ * فلد ها جزو موارد ثابت هستند») renders inline with the page HTML and
+ * wire:navigate swaps it instantly. The notification FEED (filter chips,
+ * list, pagination, mark-read / open row actions) is the separate #[Lazy]
+ * child: NotificationsList, which streams in behind a same-height skeleton.
+ *
+ * Bridge (no orphaned pairs):
+ *  • parent → child : markAllRead() dispatches 'ip-notifs-changed' → the
+ *    child re-queries its list (was: dispatch('$refresh') on one component).
+ *  • child → parent : #[On('ip-notifs-changed')] after the child's
+ *    markRead / openNotification / clearRead so this shell's unread badge
+ *    and the «خواندن همه» visibility stay honest.
+ *
+ * The push listeners (ip-push-subscribed / ip-push-state) MUST stay on
+ * this shell — the layouts' JS bridge dispatches them and the device
+ * registration card renders here (the Admin NotificationsBell uses the
+ * same two event names, untouched).
  */
-#[Lazy]
 #[Layout('layouts.seller-slot')]
 #[Title('نوتیفیکیشن‌ها')]
 class NotificationsPage extends Component
 {
-    use SellerLazySkeleton;
-    use WithPagination;
-
-    /** all | unread */
-    public string $filter = 'all';
-
     /** Browser push permission state: default|granted|denied|unsupported|subscribed */
     public string $pushState = 'default';
 
@@ -41,48 +48,9 @@ class NotificationsPage extends Component
         $this->pushState = $this->vapidKey === '' ? 'unsupported' : 'default';
     }
 
-    public function updatedFilter(): void
-    {
-        $this->resetPage();
-    }
-
     protected function sellerId(): int
     {
         return (int) (auth('seller')->id() ?? 0);
-    }
-
-    public function markRead(int $id): void
-    {
-        SellerNotification::query()
-            ->where('seller_id', $this->sellerId())
-            ->whereKey($id)
-            ->first()?->markRead();
-    }
-
-    /**
-     * client v0.17.15: «وقتی مشاهده میزنم اون نوتیف باید خوانده شده باشه» —
-     * mark read BEFORE navigating in ONE server action; the old
-     * wire:navigate + wire:click anchor pair raced (the navigation
-     * cancelled the markRead commit → items stayed unread).
-     */
-    public function openNotification(int $id): void
-    {
-        $item = SellerNotification::query()
-            ->where('seller_id', $this->sellerId())
-            ->whereKey($id)
-            ->first();
-
-        if ($item === null) {
-            return;
-        }
-
-        if (! $item->is_read) {
-            $item->markRead();
-        }
-
-        if ($item->link) {
-            $this->redirect($item->link, navigate: true);
-        }
     }
 
     public function markAllRead(): void
@@ -92,15 +60,18 @@ class NotificationsPage extends Component
             ->unread()
             ->update(['is_read' => true, 'read_at' => now()]);
 
-        $this->dispatch('$refresh');
+        // the list lives in the #[Lazy] NotificationsList child now — tell
+        // it to re-query (was: $this->dispatch('$refresh') on one component)
+        $this->dispatch('ip-notifs-changed');
     }
 
-    public function clearRead(): void
+    /** Child marked read / opened / cleared rows → re-render the shell so
+     * the header unread badge and «خواندن همه» visibility stay fresh. */
+    #[On('ip-notifs-changed')]
+    public function onNotificationsChanged(): void
     {
-        SellerNotification::query()
-            ->where('seller_id', $this->sellerId())
-            ->where('is_read', true)
-            ->delete();
+        // empty on purpose: the handled event marks this component dirty
+        // and render() below re-queries the badge + visibility.
     }
 
     /** JS bridge: the browser push permission changed. */
@@ -135,15 +106,19 @@ class NotificationsPage extends Component
 
     public function render()
     {
-        $items = SellerNotification::query()
-            ->where('seller_id', $this->sellerId())
-            ->when($this->filter === 'unread', fn ($q) => $q->unread())
-            ->latest()
-            ->paginate(20);
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه خطا
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return view('livewire.partials.seller-page-skeleton');
+        }
 
         return view('livewire.seller.notifications.notifications-page', [
-            'items' => $items,
+            'sellerId' => (int) $seller->id,
             'unreadCount' => SellerNotification::query()->where('seller_id', $this->sellerId())->unread()->count(),
+            'hasItems' => SellerNotification::query()->where('seller_id', $this->sellerId())->exists(),
         ])->title('نوتیفیکیشن‌ها');
     }
 }

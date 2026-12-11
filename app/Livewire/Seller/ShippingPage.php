@@ -3,7 +3,6 @@
 namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
-use App\Livewire\Concerns\SellerLazySkeleton;
 use App\Models\Carrier;
 use App\Models\CarrierTariff;
 use App\Models\City;
@@ -18,24 +17,38 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
 /**
- * «حمل و نقل» — seller shipping methods (روش‌های ارسال).
+ * «حمل و نقل» — seller shipping methods (روش‌های ارسال) — static shell (R2-6b).
+ *
+ * NOT #[Lazy] anymore: the SHELL (header, intro + «جدید» button, hint box,
+ * toast) AND the whole create/edit modal with all its FIELDS render inline
+ * with the page HTML — client rule: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها
+ * جزو موارد ثابت هستند». Only the carriers LIST is a separate #[Lazy]
+ * child: ShippingList (rows + toggle/delete row actions + «ویرایش» which
+ * bridges back here via the ip-shipping-edit event to fill this form).
  *
  * The create/edit modal follows the requested sample layout: three tabs
  * (اطلاعات کلی / مناطق و هزینه‌ها / بازه زمانی ارسال) with the exact same
  * fields. Provinces & cities come from the seeded location tables and are
  * managed ONLY from the admin panel.
+ *
+ * Bridge (no orphaned pairs):
+ *  • parent → child : dispatch('ip-shipping-changed') after createCarrier()
+ *    so the list child re-queries.
+ *  • child → parent : #[On('ip-shipping-edit')] → openEditModal(id) —
+ *    the edit button lives on the child's rows but the FORM lives here.
+ *  • child → shell  : dispatch('shipping-toast', ...) from the child's
+ *    deleteCarrier is heard by the @shipping-toast.window Alpine listener
+ *    on this page root (unchanged).
  */
-#[Lazy]
 #[Layout('layouts.seller-slot', ['hideTabbar' => true])]
 class ShippingPage extends Component
 {
     use NotifiesOnValidation;
-    use SellerLazySkeleton;
     use WithFileUploads;
 
     /* ══════════ modal state ══════════ */
@@ -174,6 +187,9 @@ class ShippingPage extends Component
         $this->dispatch('shipping-modal-open');
     }
 
+    /** List row → «ویرایش»: the rows live in the #[Lazy] ShippingList child
+     *  but the form state lives HERE — one event hop, same request cycle. */
+    #[On('ip-shipping-edit')]
     public function openEditModal(int $id): void
     {
         $carrier = $this->findCarrier($id);
@@ -429,37 +445,17 @@ class ShippingPage extends Component
 
         $this->closeCreateModal();
 
+        // the list lives in the #[Lazy] ShippingList child now — tell it
+        // to re-query (the old single-component render covered it)
+        $this->dispatch('ip-shipping-changed');
+
         $this->dispatch('shipping-toast', message: $wasEditing
             ? 'روش ارسال به‌روزرسانی شد. ✅'
             : 'روش ارسال جدید ایجاد شد. ✅');
     }
 
-    public function toggleCarrier(int $id): void
-    {
-        $carrier = $this->findCarrier($id);
-
-        if ($carrier) {
-            $carrier->update(['is_active' => ! $carrier->is_active]);
-        }
-    }
-
-    public function deleteCarrier(int $id): void
-    {
-        $carrier = $this->findCarrier($id);
-
-        if (! $carrier) {
-            return;
-        }
-
-        if ($carrier->image_path) {
-            \Storage::disk('public')->delete($carrier->image_path);
-        }
-
-        $carrier->cities()->detach();
-        $carrier->delete();
-
-        $this->dispatch('shipping-toast', message: 'روش ارسال حذف شد.');
-    }
+    /* toggleCarrier() / deleteCarrier() moved to ShippingList (row actions
+     * of the lazy list child — they only mutate carrier rows). */
 
     private function findCarrier(int $id): ?Carrier
     {
@@ -569,16 +565,19 @@ class ShippingPage extends Component
         ];
     }
 
-    /* ══════════ computed data ══════════ */
+    /* ══════════ computed data ══════════
+     * The carriers LIST (its query + eager loads) moved to ShippingList.
+     * The modal only needs the ONE carrier being edited (image-removal
+     * checkbox) — a targeted query instead of the whole list.
+     * The modal-only computeds (provinces / cascaded cities / covered
+     * chips) stay here because the modal fields live in this shell. */
 
-    public function getCarriersProperty(): Collection
+    /** The carrier currently loaded into the edit modal (null = create mode). */
+    public function getEditCarrierProperty(): ?Carrier
     {
-        return Carrier::query()
-            ->where('shop_id', $this->shop()->id)
-            ->with(['cities:id,province_id,name', 'originProvince:id,name', 'originCity:id,name', 'tariffs'])
-            ->orderBy('sort')
-            ->orderBy('id')
-            ->get();
+        return $this->editId
+            ? Carrier::query()->where('shop_id', $this->shop()->id)->find($this->editId)
+            : null;
     }
 
     public function getProvincesProperty(): Collection
@@ -631,8 +630,11 @@ class ShippingPage extends Component
 
     public function render()
     {
+        $shop = $this->shop();
+
         return view('livewire.seller.shipping-page', [
-            'carriers' => $this->carriers,
+            'shopId' => (int) ($shop->id ?? 0),
+            'editCarrier' => $this->editCarrier,
             'provinces' => $this->provinces,
             'originCities' => $this->originCities,
             'zoneCities' => $this->zoneCities,
