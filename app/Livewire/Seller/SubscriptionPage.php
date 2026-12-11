@@ -111,9 +111,12 @@ class SubscriptionPage extends Component
 
     public function render()
     {
-        Shop::ensureForSeller(auth('seller')->user()); // defensive shop bootstrap
+        $seller = auth('seller')->user();
 
-        $seller = $this->seller();
+        // defensive shop bootstrap — null-safe (نشست منقضی روی مسیر update)
+        if ($seller) {
+            Shop::ensureForSeller($seller);
+        }
 
         $active = $seller?->activeSubscription();
         $history = SellerSubscription::query()

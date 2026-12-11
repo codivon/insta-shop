@@ -335,8 +335,18 @@ class WalletPage extends Component
 
     protected function wallet(): Wallet
     {
-        return once(function () {
+        return once(function (): Wallet {
             $seller = auth('seller')->user();
+
+            if (! $seller) {
+                // نشست فروشنده منقضی شده (کامیت Lazy از مسیر update که
+                // میدل‌ور panel.auth را رد نمی‌کند عبور می‌کند) — به شیت
+                // ورود هدایت می‌شویم؛ «new Wallet» فقط پوستهٔ گذراست تا
+                // کامیت بدون TypeError تمام شود و ریدایرکت اعمال شود.
+                $this->redirect(route('seller.login'), navigate: true);
+
+                return new Wallet;
+            }
 
             return Wallet::ensureForSeller($seller->id);
         });
@@ -533,7 +543,12 @@ class WalletPage extends Component
 
     public function render()
     {
-        Shop::ensureForSeller(auth('seller')->user()); // defensive shop bootstrap
+        $seller = auth('seller')->user();
+
+        // defensive shop bootstrap — null-safe (نشست منقضی روی مسیر update)
+        if ($seller) {
+            Shop::ensureForSeller($seller);
+        }
 
         $wallet = $this->wallet();
         $txQuery = WalletTransaction::query()->where('wallet_id', $wallet->id);

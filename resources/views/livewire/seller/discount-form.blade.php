@@ -218,6 +218,7 @@
                     <div class="relative">
                         <x-icon name="search" class="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                         <input id="df-users-search" type="search" wire:model.live.debounce.350ms="usersSearch" placeholder="جستجو بر اساس نام یا شماره موبایل…" autocomplete="off"
+                               @keydown.enter.prevent
                                class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-9 pl-3 text-[11px] font-semibold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
                     </div>
 

@@ -476,6 +476,10 @@ document.addEventListener('alpine:init', () => {
        array prop on «تایید». Products come from a single
        <script type="application/json" id="df-products"> the page renders
        once — the whole picker runs client-side with ZERO round-trips.
+       The list is soft-paginated (۳۰ ردیف در هر بسته): with the sheet's
+       scroll container watched via capture-phase scroll events, scrolling
+       near the bottom extends the rendered window — لیزی‌لودینگ واقعی
+       بدون رفت‌وبرگشت سرور (client request v0.36.0).
        Usage: <div x-data="ipProdMulti('includeIds')"> … </div>
        ═════════════════════════════════════════════════════════════ */
     Alpine.data('ipProdMulti', (wireProp = 'includeIds') => ({
@@ -485,12 +489,48 @@ document.addEventListener('alpine:init', () => {
         sort: 'new', // new | old | cheap | expensive
         sel: {},     // id → true (preview, committed by «تایید»)
         items: [],   // [{i, n, p, s, u}]
+        visible: 30, // the soft-pagination window (rows rendered)
+        _scroller: null,
+        _onScroll: null,
 
         init() {
             try {
                 this.items = JSON.parse(document.getElementById('df-products')?.textContent || '[]');
             } catch (e) {
                 this.items = [];
+            }
+
+            // هر تغییر جستجو/مرتب‌سازی، پنجرهٔ رندر را از نو شروع می‌کند
+            this.$watch('query', () => {
+                this.visible = 30;
+            });
+            this.$watch('sort', () => {
+                this.visible = 30;
+            });
+
+            // lazy loading: the sheet's ONLY scroll container is the
+            // modal-panel body INSIDE this component — capture-phase scroll
+            // events catch it; near-bottom extends the rendered window.
+            this._onScroll = (e) => {
+                const sc = this._scroller;
+
+                if (! sc || e.target !== sc) {
+                    return;
+                }
+
+                if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 220) {
+                    this.loadMore();
+                }
+            };
+            document.addEventListener('scroll', this._onScroll, true);
+            queueMicrotask(() => {
+                this._scroller = this.$el.querySelector('.overflow-y-auto');
+            });
+        },
+
+        destroy() {
+            if (this._onScroll) {
+                document.removeEventListener('scroll', this._onScroll, true);
             }
         },
 
@@ -511,6 +551,7 @@ document.addEventListener('alpine:init', () => {
         openPicker() {
             this.query = '';
             this.sort = 'new';
+            this.visible = 30;
             this.sel = {};
             (this.$wire.get(this.wireProp) || []).forEach((id) => {
                 this.sel[id] = true;
@@ -529,6 +570,12 @@ document.addEventListener('alpine:init', () => {
             this.open = false;
         },
 
+        loadMore() {
+            if (this.visible < this.rows.length) {
+                this.visible += 30;
+            }
+        },
+
         get selectedCount() {
             return Object.keys(this.sel).filter((k) => this.sel[k]).length;
         },
@@ -544,6 +591,12 @@ document.addEventListener('alpine:init', () => {
             };
 
             return list.sort(sorters[this.sort] || sorters.new);
+        },
+
+        /* the rendered window of the filtered+sorted list — extended by
+           loadMore() as the sheet is scrolled toward its bottom */
+        get visibleRows() {
+            return this.rows.slice(0, this.visible);
         },
     }));
 
@@ -650,3 +703,36 @@ document.addEventListener('click', (e) => {
         el.classList.toggle('ip-picked');
     }
 }, true);
+
+/* ═══════════════════════════════════════════════════════════════
+   App-like navigation for the seller shell — skeleton overlay.
+   wire:navigate swaps the page only AFTER the next page's HTML
+   arrives; on slow TTFB the tap felt dead. Every seller page is a
+   #[Lazy] skeleton, so if the swap hasn't landed within ~140ms we
+   flash the shared skeleton overlay (#ip-nav-skeleton in
+   layouts/seller.blade.php) — with hover/press prefetch the swap is
+   instant and the overlay never shows, so it can't flash on fast
+   navigations. client: «وقتی رو یک لینک کلیک میکنم باید موارد ثابت
+   اون صفحه لحظه‌ای باز بشه؛ لودینگ فقط برای قسمت اطلاعات».
+   ═══════════════════════════════════════════════════════════════ */
+(() => {
+    let navTimer = null;
+
+    const navOverlay = () => document.getElementById('ip-nav-skeleton');
+
+    document.addEventListener('livewire:navigating', () => {
+        const ov = navOverlay();
+
+        if (! ov) {
+            return;
+        }
+
+        clearTimeout(navTimer);
+        navTimer = setTimeout(() => ov.classList.remove('hidden'), 140);
+    });
+
+    document.addEventListener('livewire:navigated', () => {
+        clearTimeout(navTimer);
+        navOverlay()?.classList.add('hidden');
+    });
+})();

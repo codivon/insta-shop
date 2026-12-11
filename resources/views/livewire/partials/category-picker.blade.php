@@ -40,6 +40,7 @@
                     <x-icon name="search" class="size-4 shrink-0 text-slate-400" />
                     <input type="search" x-model="query" placeholder="جستجوی دسته‌بندی…"
                            x-effect="if (open === false) query = ''"
+                           @keydown.enter.prevent
                            class="w-full bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400">
                 </label>
             </div>

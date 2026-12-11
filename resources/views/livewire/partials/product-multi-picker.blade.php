@@ -36,6 +36,7 @@
                     <x-icon name="search" class="size-4 shrink-0 text-slate-400" />
                     <input type="search" x-model="query" placeholder="جستجوی محصول…"
                            x-effect="if (open === false) query = ''"
+                           @keydown.enter.prevent
                            class="w-full bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400">
                 </label>
 
@@ -61,7 +62,7 @@
 
         {{-- بدنه — فهرست محصولات --}}
         <div class="px-2 py-1.5" role="listbox" aria-label="محصولات">
-            <template x-for="p in rows" :key="'pp-'+p.i">
+            <template x-for="p in visibleRows" :key="'pp-'+p.i">
                 <div role="option" :aria-selected="!! sel[p.i]" tabindex="0"
                      @click="toggle(p.i)"
                      @keydown.enter.prevent="toggle(p.i)"
@@ -99,6 +100,17 @@
             </template>
             <p x-show="rows.length === 0" class="px-3 py-10 text-center text-[11px] font-bold text-slate-400">
                 محصولی با این عبارت پیدا نشد.
+            </p>
+
+            {{-- بارگذاری نرم — با نزدیک‌شدن اسکرول به ته فهرست، بستهٔ بعدی
+                 رندر می‌شود (لیزی‌لودینگ بدون رفت‌وبرگشت) --}}
+            <div x-show="visible < rows.length" class="space-y-2 px-1 pb-2 pt-1" aria-hidden="true">
+                <span class="ip-skel block h-14 rounded-2xl"></span>
+                <span class="ip-skel block h-14 rounded-2xl" style="animation-delay: .08s"></span>
+                <span class="ip-skel block h-14 rounded-2xl" style="animation-delay: .16s"></span>
+            </div>
+            <p x-show="rows.length > 0 && visible >= rows.length" class="px-3 pb-3 pt-1 text-center text-[10px] font-bold text-slate-400">
+                نمایش همهٔ <span x-text="faNum(rows.length)"></span> محصول
             </p>
         </div>
 

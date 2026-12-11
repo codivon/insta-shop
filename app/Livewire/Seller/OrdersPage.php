@@ -74,10 +74,27 @@ class OrdersPage extends Component
         $this->perPage += 8;
     }
 
-    /** The single shop of the logged-in seller. */
+    /**
+     * The single shop of the logged-in seller.
+     * null-seller guard: redirect to login instead of TypeError (v0.36.0).
+     */
     protected function shop(): Shop
     {
-        return once(fn () => Shop::ensureForSeller(auth('seller')->user()));
+        return once(function (): Shop {
+            $seller = auth('seller')->user();
+
+            if (! $seller) {
+                // نشست فروشنده منقضی شده (کامیت Lazy از مسیر update که
+                // میدل‌ور panel.auth را رد نمی‌کند عبور می‌کند) — به شیت
+                // ورود هدایت می‌شویم؛ «new Shop» فقط پوستهٔ گذراست تا کامیت
+                // بدون TypeError تمام شود و ریدایرکت اعمال شود.
+                $this->redirect(route('seller.login'), navigate: true);
+
+                return new Shop;
+            }
+
+            return Shop::ensureForSeller($seller);
+        });
     }
 
     /* ── detail modal ──────────────────────────────────────────────── */

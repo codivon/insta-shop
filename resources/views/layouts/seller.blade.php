@@ -24,6 +24,37 @@
          tab bar stay pinned and ONLY <main> scrolls (also on real phones). --}}
     <div class="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-slate-50 shadow-2xl dark:bg-slate-950 lg:my-6 lg:h-[calc(100vh-3rem)] lg:min-h-0 lg:rounded-[2.5rem] lg:border lg:border-slate-300 dark:lg:border-slate-800">
 
+        {{-- ناوبری اپ‌مانند: اگر واکشی HTML صفحهٔ بعد بیش از ~۱۴۰ms طول بکشد
+            پوستهٔ ثابت فوراً نمایش داده می‌شود (با پیش‌واکشی hover معمولاً
+            هرگز ظاهر نمی‌شود) — client: «وقتی رو یک لینک کلیک میکنم باید
+            موارد ثابت اون صفحه لحظه‌ای باز بشه» --}}
+        <div id="ip-nav-skeleton" class="absolute inset-0 z-40 hidden bg-slate-50 dark:bg-slate-950" aria-hidden="true">
+            <div class="border-b border-slate-200/80 px-4 py-3 dark:border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <span class="ip-skel size-10 shrink-0 rounded-2xl"></span>
+                    <span class="min-w-0 flex-1 space-y-2">
+                        <span class="ip-skel block h-3.5 w-28 rounded-full"></span>
+                        <span class="ip-skel block h-2.5 w-40 rounded-full"></span>
+                    </span>
+                    <span class="ip-skel size-10 shrink-0 rounded-full"></span>
+                    <span class="ip-skel size-10 shrink-0 rounded-full"></span>
+                </div>
+            </div>
+            <div class="px-4 pt-4">
+                <div class="grid grid-cols-3 gap-2">
+                    @foreach ([0, 1, 2] as $i)
+                        <span class="ip-skel h-16 rounded-2xl" style="animation-delay: {{ $i * 0.1 }}s"></span>
+                    @endforeach
+                </div>
+                <span class="ip-skel mt-3 block h-11 rounded-2xl" style="animation-delay: .15s"></span>
+                <div class="mt-3 space-y-3">
+                    @foreach (range(1, 4) as $i)
+                        <span class="ip-skel block h-20 rounded-2xl" style="animation-delay: {{ 0.2 + $i * 0.08 }}s"></span>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
         {{-- ───────── App header (pinned top) ───────── --}}
         <header class="relative z-30 shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/90">
             @yield('header')
@@ -60,7 +91,7 @@
                         // routes that don't exist yet fall back gracefully
                         $href = \Illuminate\Support\Facades\Route::has($tab['route']) ? route($tab['route']) : '#';
                     @endphp
-                    <a href="{{ $href }}" @if ($href !== '#') wire:navigate @endif
+                    <a href="{{ $href }}" @if ($href !== '#') wire:navigate.hover @endif
                        aria-current="{{ $active ? 'page' : 'false' }}"
                        class="relative flex flex-col items-center gap-1 py-2.5 text-[9.5px] font-semibold transition
                               {{ $active ? 'text-primary-600 dark:text-primary-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300' }}">

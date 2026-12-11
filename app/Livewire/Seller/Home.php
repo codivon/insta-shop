@@ -71,6 +71,15 @@ class Home extends Component
     public function render()
     {
         $seller = auth('seller')->user();
+
+        if (! $seller) {
+            // نشست منقضی‌شده روی مسیر update (Lazy) — ریدایرکت به ورود
+            // به‌جای TypeError «ensureForSeller(): null given» (گزارش تولید).
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return view('livewire.partials.seller-page-skeleton');
+        }
+
         $shop = Shop::ensureForSeller($seller);
 
         $base = Product::query()->where('shop_id', $shop->id);

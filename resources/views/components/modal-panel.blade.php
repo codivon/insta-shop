@@ -45,7 +45,6 @@
      x-cloak x-show="__ipOpen"
      @if ($closeJs !== '')
          x-on:keydown.escape.window="{{ $closeJs }}"
-         x-on:click.self="{{ $closeJs }}"
      @endif
      class="fixed inset-0 {{ $inFrame ? 'lg:absolute' : '' }} {{ $zClass }} overflow-hidden sm:overflow-y-auto sm:overscroll-contain bg-slate-950/50 backdrop-blur-sm"
      role="dialog" aria-modal="true" @if ($labelledby !== '') aria-labelledby="{{ $labelledby }}" @endif
@@ -57,20 +56,33 @@
          when the ≥sm panel is taller than the viewport the wrapper simply
          grows and the overlay scrolls from the top, so the header can
          never end up unreachable. --}}
-    <div class="flex min-h-full items-end justify-center sm:items-center sm:p-4">
-        <div class="flex w-full {{ $mw }} {{ $sheetSizing }} flex-col overflow-hidden rounded-t-2xl rounded-b-none border border-b-0 border-slate-200 bg-white shadow-2xl sm:rounded-2xl sm:border-b dark:border-slate-800 dark:bg-slate-900"
+    {{-- backdrop tap-to-close lives on THIS wrapper — the root is fully
+         covered by the wrapper so click.self on the root never fired and
+         backdrop taps couldn't close the sheet (production report) --}}
+    <div class="flex min-h-full items-end justify-center sm:items-center sm:p-4"
+         @if ($closeJs !== '') x-on:click.self="{{ $closeJs }}" @endif>
+        <div class="relative flex w-full {{ $mw }} {{ $sheetSizing }} flex-col overflow-hidden rounded-t-2xl rounded-b-none border border-b-0 border-slate-200 bg-white shadow-2xl sm:rounded-2xl sm:border-b dark:border-slate-800 dark:bg-slate-900"
              x-transition:enter="transition duration-300 ease-out" x-transition:enter-start="translate-y-full" x-transition:enter-end="translate-y-0"
              x-transition:leave="transition duration-200 ease-in" x-transition:leave-start="translate-y-0" x-transition:leave-end="translate-y-full">
 
-            {{-- drag handle — swipe down to close (phones only) --}}
-            <div class="mx-auto mt-2 h-1.5 w-11 shrink-0 cursor-grab rounded-full bg-slate-300 sm:hidden dark:bg-slate-700"
-                 role="separator" aria-hidden="true"
-                 @if ($closeJs !== '')
-                     x-on:touchstart="window.__ipSheetY = $event.touches[0].clientY"
-                     x-on:touchmove="if (window.__ipSheetY && $event.touches[0].clientY - window.__ipSheetY > 60) { window.__ipSheetY = null; {{ $closeJs }} }"
-                     x-on:touchend="window.__ipSheetY = null"
-                 @endif
-            ></div>
+            {{-- grab handle (phones — swipe down to close) + دکمهٔ X برای
+                 بستن همهٔ مودال‌ها — client: «گزینه بستن هم بزار برای همه مودال ها» --}}
+            <div class="relative flex h-8 shrink-0 items-center justify-center sm:h-7">
+                <div class="h-1.5 w-11 cursor-grab rounded-full bg-slate-300 sm:hidden dark:bg-slate-700"
+                     role="separator" aria-hidden="true"
+                     @if ($closeJs !== '')
+                         x-on:touchstart="window.__ipSheetY = $event.touches[0].clientY"
+                         x-on:touchmove="if (window.__ipSheetY && $event.touches[0].clientY - window.__ipSheetY > 60) { window.__ipSheetY = null; {{ $closeJs }} }"
+                         x-on:touchend="window.__ipSheetY = null"
+                     @endif
+                ></div>
+                <button type="button"
+                        @if ($closeJs !== '') @click="{{ $closeJs }}" @else @click="__ipOpen = false" @endif
+                        class="absolute end-2.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-100 hover:text-slate-700 active:scale-90 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                        aria-label="بستن پنجره">
+                    <x-icon name="x" class="size-4" />
+                </button>
+            </div>
 
             @if (isset($header) && $header->isNotEmpty())
                 <div class="shrink-0 border-b border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900">

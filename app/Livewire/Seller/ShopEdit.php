@@ -165,7 +165,21 @@ class ShopEdit extends Component
 
     protected function shop(): Shop
     {
-        return once(fn () => Shop::ensureForSeller(auth('seller')->user()));
+        return once(function (): Shop {
+            $seller = auth('seller')->user();
+
+            if (! $seller) {
+                // نشست فروشنده منقضی شده (کامیت Lazy از مسیر update که
+                // میدل‌ور panel.auth را رد نمی‌کند عبور می‌کند) — به شیت
+                // ورود هدایت می‌شویم؛ «new Shop» فقط پوستهٔ گذراست تا کامیت
+                // بدون TypeError تمام شود و ریدایرکت اعمال شود.
+                $this->redirect(route('seller.login'), navigate: true);
+
+                return new Shop;
+            }
+
+            return Shop::ensureForSeller($seller);
+        });
     }
 
     public function updatedPhone(string $value): void

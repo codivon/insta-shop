@@ -20,6 +20,17 @@
      Fires once per session (sessionStorage): each time the app opens
      the user is told once, never nagged again until the next open.
      «دیگه نمایش نده» → localStorage (per role).
+     ③ Auto-sheet queue — the two sheets above NEVER stack: both are
+     auto-opening sheets and must first claim ONE shared slot
+     (window.__ipAutoSheetOpen). The install banner claims the slot the
+     moment beforeinstallprompt arrives (or the iOS guide is scheduled),
+     so it always leads; the VPN notice claims when its probe resolves
+     and is parked while the slot is busy. EVERY close path (بستن,
+     backdrop, swipe, buttons, wire:navigate) frees the slot through the
+     sheets' x-effect → __ipwa.releaseSheet(), and a parked sheet slides
+     up automatically right after (ip-auto-sheet-closed event fires too,
+     for observability). Permanent «دیگه نمایش نده» naturally lets the
+     queue continue with the next sheet.
      Debug/E2E API: window.__ipwa
 ═══════════════════════════════════════════════════════════ --}}
 @php
@@ -31,9 +42,12 @@
 @endphp
 
 {{-- ─────────── ① Install bottom-sheet ─────────── --}}
-<div x-data="{ open: false, ios: false, dont: false }"
+{{-- wasOpen + x-effect = release the auto-sheet slot on EVERY close path
+     (بستن / backdrop / swipe / CTA / programmatic hide / navigation) --}}
+<div x-data="{ open: false, ios: false, dont: false, wasOpen: false }"
      x-on:ip-pwa-install.window="open = !!$event.detail; ios = false"
      x-on:ip-pwa-install-ios.window="open = !!$event.detail; ios = true"
+     x-effect="if (open) { wasOpen = true; window.__ipAutoSheetVisible = 'install' } else if (wasOpen) { window.__ipwa && window.__ipwa.releaseSheet('install') }"
      x-cloak x-show="open"
      class="fixed inset-0 z-[95]"
      role="dialog" aria-modal="true" aria-labelledby="ip-pwa-install-title">
@@ -137,8 +151,11 @@
 </div>
 
 {{-- ─────────── ② VPN-active bottom-sheet ─────────── --}}
-<div x-data="{ open: false, dont: false }"
+{{-- wasOpen + x-effect = release the auto-sheet slot on EVERY close path
+     (بستن / backdrop / swipe / CTA / programmatic hide / navigation) --}}
+<div x-data="{ open: false, dont: false, wasOpen: false }"
      x-on:ip-pwa-vpn.window="open = !!$event.detail"
+     x-effect="if (open) { wasOpen = true; window.__ipAutoSheetVisible = 'vpn' } else if (wasOpen) { window.__ipwa && window.__ipwa.releaseSheet('vpn') }"
      x-cloak x-show="open"
      class="fixed inset-0 z-[95]"
      role="dialog" aria-modal="true" aria-labelledby="ip-vpn-title">
@@ -238,6 +255,43 @@
     var vpnProbeDone = false;
     var vpnState = 'unknown'; // unknown | probing | on | off
 
+    // ── auto-sheet queue: at most ONE auto-opening sheet on screen ──
+    // State lives on `window` (not in this closure) on purpose: this
+    // partial's inline script re-runs after every wire:navigate, and the
+    // queue must survive those re-runs without double-arming. The claim
+    // dedupe below makes re-execution a no-op. The install banner always
+    // claims first (at prompt/iOS-schedule time), the VPN notice parks
+    // behind it and slides up as soon as the banner is dismissed.
+    if (!window.__ipAutoSheetWaiters) window.__ipAutoSheetWaiters = [];
+    if (!window.__ipAutoSheetClaimed) window.__ipAutoSheetClaimed = {};
+
+    function autoSheetClaim(name, fire) {
+        if (window.__ipAutoSheetClaimed[name]) return; // once, even across wire:navigate re-runs
+        window.__ipAutoSheetClaimed[name] = true;
+
+        var run = function () {
+            window.__ipAutoSheetOpen = name;
+            fire();
+        };
+
+        if (window.__ipAutoSheetOpen) { window.__ipAutoSheetWaiters.push(run); return; }
+        run();
+    }
+
+    function autoSheetRelease(name) {
+        if (window.__ipAutoSheetOpen !== name) return;
+        if (window.__ipAutoSheetVisible === name) window.__ipAutoSheetVisible = null;
+
+        var next = window.__ipAutoSheetWaiters.shift();
+        // «reserved» keeps the slot untouchable during the hand-off so a
+        // third auto-open can never sneak in between close and next-open
+        window.__ipAutoSheetOpen = next ? 'reserved' : false;
+
+        window.dispatchEvent(new CustomEvent('ip-auto-sheet-closed', { detail: { closed: name, next: !!next } }));
+
+        if (next) setTimeout(next, 400); // let the 200ms leave transition finish first
+    }
+
     // ── eligibility helpers ─────────────────────────────────
     function dismissedForever() { return ls('ip.pwa.dismissed.' + ROLE) === '1'; }
     function snoozed() {
@@ -264,7 +318,9 @@
             // «دیگه نمایش نده» still silences it forever
             if (on && !vpnShownThisSession() && ls('ip.vpn.dismissed') !== '1') {
                 markVpnShown();
-                fire('ip-pwa-vpn', true);
+                // never stack on the install banner: if it holds the
+                // auto-sheet slot, this open is parked until it closes
+                autoSheetClaim('vpn', function () { fire('ip-pwa-vpn', true); });
             }
         });
     }
@@ -377,6 +433,7 @@
         hideInstall: function () { fire('ip-pwa-install', false); installOpen = false; },
         showVpn: function () { fire('ip-pwa-vpn', true); },
         hideVpn: function () { fire('ip-pwa-vpn', false); },
+        releaseSheet: autoSheetRelease, // frees the auto-sheet queue slot (used by the sheets' x-effect)
         installNow: function () {
             if (!deferredPrompt) {
                 // no browser prompt available (iOS / already installed) —
@@ -410,6 +467,8 @@
                 vpnDismissed: ls('ip.vpn.dismissed') === '1',
                 vpnShownThisSession: vpnShownThisSession(),
                 vpn: vpnState,
+                autoSheet: window.__ipAutoSheetOpen || false,
+                autoSheetVisible: window.__ipAutoSheetVisible || null,
             };
         },
     };
@@ -421,6 +480,14 @@
         setTimeout(runVpnProbe, 1500); // VPN notice gets its turn afterwards
     });
 
+    // wire:navigate swaps in a fresh page where every sheet is closed —
+    // if an auto sheet was open on the previous page, free its queue slot
+    // so a parked sheet can still take its turn on the new one. (The
+    // sheets' x-effect normally does this; the DOM swap bypasses it.)
+    document.addEventListener('livewire:navigated', function () {
+        if (window.__ipAutoSheetVisible) autoSheetRelease(window.__ipAutoSheetVisible);
+    });
+
     window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         deferredPrompt = e;
@@ -428,7 +495,15 @@
         if (installEligible()) {
             installShownThisLoad = true;
             installOpen = true;
-            setTimeout(function () { fire('ip-pwa-install', true); }, 2500);
+            // claim the auto-sheet slot NOW (before the 2.5s display
+            // delay) so the VPN notice — whose probe resolves around the
+            // same moment — must wait its turn behind the banner
+            autoSheetClaim('install', function () {
+                setTimeout(function () {
+                    if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
+                    fire('ip-pwa-install', true);
+                }, 2500);
+            });
         }
     });
 
@@ -437,20 +512,28 @@
         installOpen = false;
         fire('ip-pwa-install', false);
         fire('ip-pwa-vpn', false);
+        autoSheetRelease('install'); // also frees a claimed-but-not-yet-shown banner
     });
 
     // ── iOS: no beforeinstallprompt → manual guide, at most once a week ──
     if (isIOS && !standalone() && !dismissedForever() && !snoozed()) {
         var lastHint = Number(ls('ip.pwa.ios.hint.' + ROLE) || 0);
         var ran = false;
-        setTimeout(function () {
-            if (ran || deferredPrompt || installShownThisLoad) return;
-            ran = true;
-            if (Date.now() - lastHint > 7 * DAY) {
-                ls('ip.pwa.ios.hint.' + ROLE, String(Date.now()));
-                fire('ip-pwa-install-ios', true);
-            }
-        }, 5000);
+        // hold the auto-sheet slot while the 5s decision window runs so
+        // the VPN notice can never jump ahead of the iOS guide
+        autoSheetClaim('install', function () {
+            setTimeout(function () {
+                if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
+                if (ran || deferredPrompt || installShownThisLoad) { autoSheetRelease('install'); return; }
+                ran = true;
+                if (Date.now() - lastHint > 7 * DAY) {
+                    ls('ip.pwa.ios.hint.' + ROLE, String(Date.now()));
+                    fire('ip-pwa-install-ios', true);
+                } else {
+                    autoSheetRelease('install'); // snoozed this week — VPN notice gets its turn
+                }
+            }, 5000);
+        });
     }
 
     // ── VPN reachability probe: right after the app opens (only while
