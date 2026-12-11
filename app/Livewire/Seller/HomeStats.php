@@ -8,6 +8,7 @@ use App\Models\Shop;
 use App\Support\Fmt;
 use App\Support\JDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
@@ -121,6 +122,9 @@ class HomeStats extends Component
      * Paid-sales series for the selected window & granularity.
      * Returns [series (label/value/count/today), total, orders, max].
      * (از صفحهٔ خانه به همین فرزند Lazy منتقل شد — v0.38.0)
+     *
+     * Memoized 60s per shop+mode+window: every wire:click re-render of the
+     * chart island skips the aggregation query entirely.
      */
     private function salesChart(Shop $shop): array
     {
@@ -143,19 +147,57 @@ class HomeStats extends Component
             default => $from->max(CarbonImmutable::today()->subYears(9)->startOfDay()),
         };
 
-        /* paid order_items of this shop inside the window */
+        // window is part of the key — sellers can pick a custom range
+        $key = sprintf(
+            'ip:home:chart:%d:%s:%s:%s:v1',
+            $shop->id,
+            $this->chartMode,
+            $from->toDateString(),
+            $to->toDateString(),
+        );
+
+        return Cache::remember($key, 60, fn () => $this->computeSalesChart($shop, $from, $to));
+    }
+
+    /** Uncached aggregation — same result shape as the old raw-rows version. */
+    private function computeSalesChart(Shop $shop, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        /* paid order_items of this shop inside the window, pre-aggregated in SQL
+           to ONE row per paid_at day (DATE() works on sqlite AND mysql). The
+           Jalali bucket labels are still built in PHP below — only ≤1 row per
+           day crosses the wire now, instead of every order item row. */
         $rows = OrderItem::query()
-            ->selectRaw('order_items.unit_price, order_items.quantity, orders.paid_at, orders.id as order_id')
+            ->selectRaw(
+                'DATE(orders.paid_at) as day, '
+                .'SUM(order_items.unit_price * order_items.quantity) as value, '
+                .'COUNT(DISTINCT order_items.order_id) as orders'
+            )
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('order_items.shop_id', $shop->id)
             ->where('orders.status', 'paid')
             ->whereBetween('orders.paid_at', [$from, $to])
+            ->groupByRaw('DATE(orders.paid_at)')
             ->get();
 
-        $ordersCount = $rows->pluck('order_id')->unique()->count();
-        $total = (int) $rows->sum(fn ($r) => (int) $r->unit_price * (int) $r->quantity);
+        $total = 0;
+        $ordersCount = 0;
 
-        /* bucketize */
+        /* per-day sums; per-day DISTINCT order ids sum up to the window's
+           DISTINCT orders because every item of an order shares its paid_at. */
+        $dayTotals = [];
+
+        foreach ($rows as $row) {
+            if (! $row->day) {
+                continue;
+            }
+
+            $value = (int) $row->value;
+            $total += $value;
+            $ordersCount += (int) $row->orders;
+            $dayTotals[$row->day] = $value;
+        }
+
+        /* bucketize (unchanged Jalali bucket logic) */
         $buckets = [];
 
         if ($this->chartMode === 'daily') {
@@ -176,21 +218,20 @@ class HomeStats extends Component
             $buckets = JDate::yearBuckets($from, $to);
         }
 
-        foreach ($rows as $row) {
-            if (! $row->paid_at) {
-                continue;
-            }
+        /* map each SQL day-row onto its Jalali bucket (memoized per month/year) */
+        $jalaliKeys = [];
 
-            $paid = CarbonImmutable::parse($row->paid_at);
-
+        foreach ($dayTotals as $day => $value) {
             $key = match ($this->chartMode) {
-                'daily' => $paid->toDateString(),
-                'monthly' => JDate::monthKey($paid),
-                default => JDate::yearKey($paid),
+                'daily' => $day,
+                'monthly' => $jalaliKeys[substr($day, 0, 7)]
+                    ??= JDate::monthKey(CarbonImmutable::parse($day)),
+                default => $jalaliKeys[substr($day, 0, 4)]
+                    ??= JDate::yearKey(CarbonImmutable::parse($day)),
             };
 
             if (isset($buckets[$key])) {
-                $buckets[$key]['value'] = ($buckets[$key]['value'] ?? 0) + (int) $row->unit_price * (int) $row->quantity;
+                $buckets[$key]['value'] = ($buckets[$key]['value'] ?? 0) + $value;
             }
         }
 
@@ -203,8 +244,11 @@ class HomeStats extends Component
             ])
             ->values();
 
+        /* plain list — this app's cache unserializes with allowed_classes=false
+           (config/cache.php serializable_classes=false), so Collections must
+           never cross a cache round-trip. The blade foresees plain arrays. */
         return [
-            'series' => $series,
+            'series' => $series->all(),
             'total' => $total,
             'orders' => $ordersCount,
             'max' => max($series->max('value'), 1),

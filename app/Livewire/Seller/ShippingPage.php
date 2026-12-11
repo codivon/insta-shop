@@ -632,14 +632,21 @@ class ShippingPage extends Component
     {
         $shop = $this->shop();
 
+        /* Province/city lookups feed ONLY the create/edit modal, which the
+           blade keeps in the DOM but hides with x-show while closed — pass
+           empty data on every closed render so modal toggles stay cheap.
+           openCreateModal()/openEditModal() set showCreateModal=true, and
+           the render that follows re-fills the selects via morph. */
+        $modalOpen = $this->showCreateModal;
+
         return view('livewire.seller.shipping-page', [
             'shopId' => (int) ($shop->id ?? 0),
             'editCarrier' => $this->editCarrier,
-            'provinces' => $this->provinces,
-            'originCities' => $this->originCities,
-            'zoneCities' => $this->zoneCities,
-            'coveredNames' => $this->coveredCitiesNames,
-            'coveredProvinces' => $this->coveredProvincesLabel,
+            'provinces' => $modalOpen ? $this->provinces : collect(),
+            'originCities' => $modalOpen ? $this->originCities : collect(),
+            'zoneCities' => $modalOpen ? $this->zoneCities : collect(),
+            'coveredNames' => $modalOpen ? $this->coveredCitiesNames : collect(),
+            'coveredProvinces' => $modalOpen ? $this->coveredProvincesLabel : '',
         ])->title('حمل و نقل');
     }
 }

@@ -2,6 +2,11 @@
      App\Livewire\Seller\FilterRuleList پس از لود صفحه؛ پوستهٔ صفحه
      (هدر، کارت معرفی، مودال‌های ساخت/ویرایش) لحظه‌ای رندر می‌شود. --}}
 @if ($filters->isEmpty())
+    {{-- ⚠️ گاردِ ریشه (توضیح کامل در partials/home-stats-skeleton): تگ ریشهٔ فرزند
+         Lazy نباید بلافاصله بعد از دایرکتیو بنشیند؛ بدون این کامنت، اتریبیوت‌های
+         wire:id/wire:snapshot وسط خطِ کامنتِ ‎<!--[if BLOCK]--> می‌نشینند، فرزند
+         «شبح» می‌شود (بدون snapshot) و Livewire هنگام پیمایش فرزندان با
+         TypeError می‌میرد و همهٔ wire:clickهای والد از کار می‌افتد (باگ صفحهٔ فیلترینگ). --}}
     <div class="mt-4 rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
         <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 dark:bg-slate-800">
             <x-icon name="filter" class="size-7 text-slate-300 dark:text-slate-600" />
@@ -10,6 +15,7 @@
         <p class="mt-1 text-[10px] text-slate-400">مثال: مشخصهٔ «سایز» با همهٔ سایزهای محصولات، یا «نسخه بلوتوث» با همهٔ نسخه‌ها.</p>
     </div>
 @else
+    {{-- گارد ریشه — شاخهٔ @else؛ توضیح در شاخهٔ @if همین فایل. --}}
     <div class="mt-4 space-y-3">
         @foreach ($filters as $filter)
             <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900" wire:key="filter-{{ $filter->id }}">

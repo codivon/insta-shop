@@ -825,14 +825,37 @@ class CheckoutPage extends Component
      */
     public function getShopGroupsProperty(): Collection
     {
+        // Batch-fetch EVERY group's carriers once — the per-shop
+        // Carrier::…->get() inside the map below was an N+1 (one
+        // carriers+tariffs query per shop group). Same scope, same
+        // (sort, id) ordering; the shared rows are then sliced per shop
+        // in PHP with zero extra queries.
+        $shopIds = $this->validItems
+            ->map(fn ($item) => (int) ($item->product->shop_id ?? 0))
+            ->unique()
+            ->values();
+
+        $carriersByShop = $shopIds->isEmpty()
+            ? collect()
+            : Carrier::query()
+                ->whereIn('shop_id', $shopIds)
+                ->active()
+                ->with('tariffs')
+                ->orderBy('sort')
+                ->orderBy('id')
+                ->get()
+                ->groupBy('shop_id');
+
         return $this->validItems
             ->groupBy(fn ($item) => (int) ($item->product->shop_id ?? 0))
-            ->map(function (Collection $lines) {
+            ->map(function (Collection $lines) use ($carriersByShop) {
                 $shop = $lines->first()->product->shop;
                 $physical = $lines->contains(fn ($item) => $item->product->type !== Product::TYPE_DOWNLOADABLE);
 
+                // This shop's slice of the shared fetch — already active,
+                // already tariff-eager-loaded, already (sort, id)-ordered.
                 $allCarriers = $physical && $shop
-                    ? Carrier::query()->where('shop_id', $shop->id)->active()->with('tariffs')->orderBy('sort')->orderBy('id')->get()
+                    ? $carriersByShop->get((int) $shop->id, collect())
                     : collect();
 
                 $subtotal = (int) $lines->sum(fn ($item) => $item->lineTotal());

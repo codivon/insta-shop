@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Shop;
 use App\Support\Fmt;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -386,61 +387,36 @@ class DiscountForm extends Component
     /* ══════════ computed data ══════════ */
 
     /**
-     * Whole platform category tree as compact nested JSON for the
-     * client-side multi-picker ({i: id, n: name, c: children}) —
-     * rendered ONCE into <script type="application/json"> at the top of
-     * the form; the Basalam-style sheet (search + expandable branches +
-     * multi-pick circles) runs entirely in the browser with ZERO server
-     * round-trips while picking.
-     */
-    protected function categoryTreeJson(): string
-    {
-        $nodes = Category::query()
-            ->orderBy('sort')
-            ->orderBy('id')
-            ->get(['id', 'parent_id', 'name']);
-
-        $byParent = $nodes->groupBy(fn ($node) => $node->parent_id === null ? 0 : (int) $node->parent_id);
-
-        $build = function (int $parentId) use (&$build, $byParent): array {
-            return $byParent
-                ->get($parentId, collect())
-                ->map(fn ($node) => [
-                    'i' => (int) $node->id,
-                    'n' => $node->name,
-                    'c' => $build((int) $node->id),
-                ])
-                ->values()
-                ->all();
-        };
-
-        return (string) json_encode($build(0), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    }
-
-    /**
      * This shop's products as compact JSON for the client-side product
      * picker (search + sort + multi-pick, zero round-trips). Only the
      * fields the sheet shows are serialized: i/id, n/name, p/price,
      * s/stock, u/thumbnail url.
+     *
+     * PERF: cached per shop for 10 minutes — this sheet was re-queried and
+     * re-encoded on EVERY keystroke. Invalidated on product save/delete.
      */
     protected function productsJson(): string
     {
-        $rows = Product::query()
-            ->where('shop_id', $this->shop()->id)
-            ->with('mainImage')
-            ->orderByDesc('id')
-            ->get(['id', 'name', 'price', 'stock']);
+        $shopId = (int) $this->shop()->id;
 
-        return (string) json_encode(
-            $rows->map(fn (Product $p) => [
-                'i' => (int) $p->id,
-                'n' => (string) $p->name,
-                'p' => (int) $p->price,
-                's' => (int) $p->stock,
-                'u' => $p->mainImage?->url(),
-            ])->values()->all(),
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-        );
+        return (string) Cache::remember("ip:df:products:{$shopId}:v2", 600, function () use ($shopId): string {
+            $rows = Product::query()
+                ->where('shop_id', $shopId)
+                ->with('mainImage')
+                ->orderByDesc('id')
+                ->get(['id', 'name', 'price', 'stock']);
+
+            return (string) json_encode(
+                $rows->map(fn (Product $p) => [
+                    'i' => (int) $p->id,
+                    'n' => (string) $p->name,
+                    'p' => (int) $p->price,
+                    's' => (int) $p->stock,
+                    'u' => $p->mainImage?->url(),
+                ])->values()->all(),
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            );
+        });
     }
 
     /** id → name map of EVERY category (chips of picked roots AND sub-categories). */
@@ -500,7 +476,6 @@ class DiscountForm extends Component
     public function render()
     {
         return view('livewire.seller.discount-form', [
-            'categoryTreeJson' => $this->categoryTreeJson(),
             'productsJson' => $this->productsJson(),
             'categoryNames' => $this->categoryNames,
             'productNames' => $this->productNames,

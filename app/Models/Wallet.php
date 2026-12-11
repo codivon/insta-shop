@@ -32,9 +32,18 @@ class Wallet extends Model
         return $this->hasMany(WalletTransaction::class)->latest('id');
     }
 
-    /** Get-or-create the wallet of a seller id. */
+    /** Per-process memo of wallets already ensured, keyed by seller id. */
+    protected static array $ensured = [];
+
+    /** Get-or-create the wallet of a seller id (memoized per process). */
     public static function ensureForSeller(int $sellerId): self
     {
-        return static::query()->firstOrCreate(['seller_id' => $sellerId]);
+        // Cheap bootstrap: one SELECT per process per seller — the wallet
+        // page's shell + lazy islands each call this on every render.
+        if ($wallet = static::$ensured[$sellerId] ?? null) {
+            return $wallet;
+        }
+
+        return static::$ensured[$sellerId] = static::query()->firstOrCreate(['seller_id' => $sellerId]);
     }
 }

@@ -13,10 +13,12 @@ use App\Models\Shop;
 use App\Models\SpecificationTemplate;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
+use App\Support\CategoryTree;
 use App\Support\Fmt;
 use App\Support\ImagePayload;
 use App\Support\Seo;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -697,6 +699,13 @@ class ProductForm extends Component
             $product->syncAggregates();
         });
 
+        /* PERF: the discount-form product sheet (ip:df:products) and the
+         * filters picker snapshot (ip:filters:data) cache per-shop data —
+         * refresh them now that specs/variants changed. */
+        $savedShopId = (int) $this->shop()->id;
+        Cache::forget("ip:df:products:{$savedShopId}:v2");
+        Cache::forget("ip:filters:data:{$savedShopId}:v1");
+
         ActivityLogger::log(
             $this->productId ? 'product.updated' : 'product.created',
             'محصول «'.$product->name.'» '.($this->productId ? 'ویرایش' : 'ایجاد').($this->status === 'published' ? ' شد (منتشر)' : ' شد (پیش‌نویس)'),
@@ -1103,7 +1112,6 @@ class ProductForm extends Component
             'existingImages' => $this->existingImages,
             'existingFiles' => $this->existingFiles,
             'shopAttributes' => $this->attributesWithValues,
-            'categoryTreeJson' => $this->categoryTreeJson(),
             'selectedCategoryLabel' => $this->selectedCategoryLabel(),
             'specTemplates' => $this->specTemplates,
         ])->title($this->productId ? 'ویرایش محصول' : 'افزودن محصول');
@@ -1114,29 +1122,13 @@ class ProductForm extends Component
     /**
      * Whole platform category tree as compact nested JSON for the
      * Basalam-style client-side picker ({i: id, n: name, c: children}).
+     *
+     * PERF: delegates to the shared cached builder (the JSON is rendered
+     * ONCE into the layout's #ip-cat-tree, outside this component root).
      */
     protected function categoryTreeJson(): string
     {
-        $nodes = Category::query()
-            ->orderBy('sort')
-            ->orderBy('id')
-            ->get(['id', 'parent_id', 'name']);
-
-        $byParent = $nodes->groupBy(fn ($node) => $node->parent_id === null ? 0 : (int) $node->parent_id);
-
-        $build = function (int $parentId) use (&$build, $byParent): array {
-            return $byParent
-                ->get($parentId, collect())
-                ->map(fn ($node) => [
-                    'i' => (int) $node->id,
-                    'n' => $node->name,
-                    'c' => $build((int) $node->id),
-                ])
-                ->values()
-                ->all();
-        };
-
-        return (string) json_encode($build(0), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return CategoryTree::json();
     }
 
     /** Path label of the currently picked category (for the closed combobox). */

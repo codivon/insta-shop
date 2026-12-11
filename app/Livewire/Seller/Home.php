@@ -11,6 +11,7 @@ use App\Models\Story;
 use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use App\Support\JDate;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -95,10 +96,28 @@ class Home extends Component
      * must complete IN ORDER. Completed steps are dropped from the list;
      * the first unfinished one is the active call-to-action and the rest
      * stay locked. The whole card disappears once everything is done.
+     *
+     * The 4 exists() probes are memoized for 60s per seller — every
+     * wire:click re-render skips them; worst-case staleness is 1 minute.
      */
     private function onboarding(Shop $shop): array
     {
         $seller = auth('seller')->user();
+
+        if (! $seller) {
+            return $this->computeOnboarding($shop, null);
+        }
+
+        return Cache::remember(
+            "ip:home:ob:{$seller->id}:v1",
+            60,
+            fn () => $this->computeOnboarding($shop, $seller),
+        );
+    }
+
+    /** Uncached onboarding computation (same array shape the blade consumes). */
+    private function computeOnboarding(Shop $shop, ?object $seller): array
+    {
         $shopId = $shop->id;
 
         $steps = [
@@ -143,7 +162,8 @@ class Home extends Component
 
         $remaining = collect($steps)
             ->filter(fn ($s) => ! $s['done'])
-            ->values();
+            ->values()
+            ->all(); // plain list — cache unserializes with allowed_classes=false
 
         return [
             'steps' => $steps,

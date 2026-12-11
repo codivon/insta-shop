@@ -3,14 +3,11 @@
     یک فیلد → شیت پایین با جستجوی زنده + درخت دسته‌ها (شاخه‌ها با بج
     «N زیرشاخه» و اتصال‌خط‌چین) + انتخاب تکی (رادیویی) + نوار «تایید».
     استفاده در: فرم محصول فروشنده و ادمین (هر دو `categoryId` را ست می‌کنند).
-    ── نیاز به داده از کامپوننت: categoryTreeJson / selectedCategoryLabel ──
+    ── نیاز به داده از کامپوننت: selectedCategoryLabel ──
+    PERF: درخت کامل یک‌بار در لایه (<script id="ip-cat-tree">، بیرون از
+    ریشهٔ Livewire) رندر می‌شود و در هیچ اکشنی دوباره ارسال نمی‌شود.
 ═════════════════════════════════════════════════════════════════════════ --}}
 <div x-data="ipCatPicker" class="mt-3">
-    {{-- درخت دسته‌ها به‌صورت JSON — یک‌بار رندر، جستجو و پرده‌ها سمت کلاینت.
-         تگ script عنصر raw-text است (اینتیتی decode نمی‌شود) → خروجی خام؛
-         فقط «<» به \u003c امن‌سازی می‌شود تا هرگز تگ نبندد. --}}
-    <script type="application/json" x-ref="cat-tree">{!! str_replace('<', '\u003c', $categoryTreeJson) !!}</script>
-
     <label class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">
         دسته‌بندی <span class="text-rose-500" title="الزامی">*</span>
     </label>

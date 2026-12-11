@@ -9,6 +9,7 @@ use App\Models\Shop;
 use App\Models\ShopFilter;
 use App\Models\ShopFilterItem;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -310,6 +311,103 @@ class FilteringManager extends Component
     /* ══════════ computed data ══════════ */
 
     /**
+     * PERF: the picker scans EVERY product's specifications JSON plus ALL
+     * used variant-value rows — and the computeds below are hit by
+     * render() on every chip toggle. The combined snapshot is therefore
+     * built ONCE per shop and cached for 10 minutes (invalidated wherever
+     * products/variants are saved: ProductForm::save + product deletes).
+     *
+     * NOTE: this project sets cache.serializable_classes = false → ONLY
+     * plain arrays/scalars may be cached (no Eloquent/Collection objects);
+     * the sorted Collection is rebuilt after the cache read.
+     *
+     * Shape (identical to the previous per-request computations):
+     *   'specs'      → sorted distinct spec titles (Collection)
+     *   'specCounts' → [title => distinct non-empty value count]
+     *   'attrCounts' → [shop_attribute_id => distinct used value count]
+     */
+    private function pickerData(): array
+    {
+        $shopId = (int) $this->shop()->id;
+
+        $cached = Cache::remember("ip:filters:data:{$shopId}:v1", 600, function () use ($shopId): array {
+            $titles = [];     // spec title → true (distinct)
+            $specValues = []; // spec title → [value → true] (distinct non-empty values)
+            $attrValues = []; // shop_attribute_id → [value → true]
+
+            /* ONE pass over the shop's specifications builds BOTH the
+               distinct titles (مشخصه‌ها) and their distinct-value counts —
+               previously every product was scanned twice per render. */
+            Product::query()
+                ->where('shop_id', $shopId)
+                ->whereNotNull('specifications')
+                ->get(['specifications'])
+                ->each(function ($product) use (&$titles, &$specValues) {
+                    foreach ((array) ($product->specifications ?? []) as $group) {
+                        foreach ((array) data_get($group, 'items', []) as $item) {
+                            $title = trim((string) data_get($item, 'title'));
+
+                            if ($title === '') {
+                                continue;
+                            }
+
+                            $titles[$title] = true;
+
+                            // «۰» هم مثل خالی کنار گذاشته می‌شود (همان filter() قبلی)
+                            $value = trim((string) data_get($item, 'value'));
+
+                            if ($value !== '' && $value !== '0') {
+                                $specValues[$title][$value] = true;
+                            }
+                        }
+                    }
+                });
+
+            /* ویژگی‌های فروشگاه — same query as before: every variant-value
+               row of the shop's PUBLISHED products, preset value preloaded. */
+            ProductVariantValue::query()
+                ->whereHas('variant', fn ($q) => $q
+                    ->where('status', 'active')
+                    ->whereHas('product', fn ($p) => $p
+                        ->where('shop_id', $shopId)
+                        ->where('status', 'published')))
+                ->with('value:id,shop_attribute_id,value,color_hex')
+                ->get(['shop_attribute_id', 'shop_attribute_value_id', 'value_text'])
+                ->each(function (ProductVariantValue $row) use (&$attrValues) {
+                    $value = trim((string) ($row->value_text ?: ($row->value->value ?? '')));
+
+                    if ($value === '' || $value === '0') {
+                        return;
+                    }
+
+                    $attrValues[(int) $row->shop_attribute_id][$value] = true;
+                });
+
+            $attrCounts = [];
+
+            foreach ($attrValues as $attributeId => $used) {
+                $attrCounts[$attributeId] = count($used);
+            }
+
+            $specCounts = [];
+
+            foreach ($titles as $title => $unused) {
+                $specCounts[$title] = count($specValues[$title] ?? []);
+            }
+
+            return [
+                'specs' => array_keys($titles),
+                'specCounts' => $specCounts,
+                'attrCounts' => $attrCounts,
+            ];
+        });
+
+        $cached['specs'] = collect($cached['specs'])->sort()->values();
+
+        return $cached;
+    }
+
+    /**
      * ALL spec attribute titles (مشخصه‌ها) found in THIS seller's own
      * products — the searchable picker source (سایز / نسخه بلوتوث /
      * نور پس‌زمینه…). These are the item titles INSIDE the specification
@@ -319,18 +417,7 @@ class FilteringManager extends Component
     {
         $search = trim($this->specSearch);
 
-        $names = Product::query()
-            ->where('shop_id', $this->shop()->id)
-            ->whereNotNull('specifications')
-            ->get(['specifications'])
-            ->flatMap(fn ($product) => collect($product->specifications ?? []))
-            ->flatMap(fn ($group) => collect($group['items'] ?? []))
-            ->pluck('title')
-            ->map(fn ($title) => trim((string) $title))
-            ->filter(fn ($title) => $title !== '')
-            ->unique()
-            ->sort()
-            ->values();
+        $names = $this->pickerData()['specs'];
 
         if ($search !== '') {
             $names = $names->filter(fn ($name) => mb_strpos($name, $search) !== false)->values();
@@ -370,29 +457,7 @@ class FilteringManager extends Component
      */
     public function getAttrUsedValueCountsProperty(): array
     {
-        return $this->usedVariantValues()
-            ->toBase() // Eloquent::unique() expects models — group plain strings on the base collection
-            ->mapToGroups(fn (ProductVariantValue $row) => [
-                (int) $row->shop_attribute_id => trim((string) ($row->value_text ?: ($row->value->value ?? ''))),
-            ])
-            ->map(fn ($groups) => $groups->filter()->unique()->count())
-            ->all();
-    }
-
-    /**
-     * Every variant-value row of the shop's published products
-     * (variant → product → shop), with the preset value preloaded.
-     */
-    private function usedVariantValues(): Collection
-    {
-        return ProductVariantValue::query()
-            ->whereHas('variant', fn ($q) => $q
-                ->where('status', 'active')
-                ->whereHas('product', fn ($p) => $p
-                    ->where('shop_id', $this->shop()->id)
-                    ->where('status', 'published')))
-            ->with('value:id,shop_attribute_id,value,color_hex')
-            ->get(['shop_attribute_id', 'shop_attribute_value_id', 'value_text']);
+        return $this->pickerData()['attrCounts'];
     }
 
     /**
@@ -402,27 +467,7 @@ class FilteringManager extends Component
      */
     public function getSpecValueCountsProperty(): array
     {
-        return Product::query()
-            ->where('shop_id', $this->shop()->id)
-            ->whereNotNull('specifications')
-            ->get(['specifications'])
-            ->flatMap(fn ($product) => collect($product->specifications ?? []))
-            ->flatMap(fn ($group) => collect($group['items'] ?? []))
-            ->groupBy(fn ($item) => trim((string) ($item['title'] ?? '')))
-            ->mapWithKeys(function ($items, $title) {
-                if ($title === '') {
-                    return [];
-                }
-
-                $count = $items->pluck('value')
-                    ->map(fn ($value) => trim((string) $value))
-                    ->filter()
-                    ->unique()
-                    ->count();
-
-                return [$title => $count];
-            })
-            ->all();
+        return $this->pickerData()['specCounts'];
     }
 
     /** Count of the shop's published products (hint text). */

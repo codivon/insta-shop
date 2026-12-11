@@ -39,13 +39,24 @@ class ShopAttribute extends Model
         return self::TYPES[$this->type] ?? $this->type;
     }
 
+    /** Per-process memo of shops already seeded/checked, keyed by shop id. */
+    protected static array $seeded = [];
+
     /**
      * Seed the three default attribute fields (with values) for a shop.
      * Called once when the shop is created — sellers can edit/delete them.
      */
     public static function seedDefaultsFor(Shop $shop): void
     {
+        // Repeat calls within one process (multiple ensureForSeller hits)
+        // skip the exists() probe entirely.
+        if (isset(self::$seeded[$shop->id])) {
+            return;
+        }
+
         if ($shop->attributes()->exists()) {
+            self::$seeded[$shop->id] = true;
+
             return; // already seeded
         }
 
@@ -98,5 +109,7 @@ class ShopAttribute extends Model
                 ]);
             }
         }
+
+        self::$seeded[$shop->id] = true;
     }
 }

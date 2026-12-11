@@ -663,7 +663,12 @@
         </script>
     @endonce
 
-
+    {{-- PERF: whole category tree for the admin product form's client-side
+         picker — rendered ONCE here, OUTSIDE the Livewire root (same
+         pattern as the seller layout's #ip-cat-tree node). --}}
+    @if (request()->routeIs('admin.products.create') || request()->routeIs('admin.products.edit'))
+        <script type="application/json" id="ip-cat-tree">{!! str_replace('<', '\u003c', \App\Support\CategoryTree::json()) !!}</script>
+    @endif
 
     @stack('scripts')
 </body>

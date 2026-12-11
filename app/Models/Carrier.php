@@ -223,10 +223,10 @@ class Carrier extends Model
         return max(0, (int) $this->base_price + (max(0, $kg - 1) * (int) $this->extra_cost));
     }
 
-    /** Whether the carrier has ANY weight tariff defined. */
+    /** Whether the carrier has ANY weight tariff defined (uses the eager-loaded rows when present — no extra query). */
     public function hasTariffs(): bool
     {
-        return $this->tariffs()->exists();
+        return $this->tariffs->isNotEmpty();
     }
 
     /**

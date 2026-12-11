@@ -348,26 +348,37 @@ class ReportsCharts extends Component
         $orders = 0;
 
         if ($shopId !== 0) {
+            /* ONE row per paid_at day, aggregated in SQL (DATE() works on
+               sqlite AND mysql) — instead of streaming every order item row
+               into PHP. Jalali/weekly buckets are still mapped in PHP. */
             $rows = OrderItem::query()
-                ->selectRaw('order_items.unit_price, order_items.quantity, orders.paid_at, orders.id as order_id')
+                ->selectRaw(
+                    'DATE(orders.paid_at) as day, '
+                    .'SUM(order_items.unit_price * order_items.quantity) as value, '
+                    .'COUNT(DISTINCT order_items.order_id) as orders'
+                )
                 ->join('orders', 'orders.id', '=', 'order_items.order_id')
                 ->where('order_items.shop_id', $shopId)
                 ->where('orders.status', 'paid')
                 ->whereBetween('orders.paid_at', [$from, $to])
+                ->groupByRaw('DATE(orders.paid_at)')
                 ->get();
 
-            $orders = $rows->pluck('order_id')->unique()->count();
-            $total = (int) $rows->sum(fn ($r) => (int) $r->unit_price * (int) $r->quantity);
-
+            /* per-day DISTINCT order ids sum up to the window's DISTINCT
+               orders because every item of an order shares its paid_at. */
             foreach ($rows as $row) {
-                if (! $row->paid_at) {
+                if (! $row->day) {
                     continue;
                 }
 
-                $key = $this->bucketKey($mode, CarbonImmutable::parse($row->paid_at));
+                $value = (int) $row->value;
+                $total += $value;
+                $orders += (int) $row->orders;
+
+                $key = $this->bucketKey($mode, CarbonImmutable::parse($row->day.' 00:00:00'));
 
                 if (isset($buckets[$key])) {
-                    $buckets[$key]['value'] = ($buckets[$key]['value'] ?? 0) + (int) $row->unit_price * (int) $row->quantity;
+                    $buckets[$key]['value'] = ($buckets[$key]['value'] ?? 0) + $value;
                 }
             }
         }

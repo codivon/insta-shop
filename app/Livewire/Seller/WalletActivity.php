@@ -398,24 +398,38 @@ class WalletActivity extends Component
             function () use ($walletId, $mode, $from, $to) {
                 $buckets = $this->periodBuckets($mode, $from, $to);
 
-                WalletTransaction::query()
+                /* ONE row per (day, type), aggregated in SQL (DATE()/CASE work
+                   on sqlite AND mysql) — instead of streaming every transaction
+                   row into PHP. Buckets are still mapped in PHP below. */
+                $rows = WalletTransaction::query()
+                    ->selectRaw(
+                        'DATE(created_at) as day, type, SUM(amount) as value, '
+                        .'SUM(CASE WHEN status <> ? THEN amount ELSE 0 END) as value_ok',
+                        [WalletTransaction::STATUS_REJECTED],
+                    )
                     ->where('wallet_id', $walletId)
                     ->whereBetween('created_at', [$from, $to])
-                    ->get(['type', 'status', 'amount', 'created_at'])
-                    ->each(function (WalletTransaction $tx) use (&$buckets, $mode) {
-                        $key = $this->bucketKey($mode, CarbonImmutable::parse($tx->created_at));
+                    ->groupByRaw('DATE(created_at), type')
+                    ->get();
 
-                        if (! isset($buckets[$key])) {
-                            return;
-                        }
+                foreach ($rows as $row) {
+                    if (! $row->day) {
+                        continue;
+                    }
 
-                        if ($tx->type === WalletTransaction::TYPE_DEPOSIT) {
-                            $buckets[$key]['deposit'] = ($buckets[$key]['deposit'] ?? 0) + (int) $tx->amount;
-                        } elseif ($tx->status !== WalletTransaction::STATUS_REJECTED) {
-                            // pending + done withdrawals: money actually leaving the wallet
-                            $buckets[$key]['withdrawal'] = ($buckets[$key]['withdrawal'] ?? 0) + (int) $tx->amount;
-                        }
-                    });
+                    $key = $this->bucketKey($mode, CarbonImmutable::parse($row->day.' 00:00:00'));
+
+                    if (! isset($buckets[$key])) {
+                        continue;
+                    }
+
+                    if ($row->type === WalletTransaction::TYPE_DEPOSIT) {
+                        $buckets[$key]['deposit'] = ($buckets[$key]['deposit'] ?? 0) + (int) $row->value;
+                    } else {
+                        // pending + done withdrawals (non-rejected): money actually leaving the wallet
+                        $buckets[$key]['withdrawal'] = ($buckets[$key]['withdrawal'] ?? 0) + (int) $row->value_ok;
+                    }
+                }
 
                 $series = collect($buckets)
                     ->sortBy('sort')

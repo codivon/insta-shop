@@ -2,10 +2,9 @@
      x-data="{ tab: 'info' }"
      x-on:discount-form-errors.window="tab = $event.detail.tab || 'info'; document.getElementById('df-error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
 
-    {{-- دادهٔ پیکرهای چندانتخابی (درخت دسته‌ها + محصولات فروشگاه) — یک‌بار
-         رندر می‌شود و پیکرها کاملاً سمت کلاینت کار می‌کنند (بدون رفت‌وبرگشت).
-         تگ script عنصر raw-text است؛ فقط «<» به \u003c امن‌سازی می‌شود. --}}
-    <script type="application/json" id="df-cat-tree">{!! str_replace('<', '\u003c', $categoryTreeJson) !!}</script>
+    {{-- دادهٔ پیکر محصولات فروشگاه — یک‌بار رندر می‌شود و پیکر کاملاً
+         سمت کلاینت کار می‌کند (بدون رفت‌وبرگشت). تگ script عنصر raw-text
+         است؛ فقط «<» به \u003c امن‌سازی می‌شود. --}}
     <script type="application/json" id="df-products">{!! str_replace('<', '\u003c', $productsJson) !!}</script>
 
     {{-- ───────── Sticky page header ───────── --}}

@@ -43,9 +43,21 @@ class Theme
         'theme.app_name' => 'InstaShop',
     ];
 
+    /**
+     * Per-request memo of resolve(). The theme-vars partial (cssVariables +
+     * modeScript) triggers several resolve() calls per page, each previously
+     * re-reading settings; one resolved snapshot per process is enough —
+     * theme changes take effect on the next request.
+     */
+    protected static ?array $resolved = null;
+
     /** Resolve effective theme values (DB overrides defaults). */
     public static function resolve(): array
     {
+        if (self::$resolved !== null) {
+            return self::$resolved;
+        }
+
         $primary = Setting::get('theme.primary', self::DEFAULTS['theme.primary']);
         $preset = Setting::get('theme.preset', self::DEFAULTS['theme.preset']);
         $warmth = (int) Setting::get('theme.warmth', 0);
@@ -66,7 +78,7 @@ class Theme
             $warmth = 0;
         }
 
-        return [
+        return self::$resolved = [
             'primary' => Color::normalize($primary ?: self::DEFAULTS['theme.primary']),
             'preset' => $preset,
             'warmth' => $warmth,

@@ -5,6 +5,9 @@
      تغییر لازم: «ویرایش» حالا رویداد ip-shipping-edit را به والد می‌فرستد
      (فرم مودال روی والد است). --}}
 @if ($carriers->isEmpty())
+    {{-- ⚠️ گاردِ ریشه (توضیح کامل در partials/home-stats-skeleton): تگ ریشه نباید
+         بلافاصله بعد از دایرکتیو بنشیند؛ کامنتِ بین دایرکتیو و تگ ریشه لازم است
+         تا اتریبیوت‌های فرزند Lazy (wire:id/wire:snapshot) روی تگ درست بنشینند. --}}
     <div class="mt-4 rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
         <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 dark:bg-slate-800">
             <x-icon name="truck" class="size-7 text-slate-300 dark:text-slate-600" />
@@ -13,6 +16,7 @@
         <p class="mt-1 text-[10px] text-slate-400">با دکمه «جدید» اولین روش ارسال فروشگاه را بسازید.</p>
     </div>
 @else
+    {{-- گارد ریشه — شاخهٔ @else؛ توضیح در شاخهٔ @if همین فایل. --}}
     <div class="mt-4 space-y-3">
         @foreach ($carriers as $carrier)
             <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900" wire:key="carrier-{{ $carrier->id }}">

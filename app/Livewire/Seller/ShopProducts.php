@@ -13,6 +13,7 @@ use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -230,6 +231,10 @@ class ShopProducts extends Component
         }
 
         $product->delete();
+
+        // PERF: discount-form sheet + filters picker cache per-shop data
+        Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
+        Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
 
         // فرزندِ صفحه است — فلش والد با کامیت فرزند رندر نمی‌شود؛
         // بازخورد را با توست سراسری می‌دهیم (جای session('shop-flash')).

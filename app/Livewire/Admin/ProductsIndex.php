@@ -10,6 +10,7 @@ use App\Models\Shop;
 use App\Support\Fmt;
 use App\Support\SellerNotifier;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -274,6 +275,10 @@ class ProductsIndex extends Component
 
         $name = $product->name;
         $product->delete();
+
+        // PERF: discount-form sheet + filters picker cache per-shop data
+        Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
+        Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
 
         session()->flash('admin-catalog-flash', 'محصول «'.$name.'» حذف شد.');
     }

@@ -6,6 +6,7 @@ use App\Support\Version;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\Compilers\Compiler;
@@ -48,13 +49,26 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RefreshDeploymentCache
 {
+    /**
+     * Per-process memo: the code version whose deployment marker was last
+     * confirmed to match. Only SUCCESSFUL matches are memoized — a mismatch
+     * (or a failed refresh) stays unmemoized so the next request retries.
+     * Statics live exactly one request under FPM / «artisan serve»; in
+     * long-lived processes the memo just avoids repeating the marker read
+     * (a new version needs a process restart anyway).
+     */
+    protected static ?string $verifiedVersion = null;
+
     public function handle(Request $request, Closure $next): Response
     {
         $version = Version::code();
         $marker = storage_path('framework/deployed-version');
         $refreshed = false;
 
-        if ($version !== '' && (! is_file($marker) || trim((string) file_get_contents($marker)) !== $version)) {
+        // Memoized successful check → skip the marker file read entirely.
+        $verified = $version !== '' && self::$verifiedVersion === $version;
+
+        if ($version !== '' && ! $verified && self::deployedVersion($marker) !== $version) {
             try {
                 // Point the Blade compiler at this release's directory BEFORE
                 // optimize:clear so view:clear always sees an existing path.
@@ -70,17 +84,31 @@ class RefreshDeploymentCache
 
                 self::pruneStaleViews($version);
 
-                @file_put_contents($marker, $version."\n");
+                // Persist the activation. On hosts where storage is not
+                // writable the file write FAILS — stamp the version into the
+                // cache store instead, so the comparison below matches on the
+                // next request instead of re-running optimize:clear forever.
+                if (@file_put_contents($marker, $version."\n") === false) {
+                    Cache::forever('ip:deployed-version', $version);
+                }
 
                 Log::info('Deployment caches refreshed for v'.$version);
                 $refreshed = true;
+                self::$verifiedVersion = $version;
             } catch (\Throwable $e) {
-                // Never let the guard break the request — the next one retries.
+                // Never let the guard break the request — the next one retries
+                // (this path is never memoized).
                 Log::warning('Deployment cache refresh failed: '.$e->getMessage());
             }
         } else {
             // Stable across requests: same release → same compiled-views dir.
             self::useVersionedViews($version);
+
+            // Confirm + memoize the match so later requests in this process
+            // skip the marker file read.
+            if ($version !== '' && ! $verified && self::deployedVersion($marker) === $version) {
+                self::$verifiedVersion = $version;
+            }
         }
 
         $response = $next($request);
@@ -94,6 +122,22 @@ class RefreshDeploymentCache
         }
 
         return $response;
+    }
+
+    /**
+     * The recorded deployed version: the marker FILE when readable, falling
+     * back to the cache-store stamp written when the file could not be
+     * created (unwritable storage on shared hosts).
+     */
+    protected static function deployedVersion(string $path): string
+    {
+        $contents = is_file($path) ? @file_get_contents($path) : false;
+
+        if ($contents !== false && trim($contents) !== '') {
+            return trim($contents);
+        }
+
+        return trim((string) Cache::get('ip:deployed-version', ''));
     }
 
     /**

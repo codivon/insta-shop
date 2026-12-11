@@ -62,7 +62,6 @@ class ProductForm extends SellerProductForm
             'existingImages' => $this->existingImages,
             'existingFiles' => $this->existingFiles,
             'shopAttributes' => $this->attributesWithValues,
-            'categoryTreeJson' => $this->categoryTreeJson(),
             'selectedCategoryLabel' => $this->selectedCategoryLabel(),
             'specTemplates' => $this->specTemplates,
         ])->title($this->productId ? 'ویرایش محصول' : 'افزودن محصول')

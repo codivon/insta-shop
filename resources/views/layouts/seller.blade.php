@@ -87,6 +87,17 @@
         @endunless
     </div>
 
+    {{-- PERF: whole category tree for the client-side pickers (product +
+         discount forms) — rendered ONCE here, OUTSIDE the Livewire root,
+         so it never rides along in any wire:click diff. The pickers read
+         it via document.getElementById('ip-cat-tree'). --}}
+    @if (request()->routeIs('seller.products.create')
+        || request()->routeIs('seller.products.edit')
+        || request()->routeIs('seller.discounts.create')
+        || request()->routeIs('seller.discounts.edit'))
+        <script type="application/json" id="ip-cat-tree">{!! str_replace('<', '\u003c', \App\Support\CategoryTree::json()) !!}</script>
+    @endif
+
     @include('partials.panel-toast')
 
     {{-- Web-Push registration helper for the seller notifications page —

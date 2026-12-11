@@ -675,7 +675,10 @@ class ProductShow extends Component
     {
         $meta = Seo::forProduct($this->product);
 
-        $image = (string) $this->product->images()->first()?->url();
+        // `images` is eager-loaded in mount() — reuse the collection instead
+        // of firing a fresh query for the JSON-LD og:image (null-safe: a
+        // product without images renders no image key below).
+        $image = (string) $this->product->images->first()?->url();
 
         $schema = [
             '@context' => 'https://schema.org',

@@ -11,6 +11,14 @@ use Illuminate\Support\Facades\Storage;
  */
 class Branding
 {
+    /**
+     * Per-request memo of resolved URLs keyed by the setting key — collapses
+     * the repeated Storage::exists() checks per page (favicon/logo partials).
+     * Reset by store()/delete() so an upload or removal in the same request
+     * (Livewire re-render) is reflected immediately.
+     */
+    protected static array $urlMemo = [];
+
     /** Public URL of the uploaded logo, or null when not set. */
     public static function logoUrl(): ?string
     {
@@ -39,12 +47,18 @@ class Branding
         // remove the previous file to avoid orphans
         self::delete($slot);
 
-        return $file->store('branding', 'public');
+        $path = $file->store('branding', 'public');
+
+        self::$urlMemo = [];
+
+        return $path;
     }
 
     /** Delete the stored file of a slot and clear its setting. */
     public static function delete(string $slot): void
     {
+        self::$urlMemo = [];
+
         $path = Setting::get("branding.{$slot}");
 
         if ($path) {
@@ -55,13 +69,17 @@ class Branding
 
     protected static function url(string $key): ?string
     {
+        if (array_key_exists($key, self::$urlMemo)) {
+            return self::$urlMemo[$key];
+        }
+
         $path = Setting::get($key);
 
         if (! $path) {
-            return null;
+            return self::$urlMemo[$key] = null;
         }
 
-        return Storage::disk('public')->exists($path)
+        return self::$urlMemo[$key] = Storage::disk('public')->exists($path)
             ? Storage::disk('public')->url($path)
             : null;
     }

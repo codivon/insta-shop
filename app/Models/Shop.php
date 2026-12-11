@@ -32,9 +32,18 @@ class Shop extends Model
         });
     }
 
+    /** Per-process memo of shops already ensured, keyed by seller id. */
+    protected static array $ensured = [];
+
     /** Get-or-create the single shop owned by the given seller (safe to call on every login/page). */
     public static function ensureForSeller(Seller $seller): self
     {
+        // Cheap bootstrap: one SELECT per process per seller, further calls
+        // within the same request/octane worker return the memoized shop.
+        if ($shop = static::$ensured[$seller->id] ?? null) {
+            return $shop;
+        }
+
         $shop = static::query()->firstOrCreate(
             ['seller_id' => $seller->id],
             [
@@ -47,7 +56,7 @@ class Shop extends Model
         // default variation fields on first touch; seeded shops no-op.
         ShopAttribute::seedDefaultsFor($shop);
 
-        return $shop;
+        return static::$ensured[$seller->id] = $shop;
     }
 
     public function seller(): BelongsTo

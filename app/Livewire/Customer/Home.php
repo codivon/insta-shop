@@ -37,6 +37,17 @@ class Home extends Component
 
     private int $lastLoadAt = 0;
 
+    /**
+     * Per-request memo for boostTiersByShopId() — a single render calls it
+     * up to 4× (shops + spotlightShops via sortShopsByBoost, products twice
+     * via applyBoostOrdering). A plain instance property did NOT dedupe
+     * under Livewire 4's full-page render (probe showed 4 identical query
+     * sets), so the memo is STATIC — one process serves one request here
+     * (php-fpm / php -S), so it never leaks across requests. Same pattern
+     * as Setting::$memo.
+     */
+    private static ?array $boostTiersMemo = null;
+
     public function updating(string $property): void
     {
         if (in_array($property, ['search', 'sort'], true)) {
@@ -240,6 +251,11 @@ class Home extends Component
      */
     private function boostTiersByShopId(): array
     {
+        // Runs up to 4× per render (see $boostTiersMemo) — query once.
+        if (self::$boostTiersMemo !== null) {
+            return self::$boostTiersMemo;
+        }
+
         $sellerTiers = SellerSubscription::query()
             ->where('ends_at', '>', now())
             ->whereHas('plan', fn ($q) => $q->where('boost_level', '>', 0))
@@ -249,10 +265,10 @@ class Home extends Component
             ->map(fn ($rows) => (int) $rows->max(fn ($row) => (int) ($row->plan?->boost_level ?? 0)));
 
         if ($sellerTiers->isEmpty()) {
-            return [];
+            return self::$boostTiersMemo = [];
         }
 
-        return Shop::query()
+        return self::$boostTiersMemo = Shop::query()
             ->whereIn('seller_id', $sellerTiers->keys())
             ->get(['id', 'seller_id'])
             ->mapWithKeys(fn (Shop $shop) => [$shop->id => $sellerTiers[$shop->seller_id] ?? 0])
@@ -336,6 +352,7 @@ class Home extends Component
             ->publiclyVisible()
             ->whereHas('publishedProducts')
             ->withCount(['publishedProducts as products_count'])
+            ->with('seller:id,instagram_username') // storefrontHandle() in the strip blade
             ->latest()
             ->limit(20) // wide candidate pool — the bump/boost ordering narrows it below
             ->get();
@@ -349,6 +366,7 @@ class Home extends Component
                 ->publiclyVisible()
                 ->whereHas('publishedProducts')
                 ->withCount(['publishedProducts as products_count'])
+                ->with('seller:id,instagram_username')
                 ->whereIn('id', $bumpShopIds)
                 ->get();
 
@@ -357,15 +375,28 @@ class Home extends Component
 
         $shops = $this->sortShopsByBoost($candidates)->take(8);
 
-        return $shops->map(function (Shop $shop) {
-            $shop->spotlight_products = $shop->publishedProducts()
-                ->with('mainImage')
-                ->latest()
-                ->limit(3)
-                ->get(['id', 'shop_id', 'name', 'price', 'compare_at_price', 'type', 'stock']);
+        // ONE query for every shop's newest published products — the old
+        // per-shop $shop->publishedProducts()->limit(3) inside the map was
+        // an N+1 (one query per spotlight shop). Same columns, same
+        // «3 newest per shop» slice (grouping preserves the created_at
+        // desc order inside each shop), same mainImage eager-load the
+        // card template renders.
+        $productsByShop = Product::query()
+            ->whereIn('shop_id', $shops->pluck('id'))
+            ->where('status', 'published') // = Shop::publishedProducts() scope
+            ->with('mainImage')
+            ->latest()
+            ->get(['id', 'shop_id', 'name', 'price', 'compare_at_price', 'type', 'stock'])
+            ->groupBy('shop_id');
 
-            return $shop;
-        })->filter(fn (Shop $shop) => $shop->spotlight_products->isNotEmpty())->values();
+        return $shops
+            ->map(function (Shop $shop) use ($productsByShop) {
+                $shop->spotlight_products = $productsByShop->get($shop->id, collect())->take(3);
+
+                return $shop;
+            })
+            ->filter(fn (Shop $shop) => $shop->spotlight_products->isNotEmpty())
+            ->values();
     }
 
     public function getShopsProperty(): Collection
@@ -373,6 +404,7 @@ class Home extends Component
         $shops = Shop::query()
             ->publiclyVisible()
             ->withCount(['publishedProducts as products_count'])
+            ->with('seller:id,instagram_username') // storefrontHandle() per card — avoids a lazy seller query per shop
             ->latest()
             ->get();
 
@@ -421,6 +453,7 @@ class Home extends Component
                     ->where('full_name', 'like', '%'.$term.'%')
                     ->orWhere('instagram_username', 'like', '%'.$term.'%')))
             ->withCount(['publishedProducts as products_count'])
+            ->with('seller:id,instagram_username') // storefrontHandle() in the search scroller
             ->orderBy('name')
             ->limit(10)
             ->get();

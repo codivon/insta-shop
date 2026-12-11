@@ -6,6 +6,7 @@ use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Category;
 use App\Support\ActivityLogger;
+use App\Support\CategoryTree;
 use Closure;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
@@ -92,6 +93,8 @@ class CategoriesPage extends Component
             'sort' => $maxSort + 1,
         ]);
 
+        CategoryTree::forget();
+
         ActivityLogger::log('category.created', 'Category', null, ['name' => trim($this->newName)]);
 
         $this->reset(['newName', 'newSlug', 'newImage']);
@@ -142,6 +145,8 @@ class CategoriesPage extends Component
             'image' => trim($this->editingImage) !== '' ? trim($this->editingImage) : null,
         ]);
 
+        CategoryTree::forget();
+
         $this->cancelEdit();
 
         $this->dispatch('toast', message: 'دسته‌بندی به‌روزرسانی شد.');
@@ -175,6 +180,8 @@ class CategoriesPage extends Component
 
         // products keep their data; their category becomes «بدون دسته» (FK nullOnDelete)
         $category->delete();
+
+        CategoryTree::forget();
 
         $this->dispatch('toast', message: 'دسته‌بندی حذف شد.');
     }
@@ -237,6 +244,8 @@ class CategoriesPage extends Component
         }
 
         $this->normalizeSiblings($drag->parent_id);
+
+        CategoryTree::forget();
     }
 
     public function moveUp(int $id): void
@@ -267,6 +276,8 @@ class CategoriesPage extends Component
             [$category->sort, $neighbor->sort] = [$neighbor->sort, $category->sort];
             $category->save();
             $neighbor->save();
+
+            CategoryTree::forget();
         }
     }
 

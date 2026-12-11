@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Category;
+use App\Support\CategoryTree;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -26,6 +27,9 @@ class CategorySeeder extends Seeder
         $tree = require database_path('seeders/data/basalam-categories.php');
 
         $this->walk($tree, null);
+
+        // the seller pickers read a cached snapshot of the tree — refresh it
+        CategoryTree::forget();
     }
 
     private function walk(array $nodes, ?int $parentId): void

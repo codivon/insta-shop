@@ -284,7 +284,18 @@ document.addEventListener('alpine:init', () => {
 
         init() {
             try {
-                this.tree = JSON.parse(this.$refs['cat-tree']?.textContent || '[]');
+                // PERF: the tree lives ONCE in the layout (#ip-cat-tree),
+                // outside the Livewire root — it is never re-sent with any
+                // component diff. $refs['cat-tree'] stays as a defensive
+                // fallback for older/inline renders.
+                const node = document.getElementById('ip-cat-tree') || this.$refs['cat-tree'];
+
+                if (! node) {
+                    console.warn('ipCatPicker: category tree node (#ip-cat-tree) missing — empty tree');
+                    this.tree = [];
+                } else {
+                    this.tree = JSON.parse(node.textContent || '[]');
+                }
             } catch (e) {
                 this.tree = [];
             }
@@ -403,9 +414,10 @@ document.addEventListener('alpine:init', () => {
        Basalam-style bottom sheet exactly like ipCatPicker, but the
        circles are checkboxes (multi-select) and the picked ids commit
        into the given Livewire array prop (includeIds / excludeIds) on
-       «تایید». Data (whole tree) is read from a single
-       <script type="application/json" id="df-cat-tree"> rendered by the
-       page — picking is 100% client-side: zero round-trips, instant.
+       «تایید». Data (whole tree) is read from the layout's
+       <script type="application/json" id="ip-cat-tree"> (rendered ONCE,
+       outside the Livewire root — never re-sent per action) — picking is
+       100% client-side: zero round-trips, instant.
        Usage: <div x-data="ipCatTreeMulti('includeIds')"> … </div>
        ═════════════════════════════════════════════════════════════ */
     Alpine.data('ipCatTreeMulti', (wireProp = 'includeIds') => ({
@@ -419,7 +431,17 @@ document.addEventListener('alpine:init', () => {
 
         init() {
             try {
-                this.tree = JSON.parse(document.getElementById('df-cat-tree')?.textContent || '[]');
+                // PERF: shared with ipCatPicker — the tree is rendered ONCE
+                // into the layout (#ip-cat-tree); df-cat-tree stays as a
+                // defensive fallback.
+                const node = document.getElementById('ip-cat-tree') || document.getElementById('df-cat-tree');
+
+                if (! node) {
+                    console.warn('ipCatTreeMulti: category tree node (#ip-cat-tree) missing — empty tree');
+                    this.tree = [];
+                } else {
+                    this.tree = JSON.parse(node.textContent || '[]');
+                }
             } catch (e) {
                 this.tree = [];
             }

@@ -19,6 +19,20 @@ class Setting extends Model
 
     protected const CACHE_KEY = 'instashop.settings';
 
+    /**
+     * Per-process memo of allSettings(). The DB cache store still pays one
+     * «select * from cache» + unserialize on EVERY rememberForever hit,
+     * which multiplied into ~98 SQL queries per page. The memo collapses
+     * that to one read per process; the TTL makes long-lived processes
+     * (queue workers) re-read the store periodically so they pick up
+     * changes made elsewhere. Every mutation path below resets it.
+     */
+    protected static ?array $memo = null;
+
+    protected static int $memoLoadedAt = 0;
+
+    protected const MEMO_TTL_SECONDS = 60;
+
     public static function get(string $groupKey, mixed $default = null): mixed
     {
         $all = self::allSettings();
@@ -43,6 +57,7 @@ class Setting extends Model
         );
 
         Cache::forget(self::CACHE_KEY);
+        self::$memo = null;
     }
 
     public static function setMany(array $pairs): void
@@ -59,12 +74,17 @@ class Setting extends Model
         [$group, $key] = self::split($groupKey);
         static::where('group', $group)->where('key', $key)->delete();
         Cache::forget(self::CACHE_KEY);
+        self::$memo = null;
     }
 
     /** All settings as flat "group.key" => decoded value */
     public static function allSettings(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, function () {
+        if (self::$memo !== null && (time() - self::$memoLoadedAt) < self::MEMO_TTL_SECONDS) {
+            return self::$memo;
+        }
+
+        $all = Cache::rememberForever(self::CACHE_KEY, function () {
             $out = [];
 
             foreach (static::query()->get() as $row) {
@@ -73,6 +93,11 @@ class Setting extends Model
 
             return $out;
         });
+
+        self::$memo = $all;
+        self::$memoLoadedAt = time();
+
+        return $all;
     }
 
     public static function group(string $group): array

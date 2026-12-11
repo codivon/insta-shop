@@ -160,7 +160,10 @@ class ShopEdit extends Component
     /** v0.32.0 — how many of THIS seller's products are excluded right now. */
     public function getExcludedCountProperty(): int
     {
-        return count(InstallmentExclusion::idsForSeller((int) auth('seller')->id()));
+        // PERF: a plain COUNT — no need to hydrate every product_id.
+        return InstallmentExclusion::query()
+            ->where('seller_id', (int) auth('seller')->id())
+            ->count();
     }
 
     protected function shop(): Shop
