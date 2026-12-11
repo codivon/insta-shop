@@ -7,6 +7,7 @@ use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Verification;
 use App\Support\ActivityLogger;
 use App\Support\ImagePayload;
+use App\Support\TrustBadges;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -185,6 +186,8 @@ class VerificationsSettings extends Component
             ? Verification::query()->create($payload)
             : tap(Verification::query()->findOrFail($this->editingId))->update($payload);
 
+        TrustBadges::forget(); // FIX A8: the public footer re-reads it at once
+
         // remove a replaced upload
         if ($isNew === false && $entry->wasChanged('image_path')) {
             $old = $entry->getOriginal('image_path');
@@ -211,6 +214,8 @@ class VerificationsSettings extends Component
         $entry = Verification::query()->findOrFail($id);
         $entry->update(['is_active' => ! $entry->is_active]);
 
+        TrustBadges::forget(); // FIX A8: activation state is cached forever
+
         session()->flash('admin-verifications-flash', $entry->is_active ? 'مجوز فعال شد.' : 'مجوز غیرفعال شد.');
     }
 
@@ -225,6 +230,8 @@ class VerificationsSettings extends Component
         ActivityLogger::log('settings.updated', 'مجوز «'.$entry->title.'» حذف شد', before: ['id' => $entry->id]);
 
         $entry->delete();
+
+        TrustBadges::forget(); // FIX A8: the public footer re-reads it at once
 
         session()->flash('admin-verifications-flash', 'مجوز حذف شد.');
     }

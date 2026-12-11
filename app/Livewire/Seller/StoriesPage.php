@@ -255,7 +255,9 @@ class StoriesPage extends Component
     {
         return view('livewire.seller.stories-page', [
             'shopId' => $this->shop()->id,
-            'productOptions' => $this->productOptions,
+            // PERF: گزینه‌های انتخاب محصول فقط داخل مودال فرم استفاده می‌شوند —
+            // وقتی مودال بسته است، کوئری نگیر (الگوی ShippingPage).
+            'productOptions' => $this->formOpen ? $this->productOptions : collect(),
             'selectedProduct' => $this->selectedProduct,
             'editingStory' => $this->editingStory,
             'runningCount' => $this->runningCount,

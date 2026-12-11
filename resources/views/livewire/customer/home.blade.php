@@ -11,6 +11,7 @@
                     <x-icon name="bag" class="size-4" />
                 </span>
                 <input type="search" wire:model.live.debounce.400ms="search" placeholder="جستجو در اینستاشاپ…"
+                       aria-label="جستجو در اینستاشاپ"
                        class="w-full bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400">
                 <x-theme-toggle class="size-8 shrink-0 rounded-full text-slate-400" />
             </label>
@@ -30,8 +31,14 @@
                  pt-2.5 = client v0.17.15: «نمایش استوری‌ها را از بالا ۱۰ پیکسل
                  فاصله بده» — also un-clips the «جدید» badge (-top-1) that the
                  overflow-x container used to cut off at its top edge. --}}
+            {{-- relative z-10 (E2E bug 2): the rings row must paint ABOVE any
+                 later in-flow content so a ring's center is never covered —
+                 the reported intercepting div.-mt-7.flex was the PWA sheet's
+                 inner block (pwa-sheets) auto-opening over the page (bug 1);
+                 this z-10 additionally shields the row from any same-level
+                 stacking without changing the visuals. --}}
             @if ($storyShops->isNotEmpty())
-                <div class="scroll-slim -mx-1 mb-4 flex gap-3 overflow-x-auto px-1 pb-2 pt-2.5" aria-label="استوری فروشگاه‌ها">
+                <div class="scroll-slim relative z-10 -mx-1 mb-4 flex gap-3 overflow-x-auto px-1 pb-2 pt-2.5" aria-label="استوری فروشگاه‌ها">
                     @foreach ($storyShops as $ring)
                         <button type="button" wire:click="openStories({{ $ring['shop']->id }})"
                                 wire:key="sring-{{ $ring['shop']->id }}"

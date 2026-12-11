@@ -110,11 +110,21 @@ Route::view('/', 'landing')->name('landing');
 |--------------------------------------------------------------------------
 | SEO files (v0.33.0 — تنظیمات سئو) — robots.txt / sitemap.xml / llms.txt
 |--------------------------------------------------------------------------
-| Generated from the settings at request time (no static file in /public,
-| so cPanel's .htaccess forwards these to Laravel too).
+| Generated from the settings (no static file in /public, so cPanel's
+| .htaccess forwards these to Laravel too). FIX A15: robots/llms bodies are
+| cached for 5 minutes like the sitemap (30 min) — they were regenerated
+| (settings reads + shop queries) on every crawler hit. The try/catch keeps
+| the files answering even when the cache table does not exist yet
+| (mid-install), by generating directly.
 */
 Route::get('/robots.txt', function () {
-    return response(Seo::robotsTxt(), 200, ['Content-Type' => 'text/plain; charset=utf-8']);
+    try {
+        $txt = Cache::remember('instashop.seo.robots', now()->addMinutes(5), fn () => Seo::robotsTxt());
+    } catch (Throwable) {
+        $txt = Seo::robotsTxt(); // cache store unavailable (pre-install) → generate as before
+    }
+
+    return response($txt, 200, ['Content-Type' => 'text/plain; charset=utf-8']);
 })->name('seo.robots');
 
 Route::get('/sitemap.xml', function () {
@@ -132,7 +142,13 @@ Route::get('/llms.txt', function () {
         abort(404);
     }
 
-    return response(Seo::llmsTxt(), 200, ['Content-Type' => 'text/plain; charset=utf-8']);
+    try {
+        $txt = Cache::remember('instashop.seo.llms', now()->addMinutes(5), fn () => Seo::llmsTxt());
+    } catch (Throwable) {
+        $txt = Seo::llmsTxt(); // cache store unavailable (pre-install) → generate as before
+    }
+
+    return response($txt, 200, ['Content-Type' => 'text/plain; charset=utf-8']);
 })->name('seo.llms');
 
 /*

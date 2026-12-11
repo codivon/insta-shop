@@ -44,9 +44,12 @@
 {{-- ─────────── ① Install bottom-sheet ─────────── --}}
 {{-- wasOpen + x-effect = release the auto-sheet slot on EVERY close path
      (بستن / backdrop / swipe / CTA / programmatic hide / navigation) --}}
+{{-- E2E v0.41 (bug 1a): the $event.detail && guard below is defense-in-depth
+     — even a stray auto-open event can never render this sheet on auth pages
+     or after a sticky dismissal. detail=false (closing) always passes. --}}
 <div x-data="{ open: false, ios: false, dont: false, wasOpen: false }"
-     x-on:ip-pwa-install.window="open = !!$event.detail; ios = false"
-     x-on:ip-pwa-install-ios.window="open = !!$event.detail; ios = true"
+     x-on:ip-pwa-install.window="if ($event.detail && window.__ipwa && !window.__ipwa.canAutoInstall()) return; open = !!$event.detail; ios = false"
+     x-on:ip-pwa-install-ios.window="if ($event.detail && window.__ipwa && !window.__ipwa.canAutoInstall()) return; open = !!$event.detail; ios = true"
      x-effect="if (open) { wasOpen = true; window.__ipAutoSheetVisible = 'install' } else if (wasOpen) { window.__ipwa && window.__ipwa.releaseSheet('install') }"
      x-cloak x-show="open"
      class="fixed inset-0 z-[95]"
@@ -154,7 +157,7 @@
 {{-- wasOpen + x-effect = release the auto-sheet slot on EVERY close path
      (بستن / backdrop / swipe / CTA / programmatic hide / navigation) --}}
 <div x-data="{ open: false, dont: false, wasOpen: false }"
-     x-on:ip-pwa-vpn.window="open = !!$event.detail"
+     x-on:ip-pwa-vpn.window="if ($event.detail && window.__ipwa && !window.__ipwa.canAutoVpn()) return; open = !!$event.detail"
      x-effect="if (open) { wasOpen = true; window.__ipAutoSheetVisible = 'vpn' } else if (wasOpen) { window.__ipwa && window.__ipwa.releaseSheet('vpn') }"
      x-cloak x-show="open"
      class="fixed inset-0 z-[95]"
@@ -298,13 +301,28 @@
         var until = Number(ls('ip.pwa.snooze.' + ROLE) || 0);
         return until && Date.now() < until;
     }
+    // E2E v0.41 (bug 1b): closing the banner by ANY path is a sticky
+    // dismissal — «ip-pwa-banner-dismissed» (timestamp) survives navigations
+    // AND full reloads, so the banner never auto-opens again on later pages.
+    // The per-role keys above stay honoured (forever flag + 3-day snooze);
+    // this role-agnostic flag is the belt to their braces.
+    function bannerDismissed() {
+        var v = ls('ip-pwa-banner-dismissed');
+        return v === '1' || (!!v && Number(v) > 0);
+    }
     // Auth pages (ورود فروشنده / مشتری / مدیر): the OTP form is the whole
     // job of the page — an auto-opening install sheet covers the form and
     // misdirects taps (E2E v0.39.0). The install sheet never auto-opens
     // there; it still works from any other page and on manual open.
     function onAuthPage() { return /\/login\/?$/.test(location.pathname); }
+    // Every condition under which the install banner may AUTO-open (bug 1a:
+    // auth pages are always out — the OTP form is the whole job there).
+    function canAutoInstall() {
+        return !standalone() && !dismissedForever() && !bannerDismissed() && !snoozed() && !onAuthPage();
+    }
+    function canAutoVpn() { return !onAuthPage() && ls('ip.vpn.dismissed') !== '1'; }
     function installEligible() {
-        return deferredPrompt !== null && !standalone() && !dismissedForever() && !snoozed() && !installShownThisLoad && !onAuthPage();
+        return deferredPrompt !== null && !installShownThisLoad && canAutoInstall();
     }
 
     function maybeQueueVpn() {
@@ -321,7 +339,7 @@
             // at most ONE notice per app open (sessionStorage) — every
             // fresh open of the app may show it a single time again,
             // «دیگه نمایش نده» still silences it forever
-            if (on && !vpnShownThisSession() && ls('ip.vpn.dismissed') !== '1') {
+            if (on && !onAuthPage() && !vpnShownThisSession() && ls('ip.vpn.dismissed') !== '1') {
                 markVpnShown();
                 // never stack on the install banner: if it holds the
                 // auto-sheet slot, this open is parked until it closes
@@ -459,6 +477,10 @@
         },
         dismissForever: function () { ls('ip.pwa.dismissed.' + ROLE, '1'); },
         dismissVpn: function () { ls('ip.vpn.dismissed', '1'); },
+        // E2E/debug surface of the auto-open gates (the sheets' Alpine
+        // listeners consult these before rendering an auto-open event)
+        canAutoInstall: canAutoInstall,
+        canAutoVpn: canAutoVpn,
         probeVpn: probeVpn,
         families: VPN_FAMILIES,
         state: function () {
@@ -469,6 +491,7 @@
                 isIOS: isIOS,
                 dismissed: dismissedForever(),
                 snoozed: snoozed(),
+                bannerDismissed: bannerDismissed(),
                 vpnDismissed: ls('ip.vpn.dismissed') === '1',
                 vpnShownThisSession: vpnShownThisSession(),
                 vpn: vpnState,
@@ -480,6 +503,12 @@
 
     // closing the sheet by X / backdrop = «maybe later» (3-day snooze)
     window.addEventListener('ip-pwa-closed', function () {
+        // E2E v0.41 (bug 1b): ANY close (بستن / backdrop / swipe / متوجه شدم)
+        // permanently stops the auto-open — the banner may never re-appear on
+        // a later navigation. «دیگه نمایش نده» keeps its stronger per-role
+        // forever flag; the 3-day snooze is still written alongside for keys
+        // already deployed in the wild.
+        ls('ip-pwa-banner-dismissed', String(Date.now()));
         if (!dismissedForever()) ls('ip.pwa.snooze.' + ROLE, String(Date.now() + 3 * DAY));
         installOpen = false;
         setTimeout(runVpnProbe, 1500); // VPN notice gets its turn afterwards
@@ -522,7 +551,10 @@
     });
 
     // ── iOS: no beforeinstallprompt → manual guide, at most once a week ──
-    if (isIOS && !standalone() && !dismissedForever() && !snoozed()) {
+    // E2E v0.41 (bug 1a): this path previously skipped the onAuthPage()
+    // guard — the guide still auto-opened over the login OTP form on iOS
+    // (and after a dismissal). canAutoInstall() closes both holes.
+    if (isIOS && canAutoInstall()) {
         var lastHint = Number(ls('ip.pwa.ios.hint.' + ROLE) || 0);
         var ran = false;
         // hold the auto-sheet slot while the 5s decision window runs so
@@ -530,6 +562,7 @@
         autoSheetClaim('install', function () {
             setTimeout(function () {
                 if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
+                if (!canAutoInstall()) { autoSheetRelease('install'); return; } // navigated onto an auth page / dismissed meanwhile
                 if (ran || deferredPrompt || installShownThisLoad) { autoSheetRelease('install'); return; }
                 ran = true;
                 if (Date.now() - lastHint > 7 * DAY) {

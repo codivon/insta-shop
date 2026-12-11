@@ -188,7 +188,6 @@ class InstallmentList extends Component
         $removed = InstallmentExclusion::query()
             ->where('seller_id', $sellerId)
             ->whereIn('product_id', $ids)
-            ->pluck('id')
             ->count();
 
         InstallmentExclusion::query()
@@ -212,7 +211,7 @@ class InstallmentList extends Component
 
     public function getStatsProperty(): array
     {
-        $excluded = count(InstallmentExclusion::idsForSeller((int) auth('seller')->id()));
+        $excluded = count($this->exclusionIds);
         $total = Product::query()->where('shop_id', $this->shopId)->count();
 
         return [
@@ -244,9 +243,13 @@ class InstallmentList extends Component
     public function getProductsProperty(): Collection
     {
         $limit = min(max($this->perPage, 1), 60);
-        $total = (clone $this->filteredQuery())->count();
 
-        $rows = $this->filteredQuery()
+        // PERF: filteredQuery یک‌بار ساخته می‌شود؛ برای شمارش کل از کلون استفاده
+        // می‌کنیم تا ساخت کوئری (subtreeIds / exclusionIds) تکرار نشود.
+        $query = $this->filteredQuery();
+        $total = (clone $query)->count();
+
+        $rows = $query
             ->with(['mainImage', 'category'])
             ->limit($limit)
             ->get();
@@ -256,10 +259,16 @@ class InstallmentList extends Component
         return $rows;
     }
 
+    /** استثناهای فروشنده — computed مِمویز: یک‌بار در هر ریکوئست خوانده می‌شود. */
+    public function getExclusionIdsProperty(): array
+    {
+        return InstallmentExclusion::idsForSeller((int) auth('seller')->id());
+    }
+
     /** The exclusion ids of the loaded rows only — the blade checks membership. */
     public function getExcludedIdsProperty(): array
     {
-        return InstallmentExclusion::idsForSeller((int) auth('seller')->id());
+        return $this->exclusionIds;
     }
 
     private function filteredQuery(): Builder
@@ -274,7 +283,7 @@ class InstallmentList extends Component
             $query->whereIn('products.category_id', Category::subtreeIds($this->categoryFilter));
         }
 
-        $excludedIds = InstallmentExclusion::idsForSeller((int) auth('seller')->id());
+        $excludedIds = $this->exclusionIds;
 
         if ($this->filter === 'excluded') {
             $query->whereIn('products.id', $excludedIds ?: [0]);

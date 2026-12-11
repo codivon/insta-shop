@@ -319,6 +319,22 @@ class StoriesPage extends Component
         return $query->limit(20)->get(['id', 'name']);
     }
 
+    /**
+     * FIX A14: the product picked in the create/edit form used to be
+     * Product::find()-ed inside the blade on EVERY render (any interaction
+     * with the pending list re-rendered the whole template while the form
+     * was open). It now lives in a computed — evaluated lazily and reused
+     * for the whole request lifecycle.
+     */
+    public function getPickedProductProperty(): ?Product
+    {
+        if ($this->productId === '' || ! ctype_digit((string) $this->productId)) {
+            return null;
+        }
+
+        return Product::query()->find((int) $this->productId);
+    }
+
     public function render()
     {
         return view('livewire.admin.stories-page', [

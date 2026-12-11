@@ -51,19 +51,47 @@ class Cart extends Model
     /**
      * Read-only variant of ensureForVisitor — resolves the visitor's cart
      * WITHOUT creating one (badge / cart page rendering).
+     *
+     * FIX A12: the layout badge AND the page components resolve the same
+     * cart on every render (customer.blade.php, cartCount/cartLine
+     * computeds…) — within one request the result is memoised per visitor
+     * identity (customer id / guest token), so the row is fetched once.
+     * SAFE against same-request mutations: every MUTATING flow goes through
+     * ensureForVisitor() (never memoised) and only ever touches the SAME
+     * cart row (firstOrCreate by customer id / guest token), while counts
+     * (countDistinct/totalToman) always run fresh queries against it — the
+     * memo caches the row resolution, never its contents. A no-token guest
+     * still resolves to null every time (exactly as before).
      */
     public static function forVisitor(?Customer $customer): ?self
     {
         if ($customer) {
-            return static::query()->where('customer_id', $customer->id)->first();
+            $key = 'c:'.$customer->id;
+        } else {
+            $token = static::guestTokenFromRequest();
+
+            // '' = no shared cookie yet — nothing resolvable (never memoised:
+            // ensureForVisitor may create the cart + queue the cookie later
+            // in this same request, and re-reading would still find nothing
+            // until the NEXT request carries the cookie — original behaviour).
+            if ($token === '') {
+                return null;
+            }
+
+            $key = 'g:'.$token;
         }
 
-        $token = static::guestTokenFromRequest();
+        if (! array_key_exists($key, static::$resolvedForRequest)) {
+            static::$resolvedForRequest[$key] = $customer
+                ? static::query()->where('customer_id', $customer->id)->first()
+                : static::query()->where('guest_token', $token)->first();
+        }
 
-        return $token !== ''
-            ? static::query()->where('guest_token', $token)->first()
-            : null;
+        return static::$resolvedForRequest[$key];
     }
+
+    /** Per-request memo of forVisitor() — static = dies with the request. */
+    protected static array $resolvedForRequest = [];
 
     /**
      * Merge the guest cart identified by the cookie token into the given

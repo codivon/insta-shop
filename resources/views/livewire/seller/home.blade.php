@@ -286,6 +286,22 @@
                 </div>
                 <p class="mt-2 text-center text-[9px] font-semibold text-slate-400">آمار کامل در صفحهٔ «بازدید استوری‌ها»</p>
             </a>
+        @else
+            {{-- E2E BUG 3: without stories this spot rendered a silent blank
+                 (only Livewire's <!--[if BLOCK]> comments) — an empty-state
+                 card is shown instead so the area is never an empty box. --}}
+            <a href="{{ route('seller.stories') }}" wire:navigate
+               class="mt-4 block rounded-2xl border border-dashed border-slate-300 bg-white p-4 text-center shadow-sm transition hover:border-primary-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900 dark:hover:border-primary-700" data-testid="story-chart-card">
+                <h3 class="flex items-center justify-center gap-2 text-xs font-extrabold text-slate-500 dark:text-slate-300">
+                    <span class="grid size-7 place-items-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-950 dark:text-primary-400"><x-icon name="zap" class="size-3.5" /></span>
+                    بازدید استوری‌ها
+                </h3>
+                <p class="mt-3 text-[10px] font-semibold leading-5 text-slate-400">هنوز استوری‌ای منتشر نشده است؛ اولین استوری را منتشر کنید تا بازدیدهایش اینجا نمایش داده شود.</p>
+                <span class="mt-3 inline-flex items-center gap-1 rounded-xl bg-primary-600 px-3 py-1.5 text-[10px] font-extrabold text-white shadow-sm shadow-primary-600/25 transition hover:bg-primary-700 active:scale-95">
+                    <x-icon name="zap" class="size-3.5" />
+                    انتشار استوری
+                </span>
+            </a>
         @endif
 
         {{-- ── recent products ── --}}

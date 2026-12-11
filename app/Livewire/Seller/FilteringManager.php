@@ -427,6 +427,16 @@ class FilteringManager extends Component
     }
 
     /**
+     * All shop attributes (raw, unfiltered) — PERF: shared single query per
+     * request between availableAttrs and attrNameById (قبل از این، هر دو
+     * computed جداگانه به همان جدول کوئری می‌زدند).
+     */
+    private function shopAttributes(): Collection
+    {
+        return once(fn () => $this->shop()->attributes()->orderBy('sort')->orderBy('id')->get(['id', 'name', 'type']));
+    }
+
+    /**
      * The shop's own attribute fields (ویژگی‌ها — رنگ، سایز، گارانتی و…),
      * searchable with the same box. These read their values from the
      * products' VARIANTS (ProductVariantValue), so the storefront filter
@@ -436,7 +446,7 @@ class FilteringManager extends Component
     {
         $search = trim($this->specSearch);
 
-        $attrs = $this->shop()->attributes()->orderBy('sort')->orderBy('id')->get(['id', 'name', 'type']);
+        $attrs = $this->shopAttributes();
 
         if ($search !== '') {
             $attrs = $attrs->filter(fn ($attr) => mb_strpos(trim((string) $attr->name), $search) !== false)->values();
@@ -448,7 +458,10 @@ class FilteringManager extends Component
     /** id → name of the shop's attributes — renders the selected chips. */
     public function getAttrNameByIdProperty(): array
     {
-        return $this->shop()->attributes()->pluck('name', 'id')->all();
+        // PERF: از همان لیست خامِ availableAttrs مشتق می‌شود — نه یک کوئری جداگانه
+        // (لیست خام استفاده می‌شود تا چیپ‌های انتخاب‌شده هنگام جستجوی فعال هم نام
+        // درست داشته باشند).
+        return $this->shopAttributes()->pluck('name', 'id')->all();
     }
 
     /**

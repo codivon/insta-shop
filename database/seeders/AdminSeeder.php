@@ -22,13 +22,19 @@ class AdminSeeder extends Seeder
             return;
         }
 
-        Admin::updateOrCreate(
+        // SECURITY (v0.20.0): is_super is NOT mass-assignable (it is not in
+        // the Admin model's fillable list), so passing it inside the
+        // updateOrCreate values array is silently dropped. The flag must be
+        // minted through forceFill() — the only sanctioned write path
+        // (same pattern as installer AdminSetupController::store).
+        $admin = Admin::updateOrCreate(
             ['email' => 'admin@caffeinet.ir'],
             [
                 'name' => 'مدیر InstaShop',
                 'password' => 'Adm!n-Sh0p-1405',
-                'is_super' => true,
             ],
         );
+
+        $admin->forceFill(['is_super' => true])->save();
     }
 }

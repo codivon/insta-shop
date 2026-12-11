@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\OtpCode;
 use App\Models\Setting;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -103,4 +104,30 @@ Schedule::command('subscriptions:remind')
 Schedule::command('bnpl:settle')
     ->dailyAt('06:00')
     ->name('instashop-bnpl-settle')
+    ->withoutOverlapping(30);
+
+/*
+|--------------------------------------------------------------------------
+| OTP codes prune (FIX A13 — بهداشت جدول کدهای یک‌بارمصرف)
+|--------------------------------------------------------------------------
+|
+| otp_codes only ever GREW: expired / consumed codes were never deleted,
+| so the phone+panel+purpose lookups walked an ever-fatter table. A daily
+| sweep deletes rows whose expiry (or consumption) is older than 1 day —
+| every code lives 5 minutes, so nothing usable is ever touched.
+|
+*/
+Schedule::call(function () {
+    try {
+        OtpCode::query()
+            ->where(fn ($q) => $q
+                ->where('expires_at', '<', now()->subDay())
+                ->orWhere('consumed_at', '<', now()->subDay()))
+            ->delete();
+    } catch (Throwable $e) {
+        logger()->warning('otp codes prune failed: '.$e->getMessage());
+    }
+})
+    ->dailyAt('01:30')
+    ->name('instashop-otp-codes-prune')
     ->withoutOverlapping(30);

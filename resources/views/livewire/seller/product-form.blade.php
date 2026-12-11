@@ -43,7 +43,7 @@
                             ? 'bg-primary-50 text-primary-700 shadow-sm dark:bg-primary-950/60 dark:text-primary-300'
                             : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'">
                     قیمت و تنوع‌ها
-                    <span class="rounded-full bg-primary-100 px-1.5 text-[9px] font-black dark:bg-primary-950">{{ \App\Support\Fmt::fa(count($variants)) }}</span>
+                    <span class="rounded-full bg-primary-100 px-1.5 text-[9px] font-black dark:bg-primary-950">{{ \App\Support\Fmt::fa($this->variantsCount()) }}</span>
                 </button>
             @endif
             @if ($productType === 'downloadable')
@@ -426,7 +426,7 @@
                         <h3 class="flex items-center gap-2 text-xs font-extrabold">
                             <span class="grid size-7 place-items-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-950 dark:text-primary-400"><x-icon name="layers" class="size-3.5" /></span>
                             تنوع‌های محصول
-                            <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[9px] font-black text-primary-600 dark:bg-primary-950 dark:text-primary-300">{{ \App\Support\Fmt::fa(count($variants)) }}</span>
+                            <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[9px] font-black text-primary-600 dark:bg-primary-950 dark:text-primary-300">{{ \App\Support\Fmt::fa($this->variantsCount()) }}</span>
                         </h3>
                         <a href="{{ route('seller.shop.attributes') }}" wire:navigate
                            class="flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-500 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:text-slate-300">
@@ -494,7 +494,7 @@
                                             aria-label="ویرایش تنوع">
                                         <x-icon name="edit" class="size-3.5" />
                                     </button>
-                                    @if (count($variants) > 1)
+                                    @if ($this->variantsCount() > 1)
                                         <button type="button" wire:click="removeVariant({{ $i }})" wire:loading.attr="disabled"
                                                 class="grid size-8 place-items-center rounded-xl text-rose-500 transition hover:bg-rose-100 dark:hover:bg-rose-950/60" aria-label="حذف تنوع">
                                             <x-icon name="trash" class="size-4" />
@@ -988,7 +988,7 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="mb-1 block text-[10px] font-bold text-slate-500 dark:text-slate-300">قیمت (تومان) <span class="text-rose-500">*</span></label>
-                                <input type="text" inputmode="numeric" dir="ltr" wire:model="variants.{{ $vi }}.price" placeholder="125000"
+                                <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="variants.{{ $vi }}.price" placeholder="125000"
                                        class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-900 dark:focus:bg-slate-900">
                                 @if (is_numeric($variant['price']) && (int) $variant['price'] > 0)
                                     <p class="mt-1 text-[9px] font-bold text-primary-500">
@@ -1002,13 +1002,13 @@
                             </div>
                             <div>
                                 <label class="mb-1 block text-[10px] font-bold text-slate-500 dark:text-slate-300">موجودی انبار <span class="text-rose-500">*</span></label>
-                                <input type="text" inputmode="numeric" dir="ltr" wire:model="variants.{{ $vi }}.stock" placeholder="10"
+                                <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="variants.{{ $vi }}.stock" placeholder="10"
                                        class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-900 dark:focus:bg-slate-900">
                                 @error("variants.{$vi}.stock") <p class="mt-1 text-[9px] font-bold text-rose-500">{{ $message }}</p> @enderror
                             </div>
                             <div>
                                 <label class="mb-1 block text-[10px] font-bold text-slate-500 dark:text-slate-300">تخفیف (٪)</label>
-                                <input type="text" inputmode="numeric" dir="ltr" wire:model="variants.{{ $vi }}.discount" placeholder="0"
+                                <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="variants.{{ $vi }}.discount" placeholder="0"
                                        class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-900 dark:focus:bg-slate-900">
                                 @error("variants.{$vi}.discount") <p class="mt-1 text-[9px] font-bold text-rose-500">{{ $message }}</p> @enderror
                             </div>
@@ -1029,13 +1029,13 @@
                             <div class="mt-2 grid grid-cols-2 gap-2">
                                 <div>
                                     <label class="mb-1 block text-[9.5px] font-bold text-slate-500 dark:text-slate-400">حداقل خرید</label>
-                                    <input type="text" inputmode="numeric" dir="ltr" wire:model="variants.{{ $vi }}.min_purchase" placeholder="1"
+                                    <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="variants.{{ $vi }}.min_purchase" placeholder="1"
                                            class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-900 dark:focus:bg-slate-900">
                                     @error("variants.{$vi}.min_purchase") <p class="mt-1 text-[9px] font-bold text-rose-500">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
                                     <label class="mb-1 block text-[9.5px] font-bold text-slate-500 dark:text-slate-400">حداکثر خرید</label>
-                                    <input type="text" inputmode="numeric" dir="ltr" wire:model="variants.{{ $vi }}.max_purchase" placeholder="5"
+                                    <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="variants.{{ $vi }}.max_purchase" placeholder="5"
                                            class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-600 dark:bg-slate-900 dark:focus:bg-slate-900">
                                     @error("variants.{$vi}.max_purchase") <p class="mt-1 text-[9px] font-bold text-rose-500">{{ $message }}</p> @enderror
                                 </div>

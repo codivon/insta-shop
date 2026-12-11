@@ -104,12 +104,20 @@ class HomeStats extends Component
             ]);
         }
 
-        $base = Product::query()->where('shop_id', $shop->id);
+        // PERF: سه شمارش ساده در یک SELECT شرطی (۱ کوئری به‌جای ۳) —
+        // COUNT(*) و SUM(شرط) دقیقاً همان مقایسه‌های where() را روی همان
+        // ردیف‌ها انجام می‌دهند؛ نتیجهٔ یکسان، فقط در یک پاس.
+        $aggregate = Product::query()
+            ->where('shop_id', $shop->id)
+            ->selectRaw(
+                "COUNT(*) AS total, COALESCE(SUM(status = 'published'), 0) AS published, COALESCE(SUM(stock = 0), 0) AS out_of_stock"
+            )
+            ->first();
 
         $stats = [
-            'total' => (clone $base)->count(),
-            'published' => (clone $base)->where('status', 'published')->count(),
-            'outOfStock' => (clone $base)->where('stock', 0)->count(),
+            'total' => (int) $aggregate->total,
+            'published' => (int) $aggregate->published,
+            'outOfStock' => (int) $aggregate->out_of_stock,
         ];
 
         return view('livewire.seller.home-stats', [

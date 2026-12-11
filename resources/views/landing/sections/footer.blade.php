@@ -14,7 +14,9 @@
     // swallowed and compiles to invalid PHP (landing page 500) — keep the
     // initialisation in ONE block.
     $footerGroups = array_values(array_filter($c['groups'], fn ($g) => trim((string) ($g['title'] ?? '')) !== '' || ! empty($g['links'])));
-    $hasLicenses = \App\Models\Verification::query()->where('is_active', true)->exists();
+    // FIX A8: cached with the badges themselves (partials/trust-badges) —
+    // one cache read instead of an exists() query per page render.
+    $hasLicenses = \App\Support\TrustBadges::active() !== [];
     $licensesInline = $hasLicenses && count($footerGroups) < 3;
 @endphp
 <footer class="mt-auto border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">

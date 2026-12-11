@@ -52,7 +52,7 @@
                             ? 'bg-primary-50 text-primary-700 shadow-sm dark:bg-primary-950/60 dark:text-primary-300'
                             : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'">
                     قیمت و تنوع‌ها
-                    <span class="rounded-full bg-primary-100 px-1.5 text-[9px] font-black dark:bg-primary-950">{{ \App\Support\Fmt::fa(count($variants)) }}</span>
+                    <span class="rounded-full bg-primary-100 px-1.5 text-[9px] font-black dark:bg-primary-950">{{ \App\Support\Fmt::fa($this->variantsCount()) }}</span>
                 </button>
             @endif
             @if ($productType === 'downloadable')
@@ -449,7 +449,7 @@
                         <h3 class="flex items-center gap-2 text-xs font-extrabold">
                             <span class="grid size-7 place-items-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-950 dark:text-primary-400"><x-icon name="layers" class="size-3.5" /></span>
                             تنوع‌های محصول
-                            <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[9px] font-black text-primary-600 dark:bg-primary-950 dark:text-primary-300">{{ \App\Support\Fmt::fa(count($variants)) }}</span>
+                            <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[9px] font-black text-primary-600 dark:bg-primary-950 dark:text-primary-300">{{ \App\Support\Fmt::fa($this->variantsCount()) }}</span>
                         </h3>
                         <span class="flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-400 dark:border-slate-700">
                             <x-icon name="info" class="size-3.5" />
@@ -516,7 +516,7 @@
                                             aria-label="ویرایش تنوع">
                                         <x-icon name="edit" class="size-3.5" />
                                     </button>
-                                    @if (count($variants) > 1)
+                                    @if ($this->variantsCount() > 1)
                                         <button type="button" wire:click="removeVariant({{ $i }})" wire:loading.attr="disabled"
                                                 class="grid size-8 place-items-center rounded-xl text-rose-500 transition hover:bg-rose-100 dark:hover:bg-rose-950/60" aria-label="حذف تنوع">
                                             <x-icon name="trash" class="size-4" />

@@ -77,11 +77,15 @@
         {{-- nav --}}
         <nav class="scroll-slim mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="منوی اصلی مدیریت">
             @php
-                $pendingSellers = \App\Models\Seller::query()->where('status', 'pending')->count();
-                $pendingOrders  = \App\Models\Order::query()->where('status', 'pending')->count();
-                $pendingWithdrawals = \App\Models\WalletTransaction::query()->where('type', 'withdrawal')->where('status', 'pending')->count();
-                $openTickets = \App\Models\SupportTicket::query()->where('status', 'open')->count();
-                $pendingStories = \App\Models\Story::query()->where('status', 'pending')->count();
+                // FIX A3: the five pending-count queries used to run on EVERY
+                // admin page render — they now share one 60s-cached snapshot
+                // (App\Support\AdminNavBadges), badge staleness ≤ 60s is fine.
+                $navBadges = \App\Support\AdminNavBadges::cached();
+                $pendingSellers = $navBadges['sellers'];
+                $pendingOrders  = $navBadges['orders'];
+                $pendingWithdrawals = $navBadges['withdrawals'];
+                $openTickets = $navBadges['tickets'];
+                $pendingStories = $navBadges['stories'];
 
                 // Permission-aware menu: items the current admin cannot open
                 // are hidden (super admins always pass).

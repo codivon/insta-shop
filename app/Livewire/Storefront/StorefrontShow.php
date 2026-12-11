@@ -16,6 +16,7 @@ use App\Models\StoryView;
 use App\Support\Seo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -83,6 +84,9 @@ class StorefrontShow extends Component
         // whose seller lost their subscription still resolves so the
         // visitor sees the friendly «اشتراک فروشنده به پایان رسیده»
         // page instead of a bare 404 (v0.23.0).
+        // FIX A5 — seller arrives with the shop: storefrontHandle() (hero
+        // header + every product card's publicUrl()) reads it right after,
+        // and the seller must be consulted BEFORE the shop mirror anyway.
         $shop = Shop::query()
             ->publiclyVisible()
             ->where(function (Builder $query) use ($handle) {
@@ -90,6 +94,7 @@ class StorefrontShow extends Component
                     ->whereHas('seller', fn (Builder $s) => $s->whereRaw('lower(instagram_username) = ?', [$handle]))
                     ->orWhereRaw('lower(instagram_username) = ?', [$handle]);
             })
+            ->with('seller:id,instagram_username')
             ->first();
 
         if ($shop === null) {
@@ -104,6 +109,7 @@ class StorefrontShow extends Component
                         ->whereHas('seller', fn (Builder $s) => $s->whereRaw('lower(instagram_username) = ?', [$handle]))
                         ->orWhereRaw('lower(instagram_username) = ?', [$handle]);
                 })
+                ->with('seller:id,instagram_username') // isClosedForSubscription() + storefrontHandle()
                 ->first();
 
             abort_if(! $shop, 404);
@@ -212,6 +218,8 @@ class StorefrontShow extends Component
         if (! $product) {
             return;
         }
+
+        $product->setRelation('shop', $this->shop); // publicUrl() below stays query-free (FIX A5)
 
         // Variant products need an explicit combination choice → product page.
         if ($product->variants_count > 0) {
@@ -326,14 +334,32 @@ class StorefrontShow extends Component
 
     /* ─────────────────────── computed data ─────────────────────── */
 
-    /** All published products of this shop (base for everything). */
+    /**
+     * All published products of this shop (base for everything).
+     *
+     * FIX A5 — no shop.seller eager: every row belongs to the
+     * already-loaded $this->shop, so the hydrated rows share that ONE
+     * Shop model (see withThisShop()) instead of eager-loading the same
+     * shop + seller once per strip/grid.
+     */
     private function baseQuery(): Builder
     {
         return Product::query()
             ->where('shop_id', $this->shop->id)
             ->where('status', 'published')
-            ->with(['shop.seller:id,instagram_username'])
             ->withCount(['variants as variants_count' => fn (Builder $q) => $q->where('status', 'active')]);
+    }
+
+    /**
+     * FIX A5 — share $this->shop (with its seller) with every fetched row:
+     * the product cards call $product->publicUrl() and
+     * $product->shop?->show_stock, which then resolve in memory instead of
+     * lazy-loading shop + seller per product (identical values — every row
+     * is a product of THIS shop).
+     */
+    private function withThisShop(Collection $products): Collection
+    {
+        return $products->each(fn (Product $product) => $product->setRelation('shop', $this->shop));
     }
 
     /** Global categories with published products in this shop (?cat= deep links). */
@@ -350,20 +376,29 @@ class StorefrontShow extends Component
 
     public function getStatsProperty(): array
     {
-        return [
-            'products' => $this->baseQuery()->count(),
-            'views' => (int) $this->baseQuery()->sum('views'),
-        ];
+        // FIX A5 — two full scans (count + sum(views)) ran on EVERY
+        // storefront visit; they now live in a 5-minute cache. Scalars
+        // only (this project's cache store forbids unserializing objects —
+        // config/cache.php serializable_classes = false); a couple of
+        // minutes of staleness is acceptable for display stats.
+        return Cache::remember("ip:shop:stats:{$this->shop->id}", 300, function () {
+            return [
+                'products' => $this->baseQuery()->count(),
+                'views' => (int) $this->baseQuery()->sum('views'),
+            ];
+        });
     }
 
     /** Slider: newest published products (shop-wide). */
     public function getNewestProperty(): Collection
     {
-        return $this->baseQuery()
-            ->with(['mainImage', 'category'])
-            ->latest()
-            ->limit(10)
-            ->get();
+        return $this->withThisShop(
+            $this->baseQuery()
+                ->with(['mainImage', 'category'])
+                ->latest()
+                ->limit(10)
+                ->get()
+        );
     }
 
     /**
@@ -376,38 +411,44 @@ class StorefrontShow extends Component
      */
     public function getDiscountedProperty(): Collection
     {
-        return $this->baseQuery()
-            ->with(['mainImage', 'category'])
-            ->whereColumn('compare_at_price', '>', 'price')
-            ->where('price', '>', 0)
-            ->orderByRaw('(compare_at_price - price) desc')
-            ->latest()
-            ->limit(10)
-            ->get();
+        return $this->withThisShop(
+            $this->baseQuery()
+                ->with(['mainImage', 'category'])
+                ->whereColumn('compare_at_price', '>', 'price')
+                ->where('price', '>', 0)
+                ->orderByRaw('(compare_at_price - price) desc')
+                ->latest()
+                ->limit(10)
+                ->get()
+        );
     }
 
     /** Slider: most viewed products. */
     public function getPopularProperty(): Collection
     {
-        return $this->baseQuery()
-            ->with(['mainImage', 'category'])
-            ->where('views', '>', 0)
-            ->orderByDesc('views')
-            ->latest()
-            ->limit(10)
-            ->get();
+        return $this->withThisShop(
+            $this->baseQuery()
+                ->with(['mainImage', 'category'])
+                ->where('views', '>', 0)
+                ->orderByDesc('views')
+                ->latest()
+                ->limit(10)
+                ->get()
+        );
     }
 
     /** فروش ویژه — products whose special-sale window is open, soonest deadline first. */
     public function getSpecialProperty(): Collection
     {
-        return $this->baseQuery()
-            ->with(['mainImage', 'category'])
-            ->specialActive()
-            ->orderByRaw('special_ends_at IS NULL, special_ends_at ASC')
-            ->latest()
-            ->limit(10)
-            ->get();
+        return $this->withThisShop(
+            $this->baseQuery()
+                ->with(['mainImage', 'category'])
+                ->specialActive()
+                ->orderByRaw('special_ends_at IS NULL, special_ends_at ASC')
+                ->latest()
+                ->limit(10)
+                ->get()
+        );
     }
 
     /** Filtered + sorted main grid (with spec-pick filtering — batch 72). */
@@ -430,7 +471,7 @@ class StorefrontShow extends Component
 
         $total = $query->count();
 
-        $rows = $query->limit($this->perPage)->get();
+        $rows = $this->withThisShop($query->limit($this->perPage)->get());
 
         $this->hasMore = $total > $this->perPage;
 

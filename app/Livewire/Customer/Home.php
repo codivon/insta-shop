@@ -13,10 +13,10 @@ use App\Models\SellerSubscription;
 use App\Models\Shop;
 use App\Models\ShopBump;
 use App\Models\Story;
-use App\Models\StoryView;
 use App\Support\Seo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -157,39 +157,53 @@ class Home extends Component
      * visible story becomes ONE ring holding all of its running stories
      * (oldest → newest inside the viewer). The ring is “fresh” (gradient)
      * until the logged-in customer has seen every story in it.
+     *
+     * FIX A9 — bounded fetch. The ring renders shop meta + story count +
+     * unseen state only (the nested StoryViewer loads the full stories
+     * itself), so ONE grouped row per shop replaces the unbounded
+     * all-stories fetch (with its per-shop product.mainImage eager) that
+     * grew a row per story. Same shops, same order (oldest story first —
+     * the old groupBy over an id-ordered fetch), same counts, and the
+     * same hasUnseen logic: a ring is unseen while the shop holds more
+     * visible stories than this customer's story_views rows cover. Guests
+     * (customer_id 0 in the join) always see every ring fresh, exactly as
+     * before (empty seenIds). Stores no models of story rows at all.
      */
     public function getStoryShopsProperty(): Collection
     {
-        $stories = Story::query()
+        $customer = $this->customer();
+
+        $rings = Story::query()
             ->visible()
             ->ofPublicShops()
-            ->with(['shop:id,name,logo_path,instagram_username', 'product.mainImage'])
-            ->orderBy('id')
-            ->get();
+            ->leftJoin('story_views', fn ($join) => $join
+                ->on('story_views.story_id', '=', 'stories.id')
+                ->where('story_views.customer_id', $customer?->id ?? 0))
+            ->groupBy('stories.shop_id')
+            ->orderByRaw('min(stories.id) asc') // ring order = shops by their oldest visible story (as before)
+            ->get([
+                'stories.shop_id',
+                DB::raw('count(*) as stories_count'),
+                DB::raw('count(distinct story_views.story_id) as seen_count'),
+            ]);
 
-        if ($stories->isEmpty()) {
+        if ($rings->isEmpty()) {
             return collect();
         }
 
-        $customer = $this->customer();
+        $shops = Shop::query()
+            ->whereIn('id', $rings->pluck('shop_id'))
+            ->get(['id', 'name', 'logo_path', 'instagram_username']) // same columns the ring renders
+            ->keyBy('id');
 
-        $seenIds = $customer
-            ? StoryView::query()
-                ->where('customer_id', $customer->id)
-                ->whereIn('story_id', $stories->pluck('id'))
-                ->pluck('story_id')
-                ->all()
-            : [];
-
-        return $stories
-            ->groupBy('shop_id')
-            ->values()
-            ->map(fn ($group) => [
-                'shop' => $group->first()->shop,
-                'stories' => $group->values(),
-                'count' => $group->count(),
-                'hasUnseen' => $group->contains(fn (Story $s) => ! in_array($s->id, $seenIds, true)),
-            ]);
+        return $rings
+            ->map(fn ($ring) => [
+                'shop' => $shops->get($ring->shop_id),
+                'count' => (int) $ring->stories_count,
+                'hasUnseen' => (int) $ring->stories_count > (int) $ring->seen_count,
+            ])
+            ->filter(fn (array $ring) => $ring['shop'] !== null)
+            ->values();
     }
 
     /** Admin-managed hero slides (falls back to the static promo card). */
@@ -336,10 +350,15 @@ class Home extends Component
     /** «پیشنهاد شگفت‌انگیز» — published products with a real compare-at discount. */
     public function getFlashProductsProperty(): Collection
     {
+        // FIX A1 — the strip blade calls publicUrl() on every row →
+        // storefrontHandle() touches shop + seller. Eager exactly the
+        // columns the accessor chain reads (Product::publicUrl →
+        // Shop::storefrontHandle → seller instagram_username / shop
+        // instagram_username), so the card never lazy-loads.
         return $this->publicProductQuery()
             ->where('compare_at_price', '>', 0)
             ->whereColumn('compare_at_price', '>', 'price')
-            ->with('mainImage')
+            ->with(['mainImage', 'shop:id,instagram_username', 'shop.seller:id,instagram_username'])
             ->latest('updated_at')
             ->limit(10)
             ->get();
@@ -375,18 +394,32 @@ class Home extends Component
 
         $shops = $this->sortShopsByBoost($candidates)->take(8);
 
-        // ONE query for every shop's newest published products — the old
-        // per-shop $shop->publishedProducts()->limit(3) inside the map was
-        // an N+1 (one query per spotlight shop). Same columns, same
-        // «3 newest per shop» slice (grouping preserves the created_at
-        // desc order inside each shop), same mainImage eager-load the
-        // card template renders.
-        $productsByShop = Product::query()
+        // ONE bounded query for every shop's newest published products —
+        // the old per-shop $shop->publishedProducts()->limit(3) inside the
+        // map was an N+1 (one query per spotlight shop), and the unbounded
+        // fetch-afterwards variant pulled EVERY published product of those
+        // shops (60+ rows/shop on this seed). FIX A10 — a ROW_NUMBER
+        // window caps the fetch at the 3 newest rows per shop (≤ 24 rows
+        // for the 8 spotlight shops) with identical visible output: same
+        // «3 newest per shop» slice. The tiebreak (id ASC) mirrors the old
+        // plain «ORDER BY created_at DESC» behaviour, where equal
+        // created_at rows surfaced in table-scan (id) order — verified
+        // against the seeded data; same mainImage eager-load (now covering
+        // only the final selection), same columns.
+        $inner = Product::query()
             ->whereIn('shop_id', $shops->pluck('id'))
             ->where('status', 'published') // = Shop::publishedProducts() scope
+            ->select(['id', 'shop_id', 'name', 'price', 'compare_at_price', 'type', 'stock'])
+            ->selectRaw('row_number() over (partition by shop_id order by created_at desc, id asc) as shop_rank')
+            ->toBase();
+
+        $productsByShop = Product::query()
+            ->fromSub($inner, 'ranked_products')
+            ->where('shop_rank', '<=', 3)
             ->with('mainImage')
-            ->latest()
-            ->get(['id', 'shop_id', 'name', 'price', 'compare_at_price', 'type', 'stock'])
+            ->orderBy('shop_id')
+            ->orderBy('shop_rank') // within a shop: newest first, as the old created_at desc order
+            ->get()
             ->groupBy('shop_id');
 
         return $shops

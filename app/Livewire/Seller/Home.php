@@ -68,12 +68,19 @@ class Home extends Component
         // فقط دو شمارشِ سبک برای تیتر کارت سلام («اولین محصولت را اضافه کن!» /
         // «X محصولت ناموجود شده») — ۳ باکس آمار خودشان در فرزند Lazy یعنی
         // HomeStats حساب می‌شوند.
-        $base = Product::query()->where('shop_id', $shop->id);
+        // PERF: هر دو شمارش در یک SELECT شرطی (۱ کوئری به‌جای ۲) — نتیجهٔ
+        // یکسان؛ $base جداگانه برای recentProducts (انتخاب کامل ستون‌ها) می‌ماند.
+        $aggregate = Product::query()
+            ->where('shop_id', $shop->id)
+            ->selectRaw('COUNT(*) AS total, COALESCE(SUM(stock = 0), 0) AS out_of_stock')
+            ->first();
 
         $stats = [
-            'total' => (clone $base)->count(),
-            'outOfStock' => (clone $base)->where('stock', 0)->count(),
+            'total' => (int) $aggregate->total,
+            'outOfStock' => (int) $aggregate->out_of_stock,
         ];
+
+        $base = Product::query()->where('shop_id', $shop->id);
 
         $storyChart = $this->storyChart($shop);
 

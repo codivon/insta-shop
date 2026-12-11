@@ -100,12 +100,20 @@ class ProductBump extends Model
     /** Home-page strip payload: bumped products, longest remaining first. */
     public static function homeStrip(int $limit = 10): Collection
     {
+        // FIX A1 — the strip blade renders publicUrl() on every product →
+        // storefrontHandle() touches shop + seller. Eager the seller under
+        // the already-loaded shop (id + instagram_username = exactly what
+        // Shop::storefrontHandle reads), so the strip never lazy-loads.
         return static::query()
             ->where('ends_at', '>', Carbon::now())
             ->whereHas('product', fn ($q) => $q
                 ->where('status', 'published')
                 ->whereHas('shop', fn ($shop) => $shop->publiclyVisible()))
-            ->with(['product.mainImage', 'product.shop:id,name,instagram_username'])
+            ->with([
+                'product.mainImage',
+                'product.shop:id,name,instagram_username',
+                'product.shop.seller:id,instagram_username',
+            ])
             ->orderByDesc('ends_at')
             ->orderByDesc('id')
             ->limit($limit * 2) // stacked renewals duplicate products — dedupe below

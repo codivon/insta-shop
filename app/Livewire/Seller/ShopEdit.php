@@ -92,8 +92,25 @@ class ShopEdit extends Component
      */
     protected function loadBnplSettings(int $sellerId): void
     {
-        foreach (array_keys(PaymentService::availableBnplGateways()) as $gateway) {
-            $setting = SellerBnplSetting::forSeller($gateway, $sellerId);
+        $gateways = array_keys(PaymentService::availableBnplGateways());
+
+        if ($gateways === []) {
+            return;
+        }
+
+        // PERF: یک کوئری برای همهٔ درگاه‌ها — forSeller() قبلاً به‌ازای هر درگاه
+        // یک کوئری جداگانه می‌ساخت. منطق پیش‌فرض‌ها همان است: بدون ردیف تنظیمات
+        // (یا بدون sellerId) → غیرفعال، fee_type «none»، fee_value خالی.
+        $settings = $sellerId
+            ? SellerBnplSetting::query()
+                ->where('seller_id', $sellerId)
+                ->whereIn('gateway', $gateways)
+                ->get()
+                ->keyBy('gateway')
+            : collect();
+
+        foreach ($gateways as $gateway) {
+            $setting = $settings->get($gateway);
 
             $this->bnplEnabled[$gateway] = (bool) $setting?->enabled;
             $this->bnplShowProduct[$gateway] = (bool) $setting?->show_on_product;

@@ -104,11 +104,12 @@ class ProductViewsList extends Component
         $bounds = $this->rangeBounds();
 
         // correlated subquery: views of each product inside the window
+        // SECURITY: shopId به‌صورت پارامتر بایند می‌شود، نه درون رشتهٔ SQL.
         $sumSql = '(SELECT COALESCE(SUM(pv.views), 0) FROM product_views pv '
-            .'WHERE pv.product_id = products.id AND pv.shop_id = '.$this->shopId
+            .'WHERE pv.product_id = products.id AND pv.shop_id = ?'
             .($bounds ? ' AND pv.day BETWEEN ? AND ?' : '').')';
 
-        $bindings = $bounds ? [$bounds[0], $bounds[1]] : [];
+        $bindings = $bounds ? [$this->shopId, $bounds[0], $bounds[1]] : [$this->shopId];
 
         $base = Product::query()
             ->where('products.shop_id', $this->shopId)

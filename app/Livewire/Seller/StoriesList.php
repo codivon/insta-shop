@@ -79,6 +79,7 @@ class StoriesList extends Component
         return Story::query()
             ->where('shop_id', $this->shopId)
             ->withCount(['likes', 'comments'])
+            ->with('product:id,name')
             ->orderByDesc('id')
             ->limit(60)
             ->get();

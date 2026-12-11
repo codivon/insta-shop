@@ -923,6 +923,12 @@ class DeveloperSettings extends Component
 
         Setting::setMany($payload);
 
+        // The bot-trap hot path reads ONE combined cache entry (enabled flag
+        // + block list) — re-read it at once so toggling the trap ON takes
+        // effect on the very next request too (OFF additionally voids the
+        // blocks below, as promised in the hint).
+        BotTrap::forgetState();
+
         // Apply immediately to the running request as well.
         config(['session.lifetime' => $this->sessionLifetime]);
 

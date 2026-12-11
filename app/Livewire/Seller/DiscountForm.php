@@ -279,7 +279,7 @@ class DiscountForm extends Component
         }
 
         if (in_array($this->include_type, [Discount::INCLUDE_CATEGORY, Discount::INCLUDE_PRODUCT], true) && $this->includeIds === []) {
-            $this->addError($this->include_type === Discount::INCLUDE_PRODUCT ? 'includeIds' : 'includeIds', 'برای این حالت حداقل یک مورد انتخاب کنید.');
+            $this->addError('includeIds', 'برای این حالت حداقل یک مورد انتخاب کنید.');
             $this->dispatch('panel-toast', message: 'محصولات یا دسته‌های مشمول تخفیف را انتخاب کنید.');
             $this->dispatch('discount-form-errors', tab: 'limits');
 

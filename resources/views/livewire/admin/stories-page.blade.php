@@ -49,10 +49,11 @@
 
                     <label class="block">
                         <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">محصول متصل (اختیاری)</span>
-                        @if ($productId !== '' && ctype_digit($productId))
-                            @php $adminPickedProduct = \App\Models\Product::query()->find((int) $productId); @endphp
-                            @if ($adminPickedProduct)
-                                <div class="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-primary-200 bg-primary-50/60 px-3 py-2.5 dark:border-primary-900 dark:bg-primary-950/30">
+                        {{-- FIX A14: the picked product comes from the $this->pickedProduct
+                             computed (one evaluation per request) instead of a
+                             Product::find re-run inside the blade on every render --}}
+                        @if ($adminPickedProduct = $this->pickedProduct)
+                            <div class="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-primary-200 bg-primary-50/60 px-3 py-2.5 dark:border-primary-900 dark:bg-primary-950/30">
                                     <span class="flex min-w-0 items-center gap-2 text-xs font-extrabold text-primary-700 dark:text-primary-300">
                                         <x-icon name="package" class="size-3.5 shrink-0" />
                                         <span class="truncate">{{ $adminPickedProduct->name }}</span>
@@ -62,7 +63,6 @@
                                         <x-icon name="x" class="size-3.5" />
                                     </button>
                                 </div>
-                            @endif
                         @elseif ($shopId !== '')
                             <div class="mt-1.5" x-data="{ open: false }" @click.outside="open = false">
                                 <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 shadow-sm focus-within:border-primary-400 dark:border-slate-700 dark:bg-slate-800">

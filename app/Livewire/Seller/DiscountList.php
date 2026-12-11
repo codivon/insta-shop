@@ -68,7 +68,6 @@ class DiscountList extends Component
     {
         return Discount::query()
             ->forShop($this->shopId)
-            ->withCount([])
             ->get();
     }
 

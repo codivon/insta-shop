@@ -39,6 +39,18 @@ class CategoryShowPage extends Component
 
     private int $lastLoadAt = 0;
 
+    /**
+     * Per-request memo for Category::subtreeIds() — FIX A2: one render
+     * calls productQuery() up to 4× (total/bestSellers/newest/products),
+     * each of which used to re-walk the whole subtree. STATIC like
+     * Home::$boostTiersMemo / Setting::$memo: a plain instance property
+     * did NOT dedupe under Livewire 4's full-page render (probe showed
+     * repeated identical query sets), and one process serves one request
+     * here (php-fpm / php -S), so it never leaks across requests. Keyed
+     * by category id to be safe under any reuse pattern.
+     */
+    private static array $subtreeIdsMemo = [];
+
     public function mount(Category $category): void
     {
         $this->category = $category;
@@ -102,19 +114,53 @@ class CategoryShowPage extends Component
             ->each(fn (Category $child) => $child->image = $child->image ?: $this->category->image);
     }
 
-    /** Ancestors root → … → this category (breadcrumb trail). */
+    /**
+     * Ancestors root → … → this category (breadcrumb trail).
+     *
+     * FIX A11 — the parent chain arrives in ONE query (parent + grandparent;
+     * the platform tree is 3 levels deep, so the old walk paid a SELECT per
+     * level for 88% of nodes). The wired relations also keep the header's
+     * `$category->pathLabel()` (which walks the same chain) query-free.
+     * Deeper chains (not producible by the admin UI) keep walking lazily.
+     */
     public function getTrailProperty(): Collection
     {
         $trail = collect([$this->category]);
+
+        $this->loadAncestorChain();
 
         $node = $this->category->parent;
 
         while ($node !== null) {
             $trail->prepend($node);
-            $node = $node->parent;
+            $node = $node->parent; // relations are in memory (≤ 3 levels); beyond that this lazily resumes per level
         }
 
         return $trail;
+    }
+
+    /** Wire parent + grandparent relations from ONE query (no-op for roots). */
+    private function loadAncestorChain(): void
+    {
+        if ($this->category->parent_id === null) {
+            return;
+        }
+
+        $ancestors = Category::query()
+            ->where('id', $this->category->parent_id)
+            ->orWhere('id', fn ($q) => $q
+                ->select('parent_id')
+                ->from('categories')
+                ->where('id', $this->category->parent_id))
+            ->get()
+            ->keyBy('id');
+
+        $node = $this->category;
+
+        while (($parent = $ancestors->get((int) $node->parent_id)) !== null) {
+            $node->setRelation('parent', $parent);
+            $node = $parent;
+        }
     }
 
     /** Every published product of the branch — size of the whole catalog. */
@@ -192,7 +238,7 @@ class CategoryShowPage extends Component
         $query = Product::query()
             ->where('status', 'published')
             ->whereHas('shop', fn ($q) => $q->publiclyVisible())
-            ->whereIn('category_id', Category::subtreeIds($this->category->id));
+            ->whereIn('category_id', $this->subtreeCategoryIds()); // FIX A2 — computed once per request
 
         if (filled($this->search)) {
             $query->where('name', 'like', '%'.trim($this->search).'%');
@@ -213,5 +259,13 @@ class CategoryShowPage extends Component
         return $this->productQuery()
             ->with(['mainImage', 'category', 'shop.seller:id,instagram_username'])
             ->withSum(['orderItems as paid_sales' => fn ($q) => $q->whereHas('order', fn ($w) => $w->where('status', 'paid'))], 'quantity');
+    }
+
+    /** The branch's subtree id list, computed once per request (FIX A2). */
+    private function subtreeCategoryIds(): array
+    {
+        $categoryId = $this->category->id;
+
+        return self::$subtreeIdsMemo[$categoryId] ??= Category::subtreeIds($categoryId);
     }
 }

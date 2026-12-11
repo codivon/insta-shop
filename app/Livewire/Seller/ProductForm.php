@@ -379,6 +379,19 @@ class ProductForm extends Component
 
     /* ══════════════════ variant modal ══════════════════ */
 
+    /**
+     * Badge count — real variant rows only. Rows opened as unsaved modal
+     * drafts (marked with '_draft') must not inflate «تنوع‌های محصول»
+     * before the seller confirms them with «ثبت تنوع».
+     */
+    public function variantsCount(): int
+    {
+        return count(array_filter(
+            $this->variants,
+            fn (array $row) => ! ($row['_draft'] ?? false),
+        ));
+    }
+
     public function openVariantModal(?int $index = null): void
     {
         if ($index === null || ! isset($this->variants[$index])) {
@@ -388,6 +401,11 @@ class ProductForm extends Component
                 $values[$attribute->id] = ['value_id' => 0, 'text' => ''];
             }
 
+            // UX (E2E BUG 2): the modal opens on an UNSAVED draft row — it is
+            // never rendered into the counts as a saved variant and can never
+            // be silently persisted: only «ثبت تنوع» (confirmVariantModal)
+            // promotes it to a real row, closing the modal discards it,
+            // and persistVariants() skips rows still marked '_draft'.
             $this->variants[] = [
                 'id' => null,
                 'price' => '',
@@ -398,6 +416,7 @@ class ProductForm extends Component
                 'min_purchase' => '',
                 'status' => 'active',
                 'values' => $values,
+                '_draft' => true,
             ];
 
             $index = count($this->variants) - 1;
@@ -412,10 +431,16 @@ class ProductForm extends Component
         // a brand-new row that was never confirmed is dropped again
         $index = $this->variantModalIndex;
 
-        if ($index !== null && isset($this->variants[$index]) && $this->variants[$index]['id'] === null) {
-            $price = trim((string) ($this->variants[$index]['price'] ?? ''));
+        if ($index !== null && isset($this->variants[$index])) {
+            $row = $this->variants[$index];
 
-            if ($price === '') {
+            // modal draft (openVariantModal(null)) → ALWAYS discarded on
+            // close, even if a price was typed: only «ثبت تنوع» keeps it.
+            if ($row['_draft'] ?? false) {
+                unset($this->variants[$index]);
+                $this->variants = array_values($this->variants);
+            } elseif ($row['id'] === null && trim((string) ($row['price'] ?? '')) === '') {
+                // placeholder row (addVariant backup): empty and unconfirmed
                 unset($this->variants[$index]);
                 $this->variants = array_values($this->variants);
             }
@@ -465,6 +490,9 @@ class ProductForm extends Component
 
             return;
         }
+
+        // «ثبت تنوع» clicked — the row (if it was a modal draft) is now real
+        unset($this->variants[$index]['_draft']);
 
         $this->variantModalIndex = null;
     }
@@ -962,9 +990,20 @@ class ProductForm extends Component
         $keepIds = [];
         $validAttributes = $this->shop()->attributes()->with('values')->get()->keyBy('id');
 
+        // PERF: تنوع‌های موجود + مقدار ویژگی‌هایشان یک‌جا پیش‌بارگذاری می‌شوند —
+        // جست‌وجوی «existing pick» در حلقهٔ پایین قبلاً به‌ازای هر تنوع × هر ویژگی
+        // یک کوئری جداگانه می‌ساخت (~۳۰ کوئری برای ۱۰×۳).
+        $existingVariants = $product->variants()->with('values')->get()->keyBy('id');
+
         foreach (array_values($this->variants) as $i => $row) {
+            // never persist an unconfirmed modal draft (closeVariantModal
+            // already drops them — belt & braces against silent persistence)
+            if ($row['_draft'] ?? false) {
+                continue;
+            }
+
             $variant = $row['id']
-                ? ProductVariant::query()->where('product_id', $product->id)->find($row['id'])
+                ? $existingVariants->get($row['id'])
                 : new ProductVariant;
 
             if (! $variant) {
@@ -987,6 +1026,13 @@ class ProductForm extends Component
             $keepIds[] = $variant->id;
 
             /* ── attribute picks ── */
+            // PERF: picks همین تنوع یک‌بار خوانده/گروه‌بندی می‌شود؛ هر
+            // (تنوع، ویژگی) دقیقاً یک‌بار در حلقهٔ پایین بازدید می‌شود،
+            // پس این کلکسیون در حافظه همیشه به‌روز است.
+            $picks = $variant->wasRecentlyCreated
+                ? collect()
+                : $variant->values->groupBy('shop_attribute_id');
+
             foreach ($validAttributes as $attributeId => $attribute) {
                 $picked = $row['values'][$attributeId] ?? ['value_id' => 0, 'text' => ''];
 
@@ -1002,9 +1048,7 @@ class ProductForm extends Component
                 $hasSomething = ($payload['shop_attribute_value_id'] ?? null) !== null
                     || ($payload['value_text'] ?? null) !== null;
 
-                $existing = $variant->values()
-                    ->where('shop_attribute_id', $attributeId)
-                    ->first();
+                $existing = $picks->get($attributeId)?->first();
 
                 if ($hasSomething) {
                     if ($existing) {
@@ -1191,6 +1235,11 @@ class ProductForm extends Component
 
     protected function loadVariants(Product $product): void
     {
+        // PERF: بارگذاری یک‌جای ردیف‌های ویژگی تنوع‌ها — valueForAttribute() در
+        // حلقهٔ زیر به $variant->values برای هر تنوع دست می‌زند؛ بدون eager-load
+        // هر تنوع یک کوئری اضافه می‌سازد (N+1 در لود صفحهٔ ویرایش).
+        $product->loadMissing('variants.values');
+
         $this->variants = $product->variants->map(function (ProductVariant $variant) {
             $values = [];
 

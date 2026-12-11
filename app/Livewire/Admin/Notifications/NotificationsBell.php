@@ -55,8 +55,19 @@ class NotificationsBell extends Component
         return AdminNotification::query()->unread()->count();
     }
 
+    /**
+     * FIX A4: the recent-list query is only needed while the dropdown is
+     * OPEN — the badge (and any poll) only ever needs the cheap unread
+     * count above. Guarding the computed on $open guarantees the 8-row
+     * fetch never runs for a closed bell (initial render included);
+     * behaviour when the dropdown is open is unchanged.
+     */
     public function getItemsProperty()
     {
+        if (! $this->open) {
+            return collect();
+        }
+
         return AdminNotification::query()->latest()->limit(8)->get();
     }
 

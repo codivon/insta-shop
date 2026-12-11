@@ -13,20 +13,41 @@ use Illuminate\Support\Facades\Cache;
  * NEVER hit them, so one touch proves bot intent and the IP lands in the
  * block list for 24 hours. The honeypot fills report here too.
  *
- * Storage: the canonical list lives in the settings table (JSON), a 10-
- * minute cache copy keeps the per-request check cheap — exactly what the
- * developer-settings note promises («اگر رکورد را مستقیماً از دیتابیس حذف
- * کنید تا ۱۰ دقیقه مسدودی ممکن است باقی بماند» — unblocking from the panel
- * clears BOTH, so it is effective immediately).
+ * Storage: the canonical list lives in the settings table (JSON); the
+ * per-request hot path reads ONE combined cache entry (enabled flag + list,
+ * 10-minute copy) — exactly what the developer-settings note promises
+ * («اگر رکورد را مستقیماً از دیتابیس حذف کنید تا ۱۰ دقیقه مسدودی ممکن است
+ * باقی بماند» — unblocking from the panel clears BOTH, so it is effective
+ * immediately; the panel security save calls forgetState() for the same
+ * reason).
  */
 class BotTrap
 {
     protected const SETTING_KEY = 'security.bot_trap.blocked';
 
+    /** Legacy raw-list cache key — still cleared on persist() for safety. */
     protected const CACHE_KEY = 'instashop.bot-trap.blocked';
+
+    /**
+     * ONE hot-path cache entry: the master-switch flag and the block list
+     * ride together (FIX A6), so a disabled trap costs a single cache SELECT
+     * per request — no settings-table probe, no second cache read.
+     */
+    protected const STATE_CACHE_KEY = 'instashop.bot-trap.state';
+
+    /** Minutes the combined enabled+list entry may be reused. */
+    protected const STATE_TTL_MINUTES = 10;
 
     /** Entries older than this auto-expire. */
     protected const TTL_HOURS = 24;
+
+    /** Per-process memo of state() — collapses repeated hot-path reads. */
+    protected static ?array $stateMemo = null;
+
+    protected static int $stateMemoLoadedAt = 0;
+
+    /** Memo TTL — long-lived processes re-read the store periodically. */
+    protected const MEMO_TTL_SECONDS = 60;
 
     /** Decoy paths — one touch = proof of bot intent. */
     public const TRAP_PATHS = [
@@ -42,20 +63,21 @@ class BotTrap
     /** Master switch (Developer Settings → امنیت → تلهٔ ربات). */
     public static function enabled(): bool
     {
-        try {
-            if (! SchemaReady::check('settings')) {
-                return false;
-            }
-
-            return (bool) Setting::get('security.bot_trap.enabled', false);
-        } catch (\Throwable) {
-            return false;
-        }
+        return self::state()['enabled'];
     }
 
     /** Is this IP currently blocked? (auto-expires after 24h) */
     public static function isBlocked(?string $ip = null): bool
     {
+        // FIX A6: one cache SELECT feeds BOTH checks below. An empty block
+        // list short-circuits before any per-IP work is done; a disabled
+        // trap short-circuits before the list is even filtered.
+        $list = self::list();
+
+        if ($list === []) {
+            return false;
+        }
+
         if (! self::enabled()) {
             return false; // switch off → every block is void, as promised
         }
@@ -66,7 +88,7 @@ class BotTrap
             return false;
         }
 
-        return isset(self::list()[$ip]);
+        return isset($list[$ip]);
     }
 
     /** Block reason of an IP ('' when not blocked). */
@@ -82,21 +104,11 @@ class BotTrap
      */
     public static function list(): array
     {
-        try {
-            $list = Cache::remember(self::CACHE_KEY, now()->addMinutes(10), function () {
-                $raw = Setting::get(self::SETTING_KEY, '[]');
-
-                return is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
-            });
-        } catch (\Throwable) {
-            return [];
-        }
-
-        // auto-expire + shape guard
+        // auto-expire + shape guard on the cached raw list
         $cutoff = now()->subHours(self::TTL_HOURS)->timestamp;
         $fresh = [];
 
-        foreach ((array) $list as $ip => $entry) {
+        foreach (self::state()['list'] as $ip => $entry) {
             if (! is_array($entry) || ! isset($entry['at'])) {
                 continue;
             }
@@ -110,6 +122,80 @@ class BotTrap
         }
 
         return $fresh;
+    }
+
+    /**
+     * The combined hot-path state — enabled flag + raw block list — in ONE
+     * cache entry (FIX A6). Re-reads happen only on cache misses, panel
+     * persist()/forgetState() calls, or when the per-process memo expires.
+     *
+     * @return array{enabled: bool, list: array<string, mixed>}
+     */
+    protected static function state(): array
+    {
+        if (self::$stateMemo !== null && (time() - self::$stateMemoLoadedAt) < self::MEMO_TTL_SECONDS) {
+            return self::$stateMemo;
+        }
+
+        try {
+            $state = Cache::remember(self::STATE_CACHE_KEY, now()->addMinutes(self::STATE_TTL_MINUTES), function () {
+                return [
+                    'enabled' => self::enabledUncached(),
+                    'list' => self::rawList(),
+                ];
+            });
+
+            // shape guard — a non-array payload (or this app's object-refusing
+            // store) must never become the hot-path state
+            if (! is_array($state) || ! array_key_exists('enabled', $state) || ! array_key_exists('list', $state)) {
+                $state = ['enabled' => false, 'list' => []];
+            }
+        } catch (\Throwable) {
+            $state = ['enabled' => false, 'list' => []];
+        }
+
+        self::$stateMemo = $state;
+        self::$stateMemoLoadedAt = time();
+
+        return $state;
+    }
+
+    /** Master switch straight from the settings store (cache-miss path only). */
+    protected static function enabledUncached(): bool
+    {
+        try {
+            if (! SchemaReady::check('settings')) {
+                return false;
+            }
+
+            return (bool) Setting::get('security.bot_trap.enabled', false);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Raw block list straight from the settings store (cache-miss path only). */
+    protected static function rawList(): array
+    {
+        try {
+            $raw = Setting::get(self::SETTING_KEY, '[]');
+
+            return is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Drop the combined hot-path entry — the panel security save calls this
+     * so turning the trap ON takes effect on the very next request (OFF was
+     * already instant via persist([])).
+     */
+    public static function forgetState(): void
+    {
+        self::$stateMemo = null;
+
+        Cache::forget(self::STATE_CACHE_KEY);
     }
 
     /* ───────────────────────────── actions ───────────────────────────── */
@@ -171,6 +257,8 @@ class BotTrap
         Setting::set(self::SETTING_KEY, json_encode($list, JSON_UNESCAPED_UNICODE), 'json');
 
         Cache::forget(self::CACHE_KEY);
+
+        self::forgetState();
     }
 
     /**

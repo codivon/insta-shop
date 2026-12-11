@@ -138,7 +138,7 @@
                     @if ($type === 'amount')
                         <div class="col-span-2">
                             <label for="df-price" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">مقدار تخفیف (تومان) <span class="text-rose-500">*</span></label>
-                            <input id="df-price" type="text" inputmode="numeric" dir="ltr" wire:model="price" placeholder="100000"
+                            <input id="df-price" type="text" inputmode="numeric" dir="ltr" wire:model.blur="price" placeholder="100000"
                                    class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                             @if (is_numeric($price) && (int) $price > 0)
                                 <p class="mt-1 text-[9px] font-bold text-primary-500">{{ \App\Support\Fmt::money((int) $price) }}</p>
@@ -148,13 +148,13 @@
                     @else
                         <div>
                             <label for="df-percent" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">درصد تخفیف <span class="text-rose-500">*</span></label>
-                            <input id="df-percent" type="text" inputmode="numeric" dir="ltr" wire:model="percent" placeholder="20"
+                            <input id="df-percent" type="text" inputmode="numeric" dir="ltr" wire:model.blur="percent" placeholder="20"
                                    class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                             @error('percent') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label for="df-ceiling" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">سقف تخفیف (تومان)</label>
-                            <input id="df-ceiling" type="text" inputmode="numeric" dir="ltr" wire:model="discount_ceiling" placeholder="بدون سقف"
+                            <input id="df-ceiling" type="text" inputmode="numeric" dir="ltr" wire:model.blur="discount_ceiling" placeholder="بدون سقف"
                                    class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                             @error('discount_ceiling') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                         </div>
@@ -180,25 +180,25 @@
                 <div class="mt-3 grid grid-cols-2 gap-3">
                     <div>
                         <label for="df-least-price" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">کمترین مبلغ سفارش (تومان)</label>
-                        <input id="df-least-price" type="text" inputmode="numeric" dir="ltr" wire:model="least_price" placeholder="بدون محدودیت"
+                        <input id="df-least-price" type="text" inputmode="numeric" dir="ltr" wire:model.blur="least_price" placeholder="بدون محدودیت"
                                class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                         @error('least_price') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label for="df-least-count" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">کمترین تعداد محصول</label>
-                        <input id="df-least-count" type="text" inputmode="numeric" dir="ltr" wire:model="least_products_count" placeholder="بدون محدودیت"
+                        <input id="df-least-count" type="text" inputmode="numeric" dir="ltr" wire:model.blur="least_products_count" placeholder="بدون محدودیت"
                                class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                         @error('least_products_count') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label for="df-quantity" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">تعداد مجاز استفاده کل</label>
-                        <input id="df-quantity" type="text" inputmode="numeric" dir="ltr" wire:model="quantity" placeholder="بدون محدودیت"
+                        <input id="df-quantity" type="text" inputmode="numeric" dir="ltr" wire:model.blur="quantity" placeholder="بدون محدودیت"
                                class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                         @error('quantity') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label for="df-quantity-user" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">تعداد مجاز برای هر کاربر</label>
-                        <input id="df-quantity-user" type="text" inputmode="numeric" dir="ltr" wire:model="quantity_per_user" placeholder="بدون محدودیت"
+                        <input id="df-quantity-user" type="text" inputmode="numeric" dir="ltr" wire:model.blur="quantity_per_user" placeholder="بدون محدودیت"
                                class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-xs font-extrabold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800">
                         @error('quantity_per_user') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
