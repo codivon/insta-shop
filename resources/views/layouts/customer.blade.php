@@ -91,23 +91,38 @@
             }
         @endphp
         @if ($showTabBar)
-            <nav class="sticky bottom-0 z-30 shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/95 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:mx-auto max-lg:w-full max-lg:max-w-[430px] max-lg:rounded-t-none"
+            {{-- @persist: this DOM node is REUSED across wire:navigate swaps
+                 (true SPA shell — «موارد ثابت بار اول لود میشوند و بعد لحظه‌ای
+                 هستند»), the same island pattern as the seller tab bar. The
+                 active highlight can therefore NOT come from the server after
+                 navigation: it is synced client-side from the URL via
+                 .ip-tab-active (app.css) + syncTabbar() (app.js); the server
+                 renders the identical initial state (request()->routeIs) so
+                 first paint has no flash. --}}
+            @persist('customer-tabbar')
+            <nav data-ip-tabs
+                 class="sticky bottom-0 z-30 shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/95 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:mx-auto max-lg:w-full max-lg:max-w-[430px] max-lg:rounded-t-none"
                  aria-label="تب‌های اصلی فروشگاه">
             <div class="grid grid-cols-5">
                 @foreach ($customerTabs as $tab)
                     @php
                         $active = request()->routeIs($tab['route'], $tab['route'].'.*');
+                        // routes that don't exist yet fall back gracefully
                         $href = \Illuminate\Support\Facades\Route::has($tab['route']) ? route($tab['route']) : '#';
                     @endphp
-                    <a href="{{ $href }}" @if ($href !== '#') wire:navigate @endif
+                    <a href="{{ $href }}" data-tab="{{ $tab['route'] }}"
+                       @if ($href !== '#') wire:navigate.hover @endif
                        aria-current="{{ $active ? 'page' : 'false' }}"
-                       class="relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold transition
-                              {{ $active ? 'text-primary-600 dark:text-primary-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300' }}">
-                        <span class="grid h-8 w-14 place-items-center rounded-full transition {{ $active ? 'bg-primary-100 dark:bg-primary-950' : '' }}">
+                       class="relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold transition text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 {{ $active ? 'ip-tab-active' : '' }}">
+                        <span class="ip-tab-pill grid h-8 w-14 place-items-center rounded-full transition">
                             <x-icon name="{{ $tab['icon'] }}" class="size-5" />
                         </span>
                         {{ $tab['label'] }}
                         @if ($tab['route'] === 'shop.cart')
+                            {{-- badge is EVENT-DRIVEN: the global «cart-changed»
+                                 listener (app.js) updates every [data-cart-badge]
+                                 in place, so persisting the bar can never show a
+                                 stale count --}}
                             <span id="cart-badge" data-cart-badge
                                   class="absolute right-5 top-0.5 grid min-w-4 place-items-center rounded-full bg-primary-600 px-1 text-[9px] font-bold text-white shadow {{ $cartBadgeCount === 0 ? 'hidden' : '' }}"
                                   data-count="{{ $cartBadgeCount }}">{{ \App\Support\Fmt::toFa($cartBadgeCount) }}</span>
@@ -116,6 +131,7 @@
                 @endforeach
             </div>
             </nav>
+            @endpersist
         @endif
     </div>
 

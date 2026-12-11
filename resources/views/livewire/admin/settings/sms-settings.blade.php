@@ -155,7 +155,20 @@
                 <x-icon name="file-text" class="size-4 text-primary-500" />
                 آخرین پیامک‌های سیستم
             </h3>
-            <span class="text-[11px] text-slate-400">{{ \App\Support\Fmt::fa($logs->count()) }} ردیف اخیر</span>
+            <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                @if ($logsRefreshedAt)
+                    <span class="text-[10px] text-slate-400">به‌روزرسانی شد: <span dir="ltr">{{ $logsRefreshedAt }}</span></span>
+                @endif
+                <span class="text-[11px] text-slate-400">{{ \App\Support\Fmt::fa($logs->count()) }} ردیف اخیر</span>
+                <button type="button" wire:click="refreshLogs" wire:target="refreshLogs" wire:loading.attr="disabled"
+                        aria-label="بروزرسانی فهرست پیامک‌ها"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                    {{-- while the action runs the idle icon is swapped for a spinning one --}}
+                    <span wire:loading.remove wire:target="refreshLogs"><x-icon name="rotate" class="size-3.5" /></span>
+                    <span wire:loading wire:target="refreshLogs"><x-icon name="rotate" class="size-3.5 animate-spin" /></span>
+                    بروزرسانی
+                </button>
+            </div>
         </div>
 
         @if ($logs->isEmpty())

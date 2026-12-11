@@ -35,9 +35,11 @@
                 </span>
             </a>
 
-            {{-- nav is DERIVED from the enabled anchor-sections (auto-hides
-                 a section that the admin turned off, follows admin order) --}}
-            @php($landingNavLinks = \App\Support\LandingContent::navLinks())
+            {{-- nav comes from LandingContent::headerLinks() — mode «auto»
+                 derives it from the enabled anchor-sections (auto-hides a
+                 section the admin turned off, follows admin order), mode
+                 «custom» uses the admin-managed list from the settings --}}
+            @php($landingNavLinks = \App\Support\LandingContent::headerLinks())
             <nav class="hidden items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300 md:flex" aria-label="منوی اصلی">
                 @foreach ($landingNavLinks as $navLink)
                     <a href="{{ $navLink['href'] }}" class="transition hover:text-primary-600 dark:hover:text-primary-400">{{ $navLink['label'] }}</a>

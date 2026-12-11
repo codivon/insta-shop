@@ -36,6 +36,8 @@ class SmsSettings extends Component
 
     public string $testText = '';
 
+    public ?string $logsRefreshedAt = null;
+
     public function mount(): void
     {
         $this->driver = (string) Setting::get('sms.driver', 'log');
@@ -165,6 +167,15 @@ class SmsSettings extends Component
         } else {
             session()->flash('admin-sms-error', 'ارسال تست ناموفق بود: '.($result->error ?: 'خطای ناشناخته'));
         }
+    }
+
+    /**
+     * Manual logs refresh: the action call itself triggers a new render,
+     * and the computed $logs property re-queries the table on that render.
+     */
+    public function refreshLogs(): void
+    {
+        $this->logsRefreshedAt = now()->timezone(config('app.timezone'))->format('H:i:s');
     }
 
     public function getLogsProperty(): Collection

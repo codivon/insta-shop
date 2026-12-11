@@ -738,7 +738,8 @@ document.addEventListener('click', (e) => {
 })();
 
 /* ═══════════════════════════════════════════════════════════════
-   Seller tabbar — CSS-driven active state for the @persisted bar.
+   Panel tabbars (seller + customer) — CSS-driven active state for
+   the @persisted bar.
    The bottom tab bar is @persist'd across wire:navigate swaps (the
    DOM node is REUSED — true SPA shell: بار اول رندر می‌شود و بعد
    در همهٔ ناوبری‌ها همان گره حفظ می‌شود). The server renders the
@@ -772,9 +773,12 @@ document.addEventListener('click', (e) => {
                 return;
             }
 
-            const isHome = a.dataset.tab === 'seller.home';
+            // home tab: its href is a prefix of EVERY sibling route, so the
+            // generic startsWith() match would keep it lit on all of them —
+            // it only lights on an exact match with its own base path
+            const isHome = (a.dataset.tab || '').endsWith('.home');
             const active = isHome
-                ? (path === '/seller' || path === '/seller/')
+                ? path === target
                 : (path === target || path.startsWith(target + '/'));
 
             a.classList.toggle('ip-tab-active', active);
@@ -787,15 +791,17 @@ document.addEventListener('click', (e) => {
 })();
 
 /* ═══════════════════════════════════════════════════════════════
-   Idle warm-up of the seller tab cache — tab taps become INSTANT.
-   wire:navigate keeps fetched page HTML in an in-memory cache
-   (~30s). Shortly after each page settles we warm that cache for
-   the other four tab routes by driving Livewire's OWN hover
-   prefetch pipeline (mouseenter held ≥60ms, then mouseleave) —
-   zero internals, zero extra requests at click time. Warm-ups run
-   sequentially with a stagger so a slow shared-host PHP pool is
-   never starved (the page's own lazy-load commit always wins the
-   first 1.5s), and are cancelled the moment a navigation starts.
+   Idle warm-up of the tab caches of BOTH panels' tab bars (seller
+   + customer) — tab taps become INSTANT. wire:navigate keeps
+   fetched page HTML in an in-memory cache (~30s). Shortly after
+   each page settles we warm that cache for the other tab routes of
+   ANY [data-ip-tabs] bar present on the page by driving Livewire's
+   OWN hover prefetch pipeline (mouseenter held ≥60ms, then
+   mouseleave) — zero internals, zero extra requests at click time.
+   Warm-ups run sequentially with a stagger so a slow shared-host
+   PHP pool is never starved (the page's own lazy-load commit always
+   wins the first 1.5s), and are cancelled the moment a navigation
+   starts.
    client: «اپ فروشنده مگه spa نیست؟ پس برای اولین بار همه چی باید
    لود شود و بعد لودینگ فقط برای قسمت اطلاعات باشد».
    ═══════════════════════════════════════════════════════════════ */
@@ -814,8 +820,22 @@ document.addEventListener('click', (e) => {
             return; // respect data-saver: no background traffic
         }
 
-        const links = [...document.querySelectorAll('[data-ip-tabs] a[href]')]
-            .filter((a) => a.getAttribute('href') !== '#' && ! a.classList.contains('ip-tab-active'));
+        // every tab route of ANY [data-ip-tabs] bar on the page (seller +
+        // customer): dedupe so a route is never warmed twice, skip
+        // unresolved routes and the tab we are currently ON
+        const seen = new Set();
+        const links = [...document.querySelectorAll('[data-ip-tabs] a[data-tab][href]')]
+            .filter((a) => {
+                const href = a.getAttribute('href');
+
+                if (href === '#' || seen.has(href) || a.classList.contains('ip-tab-active')) {
+                    return false;
+                }
+
+                seen.add(href);
+
+                return true;
+            });
 
         if (! links.length) {
             return;

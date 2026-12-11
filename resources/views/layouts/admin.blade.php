@@ -21,7 +21,22 @@
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
 
-    {{-- ───────── Sidebar (right) ───────── --}}
+    {{-- ───────── Sidebar (right) ─────────
+         @persist: this ENTIRE <aside> is REUSED across wire:navigate swaps
+         (true SPA shell — «موارد ثابت بار اول لود شوند و در دفعات بعدی
+         لحظه‌ای نمایش داده شوند»): it renders ONCE on the first load and is
+         re-attached instantly on every navigation afterwards.
+         Trade-offs (accepted):
+           • pending-count badges are computed on FULL page loads only and
+             may go stale between navigations — they heal on the next hard
+             reload (the server still renders fresh values; the client just
+             keeps the old node);
+           • the active-item highlight is NOT server-driven after navigation:
+             syncAdminNav() (layout script below) re-derives data-active
+             from the URL on every livewire:navigated;
+           • the Alpine collapsible groups (مدیران / بازار / برنامه‌نویس)
+             keep their open/closed state across navigations — desirable. ── --}}
+    @persist('admin-sidebar')
     <aside id="admin-sidebar"
            class="fixed inset-y-0 right-0 z-50 flex w-[260px] translate-x-full flex-col border-l border-slate-200 bg-white transition-transform duration-300 lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900"
            aria-label="منوی مدیریت">
@@ -288,6 +303,7 @@
             </div>
         </div>
     </aside>
+    @endpersist
 
     {{-- sidebar overlay (mobile) — shown while <html> carries .admin-drawer-open --}}
     <div id="admin-sidebar-overlay"
@@ -327,6 +343,16 @@
                     </div>
                 </div>
 
+                {{-- @persist: the RIGHT-side action cluster is REUSED across
+                     wire:navigate swaps. The nested notifications bell is a
+                     page-independent Livewire component (its mount/render
+                     only touch the global AdminNotification table — NO
+                     route/URL dependency — and it polls every 30s), so
+                     persisting the whole island keeps the bell ALIVE instead
+                     of re-mounting + re-querying it on every navigation.
+                     The breadcrumb/title on the left is per-page and stays
+                     OUTSIDE this island on purpose. --}}
+                @persist('admin-topbar-actions')
                 <div class="flex items-center gap-1.5">
                     <span class="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 sm:flex dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-400">
                         <span class="size-1.5 animate-pulse rounded-full bg-emerald-500"></span>
@@ -338,6 +364,7 @@
                         <x-icon name="search" class="size-5" />
                     </button>
                 </div>
+                @endpersist
             </div>
         </header>
 
@@ -407,6 +434,17 @@
 
                         a.dataset.active = on ? '1' : '0';
                         if (on) active = a;
+                    });
+
+                    // persisted sidebar: the collapsible group HEADER buttons
+                    // (مدیران / بازار / برنامه‌نویس) carry data-active too —
+                    // re-derive them from their child items, otherwise the
+                    // persisted sidebar would keep the FIRST page's group
+                    // highlight forever (the server no longer re-renders it)
+                    nav.querySelectorAll('button[data-active]').forEach((b) => {
+                        const group = b.closest('[x-data]');
+                        const on = !!group?.querySelector('a[data-active="1"]');
+                        b.dataset.active = on ? '1' : '0';
                     });
 
                     if (! active) return;

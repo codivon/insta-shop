@@ -3,21 +3,29 @@
 namespace App\Livewire\Admin\Settings;
 
 use App\Livewire\Admin\Concerns\GuardsPermissions;
+use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Setting;
 use App\Support\ActivityLogger;
+use App\Support\Branding;
+use App\Support\ImagePayload;
 use App\Support\LandingContent;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 /**
  * Admin — «صفحهٔ اصلی» settings section (inside the settings hub).
  *
  * Full customization of the landing page: every text/list on the page
- * is editable here, whole sections can be HIDDEN and REORDERED.
+ * is editable here, whole sections can be HIDDEN and REORDERED, the
+ * header nav is auto (anchor sections) or a custom list, and the brand
+ * logo & favicon are managed here too.
  *
  * Layout (order + enabled map) persists IMMEDIATELY on every move /
  * toggle; content edits save per-section via saveSection(key) so an
- * admin can iterate on one block without a giant single form.
+ * admin can iterate on one block without a giant single form; brand
+ * uploads persist instantly via saveBranding() — same contract as the
+ * general settings page (Branding::store / Branding::delete).
  *
  * Lists are edited through generic dotted-path add/remove (addRow /
  * removeRow) — e.g. 'stats.items', 'footer.groups.0.links' — with
@@ -28,6 +36,8 @@ use Livewire\Component;
 class LandingSettings extends Component
 {
     use GuardsPermissions;
+    use NotifiesOnValidation;
+    use WithFileUploads;
 
     protected static string $permission = 'admin.settings.landing';
 
@@ -40,6 +50,11 @@ class LandingSettings extends Component
 
     /** key => full content array (defaults merged over at mount). */
     public array $content = [];
+
+    /** Livewire temporary uploads */
+    public $logo;
+
+    public $favicon;
 
     public function mount(): void
     {
@@ -100,6 +115,78 @@ class LandingSettings extends Component
         ], 'json');
 
         $this->dispatch('panel-toast', message: 'چیدمان صفحهٔ اصلی به‌روز شد. ✅', type: 'success');
+    }
+
+    /* ── brand: logo & favicon (persisted instantly) ─────── */
+
+    public function rules(): array
+    {
+        return [
+            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', ImagePayload::rule()],
+            'favicon' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,ico', 'max:1024', ImagePayload::rule()],
+        ];
+    }
+
+    protected $messages = [
+        'logo.image' => 'لوگو باید یک تصویر باشد.',
+        'logo.max' => 'حجم لوگو حداکثر ۲ مگابایت است.',
+        'favicon.image' => 'فاوآیکون باید یک تصویر باشد.',
+        'favicon.max' => 'حجم فاوآیکون حداکثر ۱ مگابایت است.',
+    ];
+
+    public function updatedLogo(): void
+    {
+        $this->validateOnly('logo');
+    }
+
+    public function updatedFavicon(): void
+    {
+        $this->validateOnly('favicon');
+    }
+
+    /** Store uploaded logo/favicon instantly — NOT part of saveSection(). */
+    public function saveBranding(): void
+    {
+        $this->validateWithToast(fn () => $this->validate());
+
+        $snapshot = ActivityLogger::settingsSnapshot(['branding.logo', 'branding.favicon']);
+
+        if ($this->logo) {
+            Setting::set('branding.logo', Branding::store($this->logo, 'logo'));
+            $this->reset('logo');
+        }
+
+        if ($this->favicon) {
+            Setting::set('branding.favicon', Branding::store($this->favicon, 'favicon'));
+            $this->reset('favicon');
+        }
+
+        ActivityLogger::logSettingsChanged(
+            'صفحهٔ اصلی — لوگو و فاوآیکون ویرایش شد',
+            $snapshot,
+            [
+                'branding.logo' => Setting::get('branding.logo'),
+                'branding.favicon' => Setting::get('branding.favicon'),
+            ],
+        );
+
+        $this->dispatch('panel-toast', message: 'لوگو و فاوآیکون ذخیره شد.', type: 'success');
+    }
+
+    public function removeLogo(): void
+    {
+        Branding::delete('logo');
+        $this->reset('logo');
+
+        $this->dispatch('panel-toast', message: 'لوگو حذف شد.', type: 'success');
+    }
+
+    public function removeFavicon(): void
+    {
+        Branding::delete('favicon');
+        $this->reset('favicon');
+
+        $this->dispatch('panel-toast', message: 'فاوآیکون حذف شد.', type: 'success');
     }
 
     /* ── generic list row editing (dotted paths into $content) ───── */
@@ -172,6 +259,7 @@ class LandingSettings extends Component
             str_starts_with($path, 'panels.cards.') && $leaf === 'items' => '',
             $path === 'how.steps' => ['icon' => 'check', 'title' => '', 'desc' => ''],
             $path === 'faq.items' => ['q' => '', 'a' => ''],
+            $path === 'header.links' => ['label' => '', 'href' => ''],
             $path === 'footer.groups' => ['title' => '', 'links' => [['label' => '', 'href' => '']]],
             $leaf === 'links' => ['label' => '', 'href' => ''],
             default => '',
@@ -237,6 +325,11 @@ class LandingSettings extends Component
             $data['speed'] = max(6, min(120, (int) ($data['speed'] ?? 32)));
         }
 
+        if ($key === 'header') {
+            // only the two known modes ever reach the page
+            $data['mode'] = ($data['mode'] ?? 'auto') === 'custom' ? 'custom' : 'auto';
+        }
+
         return $data;
     }
 
@@ -248,13 +341,20 @@ class LandingSettings extends Component
     }
 
     /**
-     * Editor registry = the movable sections PLUS the footer (footer is
-     * NOT movable — it always stays the last element of the page — but
-     * it is fully EDITABLE, so it must appear in the editors list).
+     * Editor registry = the HEADER menus PLUS the movable sections PLUS
+     * the footer. «header» and «footer» are NOT movable (the header sits
+     * above the page, the footer always stays the last element) but both
+     * are fully EDITABLE, so they must appear in the editors list.
      */
     private function editorMeta(): array
     {
-        return LandingContent::sections() + [
+        return [
+            'header' => [
+                'label' => 'منوهای هدر',
+                'icon' => 'menu',
+                'description' => 'پیوندهای منوی بالای صفحه — خودکار از بخش‌ها یا دستی',
+            ],
+        ] + LandingContent::sections() + [
             'footer' => [
                 'label' => 'فوتر',
                 'icon' => 'list',

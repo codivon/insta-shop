@@ -99,6 +99,50 @@
 
             <div class="space-y-4 border-t border-slate-100 px-5 py-5 dark:border-slate-800">
 
+                {{-- ═══════════ HEADER NAV ═══════════ --}}
+                @if ($sKey === 'header')
+                    <div>
+                        <span class="{{ $lbl }}">حالت منوی بالای صفحه</span>
+                        <div class="flex flex-wrap gap-2">
+                            <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-[11px] font-bold transition {{ ($content['header']['mode'] ?? 'auto') === 'auto'
+                                ? 'border-primary-400 bg-primary-50 text-primary-700 dark:border-primary-700 dark:bg-primary-950/40 dark:text-primary-300'
+                                : 'border-slate-200 text-slate-500 hover:border-primary-300 dark:border-slate-700 dark:text-slate-400' }}">
+                                <input type="radio" wire:model.live="content.header.mode" value="auto" class="accent-primary-600">
+                                خودکار (از بخش‌های فعال)
+                            </label>
+                            <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2.5 text-[11px] font-bold transition {{ ($content['header']['mode'] ?? 'auto') === 'custom'
+                                ? 'border-primary-400 bg-primary-50 text-primary-700 dark:border-primary-700 dark:bg-primary-950/40 dark:text-primary-300'
+                                : 'border-slate-200 text-slate-500 hover:border-primary-300 dark:border-slate-700 dark:text-slate-400' }}">
+                                <input type="radio" wire:model.live="content.header.mode" value="custom" class="accent-primary-600">
+                                دستی
+                            </label>
+                        </div>
+                    </div>
+                    <p class="rounded-xl bg-slate-50 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+                        در حالت خودکار پیوندها از بخش‌های دارای لنگر ساخته می‌شوند — فقط بخش‌های روشن، به همان ترتیب فهرست «ترتیب و نمایش بخش‌ها». در حالت دستی فهرست زیر جایگزین آن می‌شود؛ ردیف‌های بدون عنوان یا مقصد در صفحه نمایش داده نمی‌شوند.
+                    </p>
+
+                    @if (($content['header']['mode'] ?? 'auto') === 'custom')
+                        <div class="{{ $subCard }}">
+                            <p class="mb-2 text-[11px] font-black text-slate-500 dark:text-slate-400">پیوندهای منو (به ترتیب نمایش)</p>
+                            <div class="space-y-2">
+                                @foreach ($content['header']['links'] as $hli => $link)
+                                    <div class="flex items-center gap-2" wire:key="hlink-{{ $hli }}">
+                                        <input type="text" wire:model.blur="content.header.links.{{ $hli }}.label" class="{{ $inp }}" placeholder="عنوان لینک">
+                                        <input type="text" wire:model.blur="content.header.links.{{ $hli }}.href" class="{{ $inp }}" dir="ltr" placeholder="/shop یا #features">
+                                        <button type="button" class="{{ $del }}" wire:click="removeRow('header.links.{{ $hli }}')" aria-label="حذف پیوند">
+                                            <x-icon name="trash" class="size-4" />
+                                        </button>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <button type="button" class="{{ $add }} mt-3" wire:click="addRow('header.links')">
+                                <x-icon name="plus" class="size-3.5" /> افزودن پیوند
+                            </button>
+                        </div>
+                    @endif
+                @endif
+
                 {{-- ═══════════ HERO ═══════════ --}}
                 @if ($sKey === 'hero')
                     <div class="grid gap-4 lg:grid-cols-2">
@@ -527,4 +571,101 @@
             </div>
         </details>
     @endforeach
+
+    {{-- ── لوگو و فاوآیکون (ذخیرهٔ فوری — مستقل از بخش‌های بالا) ── --}}
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div class="flex items-start gap-3">
+            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-950/50 dark:text-primary-400">
+                <x-icon name="image" class="size-5" />
+            </span>
+            <div>
+                <h3 class="text-sm font-extrabold">لوگو و فاوآیکون</h3>
+                <p class="mt-1 text-[11px] leading-5 text-slate-400">
+                    برند سایت — لوگوی هدر صفحهٔ اصلی و فاوآیکون تب مرورگر. ذخیره و حذف همین‌جا بلافاصله روی کل سایت اعمال می‌شود و نیازی به دکمه‌های بخش‌های بالا ندارد.
+                </p>
+            </div>
+        </div>
+
+        <div class="mt-4 grid gap-4 lg:grid-cols-2">
+
+            {{-- logo upload --}}
+            <div class="rounded-2xl border border-dashed border-slate-300 p-4 dark:border-slate-700">
+                <div class="flex items-start gap-4">
+                    <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+                        @if (is_object($logo))
+                            <img src="{{ $logo->temporaryUrl() }}" alt="پیش‌نمایش لوگوی جدید" class="size-full object-contain">
+                        @elseif (\App\Support\Branding::logoUrl())
+                            <img src="{{ \App\Support\Branding::logoUrl() }}" alt="لوگوی سایت" class="size-full object-contain">
+                        @else
+                            <x-icon name="image" class="size-8 text-slate-300" />
+                        @endif
+                    </div>
+                    <div class="flex-1">
+                        <span class="block text-xs font-bold">لوگوی سایت</span>
+                        <span class="mt-0.5 block text-[10px] leading-5 text-slate-400">PNG، JPG یا WEBP — حداکثر ۲ مگابایت. مربع با پس‌زمینه شفاف بهترین نمایش را دارد.</span>
+                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                            <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-primary-300 px-3 py-2 text-[11px] font-bold text-primary-700 transition hover:bg-primary-50 dark:border-primary-800 dark:text-primary-300 dark:hover:bg-primary-950/40">
+                                <x-icon name="upload" class="size-3.5" />
+                                انتخاب لوگو
+                                <input type="file" wire:model="logo" accept="image/png,image/jpeg,image/webp" class="hidden">
+                            </label>
+                            @if (\App\Support\Branding::logoUrl() || is_object($logo))
+                                <button type="button" wire:click="removeLogo" wire:loading.attr="disabled"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40">
+                                    <x-icon name="trash" class="size-3.5" />
+                                    حذف
+                                </button>
+                            @endif
+                        </div>
+                        <x-upload-progress target="logo" label="در حال آپلود لوگو" />
+                        @error('logo') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+            </div>
+
+            {{-- favicon upload --}}
+            <div class="rounded-2xl border border-dashed border-slate-300 p-4 dark:border-slate-700">
+                <div class="flex items-start gap-4">
+                    <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+                        @if (is_object($favicon))
+                            <img src="{{ $favicon->temporaryUrl() }}" alt="پیش‌نمایش فاوآیکون جدید" class="size-full object-contain">
+                        @elseif (\App\Support\Branding::faviconUrl())
+                            <img src="{{ \App\Support\Branding::faviconUrl() }}" alt="فاوآیکون سایت" class="size-full object-contain">
+                        @else
+                            <x-icon name="globe" class="size-8 text-slate-300" />
+                        @endif
+                    </div>
+                    <div class="flex-1">
+                        <span class="block text-xs font-bold">فاوآیکون (آیکون تب مرورگر)</span>
+                        <span class="mt-0.5 block text-[10px] leading-5 text-slate-400">PNG یا ICO — مربعی ۵۱۲×۵۱۲ توصیه می‌شود. حداکثر ۱ مگابایت.</span>
+                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                            <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-primary-300 px-3 py-2 text-[11px] font-bold text-primary-700 transition hover:bg-primary-50 dark:border-primary-800 dark:text-primary-300 dark:hover:bg-primary-950/40">
+                                <x-icon name="upload" class="size-3.5" />
+                                انتخاب فاوآیکون
+                                <input type="file" wire:model="favicon" accept="image/png,image/jpeg,image/webp,image/x-icon" class="hidden">
+                            </label>
+                            @if (\App\Support\Branding::faviconUrl() || is_object($favicon))
+                                <button type="button" wire:click="removeFavicon" wire:loading.attr="disabled"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/40">
+                                    <x-icon name="trash" class="size-3.5" />
+                                    حذف
+                                </button>
+                            @endif
+                        </div>
+                        <x-upload-progress target="favicon" label="در حال آپلود فاوآیکون" />
+                        @error('favicon') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <button type="button" wire:click="saveBranding" wire:loading.attr="disabled" wire:target="saveBranding"
+                    class="{{ $saveBtn }}">
+                <x-icon name="check" class="size-4" />
+                ذخیرهٔ لوگو و فاوآیکون
+            </button>
+            <span class="text-[10px] text-slate-400">انتخاب فایل + ذخیره، همان لحظه برند سایت را روی همهٔ صفحات عوض می‌کند.</span>
+        </div>
+    </div>
 </div>

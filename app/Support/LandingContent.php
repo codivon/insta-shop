@@ -172,6 +172,38 @@ class LandingContent
         return $links;
     }
 
+    /**
+     * Header navigation links of the landing page.
+     *
+     * mode «custom» (stored under landing.content.header) wins only when
+     * at least one row carries BOTH a label and an href — rows are
+     * trimmed, fully/mostly empty ones dropped, the list re-indexed.
+     * Every other case (mode «auto», empty or unusable custom list)
+     * falls back to the anchor-derived navLinks() so the header never
+     * ends up empty by accident.
+     */
+    public static function headerLinks(): array
+    {
+        $header = self::section('header');
+
+        if (($header['mode'] ?? 'auto') !== 'custom' || empty($header['links'])) {
+            return self::navLinks();
+        }
+
+        $links = [];
+
+        foreach ($header['links'] as $link) {
+            $label = trim((string) ($link['label'] ?? ''));
+            $href = trim((string) ($link['href'] ?? ''));
+
+            if ($label !== '' && $href !== '') {
+                $links[] = ['label' => $label, 'href' => $href];
+            }
+        }
+
+        return $links === [] ? self::navLinks() : array_values($links);
+    }
+
     /** Deep merge: scalar + list keys replaced, nested maps merged. */
     private static function merge(array $defaults, array $stored): array
     {
@@ -233,6 +265,13 @@ class LandingContent
     public static function defaults(): array
     {
         return [
+            // «header» is not a rendered section — it only feeds the nav
+            // via headerLinks() (auto from anchor sections, or this list).
+            'header' => [
+                'mode' => 'auto',
+                'links' => [],
+            ],
+
             'hero' => [
                 'badge' => 'پلتفرم فروش اینستاگرامی، همه‌چیز آماده',
                 'title_pre' => 'پیج اینستاگرامت را به یک',
