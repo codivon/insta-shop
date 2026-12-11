@@ -15,6 +15,7 @@ use App\Models\Shop;
 use App\Support\Payments\PaymentService;
 use App\Support\Seo;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -190,6 +191,21 @@ class ProductShow extends Component
     /** «افزودن به سبد خرید» — adds one unit of the picked combination. */
     public function addToCart(): void
     {
+        /*
+         * v0.42.0 — flood guard: add-to-cart is guest-writable (a
+         * cart_items row per hit); 120/min per IP is far above any human
+         * pace but caps the write flood of a scripted client.
+         */
+        $throttleKey = 'cart-add:'.(string) request()->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 120)) {
+            $this->dispatch('product-toast', message: 'تعداد درخواست‌ها بیش از حد مجاز است — کمی بعد دوباره تلاش کنید.');
+
+            return;
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
         if ($this->product->hasVariants() && ! $this->selectedVariant) {
             $this->dispatch('product-toast', message: 'این ترکیب از تنوع‌ها موجود نیست؛ ترکیب دیگری را انتخاب کنید.');
 
@@ -513,18 +529,36 @@ class ProductShow extends Component
             return [];
         }
 
+        /*
+         * v0.42.0 — ONE query for this seller's opt-ins + ONE for the
+         * excluded ids (was: SellerBnplSetting::forSeller() +
+         * InstallmentExclusion::isExcluded() PER gateway — 2N queries on
+         * every render of the hottest public page; every option-pick
+         * re-render paid for it again).
+         */
+        $optins = SellerBnplSetting::query()
+            ->where('seller_id', (int) $sellerId)
+            ->where('enabled', true)
+            ->where('show_on_product', true)
+            ->get()
+            ->keyBy('gateway');
+
+        if ($optins->isEmpty()) {
+            return [];
+        }
+
+        // v0.32.0 — the seller pulled THIS product out of installment
+        // selling (محصولات مستثنی) — no gateway may advertise it
+        if (in_array((int) $this->product->id, InstallmentExclusion::idsForSeller((int) $sellerId), true)) {
+            return [];
+        }
+
         $showcase = [];
 
         foreach (PaymentService::availableBnplGateways() as $gateway => $label) {
-            $setting = SellerBnplSetting::forSeller($gateway, (int) $sellerId);
+            $setting = $optins->get($gateway);
 
-            if (! $setting || ! $setting->enabled || ! $setting->show_on_product) {
-                continue;
-            }
-
-            // v0.32.0 — the seller pulled THIS product out of installment
-            // selling (محصولات مستثنی) — no gateway may advertise it
-            if (InstallmentExclusion::isExcluded((int) $sellerId, (int) $this->product->id)) {
+            if (! $setting) {
                 continue;
             }
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Order;
 use App\Models\OtpCode;
 use App\Models\Setting;
 use Illuminate\Foundation\Inspiring;
@@ -130,4 +131,37 @@ Schedule::call(function () {
 })
     ->dailyAt('01:30')
     ->name('instashop-otp-codes-prune')
+    ->withoutOverlapping(30);
+
+/*
+|--------------------------------------------------------------------------
+| Stale pending orders → failed (سفارش‌های رهاشده — v0.42.0)
+|--------------------------------------------------------------------------
+|
+| A checkout abandoned at the gateway kept its order «pending» forever:
+| the discount it claimed stayed burned, the «ادامه پرداخت» zombie path
+| stayed alive, and — since the stock reservation now rides the payment
+| hand-off — the shelf stayed one unit short. A daily sweep markFailed()s
+| every pending order older than 24h; markFailed runs inside its own row
+| lock and releases the stock reservation + the discount quota in the
+| same transaction, so nothing is lost.
+|
+*/
+Schedule::call(function () {
+    try {
+        Order::query()
+            ->where('status', 'pending')
+            ->where('created_at', '<', now()->subDay())
+            ->orderBy('id')
+            ->chunkById(200, function ($orders) {
+                foreach ($orders as $order) {
+                    $order->markFailed();
+                }
+            });
+    } catch (Throwable $e) {
+        logger()->warning('stale pending orders sweep failed: '.$e->getMessage());
+    }
+})
+    ->dailyAt('02:30')
+    ->name('instashop-stale-pending-orders')
     ->withoutOverlapping(30);

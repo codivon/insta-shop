@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['customer_id', 'guest_token'])]
 class Cart extends Model
@@ -100,34 +101,44 @@ class Cart extends Model
      */
     public static function mergeGuestIntoCustomer(string $token, Customer $customer): void
     {
-        $guest = static::query()->where('guest_token', $token)->first();
+        /*
+         * v0.42.0 — the merge runs under a transaction with BOTH carts
+         * row-locked: two parallel login requests carrying the same guest
+         * cookie could interleave the firstOrCreate+increment pair and
+         * DOUBLE the quantities (check-then-act). Serialized on the row
+         * locks, the second merge finds the guest cart already gone and
+         * exits quietly.
+         */
+        DB::transaction(function () use ($token, $customer) {
+            $guest = static::query()->where('guest_token', $token)->lockForUpdate()->first();
 
-        if (! $guest) {
-            return;
-        }
-
-        $own = static::query()->where('customer_id', $customer->id)->first();
-
-        // No own cart yet → simply adopt the guest cart wholesale.
-        if (! $own) {
-            $guest->update(['customer_id' => $customer->id, 'guest_token' => null]);
-
-            return;
-        }
-
-        foreach ($guest->items as $item) {
-            // New line → adopt the guest quantity as-is; existing line → bump it.
-            $line = $own->items()->firstOrCreate(
-                ['product_id' => $item->product_id, 'variant_id' => $item->variant_id],
-                ['quantity' => $item->quantity],
-            );
-
-            if (! $line->wasRecentlyCreated) {
-                $line->increment('quantity', $item->quantity);
+            if (! $guest) {
+                return;
             }
-        }
 
-        $guest->delete(); // items cascade
+            $own = static::query()->where('customer_id', $customer->id)->lockForUpdate()->first();
+
+            // No own cart yet → simply adopt the guest cart wholesale.
+            if (! $own) {
+                $guest->update(['customer_id' => $customer->id, 'guest_token' => null]);
+
+                return;
+            }
+
+            foreach ($guest->items as $item) {
+                // New line → adopt the guest quantity as-is; existing line → bump it.
+                $line = $own->items()->firstOrCreate(
+                    ['product_id' => $item->product_id, 'variant_id' => $item->variant_id],
+                    ['quantity' => $item->quantity],
+                );
+
+                if (! $line->wasRecentlyCreated) {
+                    $line->increment('quantity', $item->quantity);
+                }
+            }
+
+            $guest->delete(); // items cascade
+        });
     }
 
     /** Existing (or new) guest token — creating one queues the shared cookie. */

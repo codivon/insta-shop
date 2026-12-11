@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Shop;
 
 use App\Models\Order;
 use App\Models\PaymentLog;
-use App\Models\Product;
+use App\Support\Checkout\StockShortageException;
 use App\Support\Payments\PaymentService;
 use Illuminate\Http\Request;
 use Throwable;
@@ -34,38 +34,37 @@ class PaymentRedirect
         }
 
         /*
-         * Last-moment re-check (defence in depth): only published products
-         * with enough stock can be paid — the cart contents may have gone
-         * stale between checkout and this redirect. Variant-aware and
-         * type-aware (downloadable goods are never stock-limited).
+         * v0.42.0 — RESERVE the ordered stock at the payment hand-off
+         * (was: an unlocked stock peek here, then NOTHING until
+         * finalizePaid — so two simultaneous pay clicks on the last unit
+         * both passed, both verified at the gateway and the order went
+         * «paid» twice over an empty shelf).
+         *
+         * The reservation is atomic and idempotent: the racing customers
+         * serialize on the product/variant row through the conditional
+         * decrement — exactly ONE takes the unit, the loser's transaction
+         * rolls back with a clear Persian error (StockShortageException)
+         * and this redirect sends them back to the cart instead of the
+         * gateway. Every non-paid exit releases the goods back through
+         * markFailed (verify failure / gateway error / stale-pending reaper).
          */
-        foreach ($order->items()->with(['product', 'variant'])->get() as $item) {
-            $product = $item->product;
+        try {
+            $order->reserveStockForPayment();
+        } catch (StockShortageException $e) {
+            PaymentLog::record(
+                $order,
+                $order->gateway,
+                'stock_reserve_failed',
+                null,
+                null,
+                false,
+                'stock shortage at payment hand-off — '.$e->getMessage(),
+            );
+            $order->markFailed();
 
-            if ($item->variant_id > 0) {
-                $stock = ($item->variant && $item->variant->status === 'active') ? (int) $item->variant->stock : 0;
-            } elseif ($product && $product->type === Product::TYPE_DOWNLOADABLE) {
-                $stock = 99;
-            } else {
-                $stock = (int) ($product->stock ?? 0);
-            }
-
-            if (! $product || $product->status !== 'published' || $stock < $item->quantity) {
-                PaymentLog::record(
-                    $order,
-                    $order->gateway,
-                    'precheck_failed',
-                    null,
-                    null,
-                    false,
-                    "product [{$item->product_name}] is no longer purchasable",
-                );
-                $order->markFailed();
-
-                return redirect()
-                    ->route('shop.cart')
-                    ->with('checkout-error', 'برخی اقلام سفارش دیگر قابل خرید نیستند (حذف‌شده یا ناموجود). سبد را بررسی کنید.');
-            }
+            return redirect()
+                ->route('shop.cart')
+                ->with('checkout-error', $e->getMessage());
         }
 
         try {

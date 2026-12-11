@@ -17,12 +17,14 @@ use App\Models\Shop;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Checkout\DiscountEvaluator;
+use App\Support\Checkout\StockShortageException;
 use App\Support\Fmt;
 use App\Support\IranCalendar;
 use App\Support\Payments\PaymentService;
 use App\Support\Phone;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -93,6 +95,16 @@ class CheckoutPage extends Component
     public string $gateway = '';
 
     /**
+     * v0.42.0 — the double-submit guard token: minted ONCE per checkout
+     * component instance and stored with the order it creates. A
+     * double-clicked «پرداخت» re-fires placeOrder() on the SAME instance
+     * (same token) → the server re-uses the SAME pending order instead of
+     * minting a second one. Two separate tabs = two instances = two tokens
+     * = two independent checkouts (as expected).
+     */
+    public string $checkoutToken = '';
+
+    /**
      * v0.32.0 — the «عدم پشتیبانی خرید اقساطی» modal. It opens itself when
      * the customer picks an installment gateway the cart can NOT fully ride
      * (a shop without the opt-in, or an excluded product) and lists the
@@ -122,6 +134,9 @@ class CheckoutPage extends Component
         $customer = $this->customer();
 
         $this->gateway = PaymentService::activeGateway();
+
+        // the double-submit guard token lives for this component instance
+        $this->checkoutToken = (string) Str::uuid();
 
         // Preselect the DEFAULT address (or the only one) and fill the
         // delivery fields from it — batch 73.
@@ -740,29 +755,51 @@ class CheckoutPage extends Component
             }
 
             foreach ($this->shopGroups as $group) {
-                $fee = $group['shop']?->seller_id
-                    ? PaymentService::bnplFeeForShop($bnplGateway, (int) $group['shop']->seller_id, (int) $group['subtotal'])
-                    : 0;
+                // v0.42.0 — fee read from the request-cached opt-in map
+                // (was: one fresh SellerBnplSetting query per shop per call)
+                $sellerId = $group['shop']?->seller_id;
+                $optin = $sellerId
+                    ? $this->bnplOptins->first(
+                        fn (SellerBnplSetting $row): bool => $row->seller_id === (int) $sellerId && $row->gateway === $bnplGateway,
+                    )
+                    : null;
+
+                $fee = $optin?->feeFor((int) $group['subtotal']) ?? 0;
 
                 $bnplFees[(int) $group['shop']->id] = $fee;
                 $bnplFeeTotal += $fee;
             }
         }
 
-        $order = Order::createFromCart($customer, [
-            'receiver_name' => trim($this->receiver_name),
-            'delivery_phone' => (string) $normalized,
-            'delivery_address' => trim($this->delivery_address),
-            'postal_code' => $this->postal_code !== '' ? $this->postal_code : null,
-        ], $this->gateway, [
-            'shipments' => $shipments,
-            'shipping_cost' => $shippingCost,
-            'discount' => $discount,
-            'discount_amount' => $discountAmount,
-            'bnpl_gateway' => $bnplGateway,
-            'bnpl_fees' => $bnplFees,
-            'bnpl_fee' => $bnplFeeTotal,
-        ]);
+        /*
+         * v0.42.0 — the checkout token rides along for the double-submit
+         * guard; a StockShortageException (shelf drained between cart edits
+         * and this click) surfaces as a clear Persian toast instead of a
+         * silently-capped order.
+         */
+        $newlyCreated = false;
+
+        try {
+            $order = Order::createFromCart($customer, [
+                'receiver_name' => trim($this->receiver_name),
+                'delivery_phone' => (string) $normalized,
+                'delivery_address' => trim($this->delivery_address),
+                'postal_code' => $this->postal_code !== '' ? $this->postal_code : null,
+            ], $this->gateway, [
+                'shipments' => $shipments,
+                'shipping_cost' => $shippingCost,
+                'discount' => $discount,
+                'discount_amount' => $discountAmount,
+                'bnpl_gateway' => $bnplGateway,
+                'bnpl_fees' => $bnplFees,
+                'bnpl_fee' => $bnplFeeTotal,
+            ], $this->checkoutToken, $newlyCreated);
+        } catch (StockShortageException $e) {
+            $this->addError('cart', $e->getMessage());
+            $this->dispatch('panel-toast', message: $e->getMessage());
+
+            return;
+        }
 
         if (! $order) {
             $this->addError('cart', 'سبد خرید شما خالی است یا هیچ کالای قابل خریدی ندارد.');
@@ -771,22 +808,26 @@ class CheckoutPage extends Component
             return;
         }
 
-        ActivityLogger::log(
-            'order.created',
-            'سفارش جدید '.Fmt::fa($order->id).' ثبت شد — مبلغ '.Fmt::money($order->total_amount)
-                .($order->isBnpl() ? ' (پرداخت اقساطی با '.PaymentService::BNPL_GATEWAYS[(string) $order->bnpl_gateway].')' : ''),
-            subject: $order,
-            after: ['status' => 'pending', 'gateway' => $this->gateway],
-        );
+        // logs + admin notification only for a REAL creation — a re-fired
+        // double-submit re-uses the same order and must not re-notify
+        if ($newlyCreated) {
+            ActivityLogger::log(
+                'order.created',
+                'سفارش جدید '.Fmt::fa($order->id).' ثبت شد — مبلغ '.Fmt::money($order->total_amount)
+                    .($order->isBnpl() ? ' (پرداخت اقساطی با '.PaymentService::BNPL_GATEWAYS[(string) $order->bnpl_gateway].')' : ''),
+                subject: $order,
+                after: ['status' => 'pending', 'gateway' => $this->gateway],
+            );
 
-        AdminNotifier::notify(
-            'order.new',
-            'سفارش جدید 🛍️ '.Fmt::fa($order->id),
-            'مبلغ '.Fmt::money($order->total_amount).' — در انتظار پرداخت',
-            route('admin.orders.show', $order->id),
-            'bag',
-            $order,
-        );
+            AdminNotifier::notify(
+                'order.new',
+                'سفارش جدید 🛍️ '.Fmt::fa($order->id),
+                'مبلغ '.Fmt::money($order->total_amount).' — در انتظار پرداخت',
+                route('admin.orders.show', $order->id),
+                'bag',
+                $order,
+            );
+        }
 
         // Full page load (not wire:navigate) — the next response is the
         // gateway's redirection form, not a Livewire page.
@@ -1013,6 +1054,27 @@ class CheckoutPage extends Component
     }
 
     /**
+     * v0.42.0 — ONE request-cached query: the enabled BNPL opt-ins of
+     * every cart seller. bnplIssues (per gateway × shop) AND placeOrder's
+     * per-shop fee loop both read this map — the old flow ran a fresh
+     * SellerBnplSetting query per gateway × shop in EACH of them (3N
+     * extra queries on every checkout render).
+     *
+     * @return Collection<int, SellerBnplSetting>
+     */
+    public function getBnplOptinsProperty(): Collection
+    {
+        $sellerIds = $this->cartSellerIds();
+
+        return $sellerIds === []
+            ? collect()
+            : SellerBnplSetting::query()
+                ->whereIn('seller_id', $sellerIds)
+                ->where('enabled', true)
+                ->get();
+    }
+
+    /**
      * v0.32.0 — the per-gateway eligibility analysis of the CURRENT cart,
      * the single source of truth behind the section, the card chips, the
      * fee rows and the modal.
@@ -1040,11 +1102,11 @@ class CheckoutPage extends Component
             return [];
         }
 
-        // ONE query: the enabled opt-ins of every cart seller
-        $optins = SellerBnplSetting::query()
-            ->whereIn('seller_id', $sellerIds)
-            ->where('enabled', true)
-            ->get();
+        // ONE query: the enabled opt-ins of every cart seller (v0.42.0 —
+        // request-cached computed; bnplIssues AND placeOrder's fee loop
+        // both read this — the old code ran a fresh query per gateway ×
+        // shop in each of them)
+        $optins = $this->bnplOptins;
 
         // ONE query: which cart products their seller excluded (مستثنی)
         $excludedPairs = InstallmentExclusion::excludedPairs(
@@ -1061,11 +1123,16 @@ class CheckoutPage extends Component
 
             foreach ($this->shopGroups as $group) {
                 $sellerId = $group['shop']?->seller_id;
-                $in = $sellerId !== null && $optins->contains(
-                    fn (SellerBnplSetting $row): bool => $row->seller_id === (int) $sellerId && $row->gateway === $gateway,
-                );
 
-                if ($in) {
+                // v0.42.0 — single in-memory lookup (was: contains() here
+                // PLUS one fresh DB query per shop inside bnplFeeForShop)
+                $optin = $sellerId !== null
+                    ? $optins->first(
+                        fn (SellerBnplSetting $row): bool => $row->seller_id === (int) $sellerId && $row->gateway === $gateway,
+                    )
+                    : null;
+
+                if ($optin !== null) {
                     // the shop opted in — only its NON-excluded lines ride
                     $eligibleLines = $group['items']->filter(
                         fn ($item): bool => ! in_array($sellerId.':'.$item->product?->id, $excludedPairs, true),
@@ -1073,7 +1140,7 @@ class CheckoutPage extends Component
 
                     $groupEligible = (int) $eligibleLines->sum(fn ($item) => $item->lineTotal());
                     $eligibleSubtotal += $groupEligible;
-                    $feeTotal += PaymentService::bnplFeeForShop($gateway, (int) $sellerId, $groupEligible);
+                    $feeTotal += $optin->feeFor($groupEligible);
 
                     // the excluded lines get NAMED in the modal
                     $group['items']
@@ -1228,6 +1295,7 @@ class CheckoutPage extends Component
             $this->bnplIssues,
             $this->bnplGateways,
             $this->bnplFees,
+            $this->bnplOptins,
         );
     }
 

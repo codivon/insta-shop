@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\AdminNotifier;
+use App\Support\Checkout\StockShortageException;
 use App\Support\Fmt;
 use App\Support\IranCalendar;
 use App\Support\JDate;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 #[Fillable([
@@ -22,6 +25,7 @@ use Illuminate\Support\Facades\DB;
     'gateway', 'gateway_ref', 'receipt_ref', 'paid_at',
     'shipment_status', 'tracking_code', 'shipment_status_at',
     'bnpl_gateway', 'bnpl_fee', 'bnpl_fees',
+    'stock_reserved_at', 'idempotency_token',
 ])]
 class Order extends Model
 {
@@ -42,9 +46,48 @@ class Order extends Model
             'commissions' => 'array',
             'paid_at' => 'datetime',
             'shipment_status_at' => 'datetime',
+            'stock_reserved_at' => 'datetime',
             'bnpl_fee' => 'integer',
             'bnpl_fees' => 'array',
         ];
+    }
+
+    /* ─────────────────── Concurrency helper (v0.42.0) ─────────────── */
+
+    /**
+     * Run a checkout-critical transaction with a bounded retry on
+     * TRANSIENT lock errors.
+     *
+     * On MySQL, InnoDB deadlocks (SQLSTATE 40001) are already retried by
+     * the framework; this net additionally covers SQLite's «database is
+     * locked» (HY000 / driver error 5 — the dev/demo database serializes
+     * ALL writers at the file level) and MySQL's lock-wait timeout, so a
+     * losing concurrent buyer surfaces the INTENDED StockShortageException
+     * (or re-reads the winner's order) instead of an opaque driver error.
+     *
+     * Every retry starts from a fully rolled-back state (DB::transaction
+     * guarantees that) — nothing ever double-applies.
+     */
+    private static function withLockRetry(callable $fn, int $times = 3): mixed
+    {
+        $attempt = 0;
+
+        while (true) {
+            try {
+                return $fn();
+            } catch (QueryException $e) {
+                $transient = str_contains($e->getMessage(), 'database is locked')
+                    || str_contains($e->getMessage(), 'Lock wait timeout exceeded')
+                    || str_contains($e->getMessage(), 'Deadlock found when trying to get lock');
+
+                if (! $transient || $attempt >= $times) {
+                    throw $e;
+                }
+
+                usleep(150000 * ($attempt + 1)); // 150ms / 300ms / 450ms
+                $attempt++;
+            }
+        }
     }
 
     /* ─────────────────────────── Relations ─────────────────────────── */
@@ -70,9 +113,18 @@ class Order extends Model
     /**
      * Build a pending order from the customer's cart.
      * Only published & in-stock lines are taken (per-variant stock when a
-     * variant was picked); quantities are capped to the current stock and
-     * the picked combination is snapshotted (id + human label).
+     * variant was picked) and an over-stock line is a HARD REJECTION (see
+     * below); the picked combination is snapshotted (id + human label).
      * Returns null when nothing is purchasable.
+     *
+     * v0.42.0 — $idempotencyToken: the server-side double-submit guard.
+     * The token is minted once per checkout component instance and rides
+     * every placeOrder() call; a double-clicked «پرداخت» (or a re-fired
+     * Livewire request) serializes on this UNIQUE key and re-uses the SAME
+     * pending order — the old flow minted a second pending order, claimed
+     * a second discount use and kept both «ادامه پرداخت» paths alive.
+     * $newlyCreated (by-ref) tells the caller whether notifications/logs
+     * should fire at all.
      *
      * $checkout carries the checkout decisions:
      *   gateway        → chosen payment gateway key
@@ -90,8 +142,10 @@ class Order extends Model
      *   bnpl_fee     → Σ bnpl_fees — rides the PRODUCTS total (never the
      *                  shipping, client request)
      */
-    public static function createFromCart(Customer $customer, array $delivery, string $gateway, array $checkout = []): ?self
+    public static function createFromCart(Customer $customer, array $delivery, string $gateway, array $checkout = [], ?string $idempotencyToken = null, ?bool &$newlyCreated = null): ?self
     {
+        $newlyCreated = true;
+
         $cart = $customer->cart;
 
         if (! $cart) {
@@ -102,15 +156,32 @@ class Order extends Model
             ->filter(fn ($item) => $item->product
                 && $item->product->status === 'published'
                 && self::lineStock($item) > 0)
-            ->map(fn ($item) => [
-                'shop_id' => $item->product->shop_id,
-                'product_id' => $item->product->id,
-                'product_name' => $item->product->name,
-                'variant_id' => (int) $item->variant_id,
-                'variant_label' => $item->variant_id > 0 ? $item->variant?->label() : null,
-                'unit_price' => $item->unitPrice(),
-                'quantity' => min((int) $item->quantity, self::lineStock($item)),
-            ])
+            ->map(function ($item) {
+                $stock = self::lineStock($item);
+                $requested = (int) $item->quantity;
+
+                /*
+                 * v0.42.0 — the old code SILENTLY capped the ordered
+                 * quantity to the shelf (min(qty, stock)) and the customer
+                 * paid for fewer units than they clicked without ever
+                 * being told. Reaching here means the shelf drained between
+                 * the cart edits and checkout — reject with a clear Persian
+                 * message instead of mutating the order under the customer.
+                 */
+                if ($requested > $stock) {
+                    throw StockShortageException::forLine($item->product->name, $stock);
+                }
+
+                return [
+                    'shop_id' => $item->product->shop_id,
+                    'product_id' => $item->product->id,
+                    'product_name' => $item->product->name,
+                    'variant_id' => (int) $item->variant_id,
+                    'variant_label' => $item->variant_id > 0 ? $item->variant?->label() : null,
+                    'unit_price' => $item->unitPrice(),
+                    'quantity' => $requested,
+                ];
+            })
             ->values();
 
         if ($lines->isEmpty()) {
@@ -139,85 +210,134 @@ class Order extends Model
 
         $bnplFeeTotal = array_sum($bnplFees);
 
-        $order = DB::transaction(function () use ($customer, $delivery, $gateway, $lines, $shipping, $discount, $discountAmount, $bnplGateway, $bnplFees, $bnplFeeTotal, $checkout) {
+        $created = true;
+
+        try {
             /*
-             * SECURITY (v0.21.0): the discount is CLAIMED atomically while
-             * holding the discount row lock. The old code blindly did
-             * increment('used_count') after the checkout-time evaluation —
-             * N concurrent placeOrder calls all evaluated BEFORE any of
-             * them committed, so a code with quantity=1 / quantity_per_user=1
-             * could yield N discounted orders. Every creator now serializes
-             * on the row lock and the caps are re-checked under it; a lost
-             * claim simply drops the discount (order proceeds undiscounted).
+             * NOTE: the flag rides the RETURN VALUE (not a &captured
+             * variable) — arrow functions capture outer variables BY VALUE,
+             * so a mutation inside the closure would never reach the caller.
              */
-            $claimedDiscount = null;
+            [$order, $created] = self::withLockRetry(fn () => DB::transaction(function () use ($customer, $delivery, $gateway, $lines, $shipping, $discount, $discountAmount, $bnplGateway, $bnplFees, $bnplFeeTotal, $checkout, $idempotencyToken) {
+                /*
+                 * v0.42.0 — double-submit idempotency FIRST (before any side
+                 * effect): the unique token either resolves to the order the
+                 * racing request already created (re-used untouched — no
+                 * second discount claim, no second insert) or falls through
+                 * to the regular creation below. The DB-level unique index
+                 * backstops the tiny check-then-insert window: the loser of
+                 * the race gets a UniqueConstraintViolationException, re-reads
+                 * the winner's row OUTSIDE the failed transaction and returns
+                 * it exactly like an early hit.
+                 */
+                if ($idempotencyToken !== null && $idempotencyToken !== '') {
+                    $existing = static::query()
+                        ->where('idempotency_token', $idempotencyToken)
+                        ->first();
 
-            if ($discount instanceof Discount) {
-                $locked = Discount::query()->whereKey($discount->id)->lockForUpdate()->first();
-
-                $stillValid = $locked !== null
-                    && $locked->published
-                    && ($locked->starts_at === null || ! now()->lt($locked->starts_at))
-                    && ($locked->ends_at === null || ! now()->gt($locked->ends_at))
-                    && ($locked->quantity <= 0 || $locked->used_count < $locked->quantity);
-
-                // per-user quota — re-checked UNDER the row lock (all creators
-                // for this code serialize here, so the count below sees the
-                // previous creator's committed order row → no per-user race)
-                if ($stillValid && $locked->quantity_per_user > 0) {
-                    $used = static::query()
-                        ->where('customer_id', $customer->id)
-                        ->whereIn('status', ['pending', 'paid'])
-                        ->where('discount_code', $locked->code)
-                        ->count();
-
-                    $stillValid = $used < $locked->quantity_per_user;
+                    if ($existing) {
+                        return [$existing, false];
+                    }
                 }
 
-                if ($stillValid) {
-                    $locked->increment('used_count');
-                    $claimedDiscount = $locked;
+                /*
+                 * SECURITY (v0.21.0): the discount is CLAIMED atomically while
+                 * holding the discount row lock. The old code blindly did
+                 * increment('used_count') after the checkout-time evaluation —
+                 * N concurrent placeOrder calls all evaluated BEFORE any of
+                 * them committed, so a code with quantity=1 / quantity_per_user=1
+                 * could yield N discounted orders. Every creator now serializes
+                 * on the row lock and the caps are re-checked under it; a lost
+                 * claim simply drops the discount (order proceeds undiscounted).
+                 */
+                $claimedDiscount = null;
+
+                if ($discount instanceof Discount) {
+                    $locked = Discount::query()->whereKey($discount->id)->lockForUpdate()->first();
+
+                    $stillValid = $locked !== null
+                        && $locked->published
+                        && ($locked->starts_at === null || ! now()->lt($locked->starts_at))
+                        && ($locked->ends_at === null || ! now()->gt($locked->ends_at))
+                        && ($locked->quantity <= 0 || $locked->used_count < $locked->quantity);
+
+                    // per-user quota — re-checked UNDER the row lock (all creators
+                    // for this code serialize here, so the count below sees the
+                    // previous creator's committed order row → no per-user race)
+                    if ($stillValid && $locked->quantity_per_user > 0) {
+                        $used = static::query()
+                            ->where('customer_id', $customer->id)
+                            ->whereIn('status', ['pending', 'paid'])
+                            ->where('discount_code', $locked->code)
+                            ->count();
+
+                        $stillValid = $used < $locked->quantity_per_user;
+                    }
+
+                    if ($stillValid) {
+                        $locked->increment('used_count');
+                        $claimedDiscount = $locked;
+                    }
                 }
-            }
 
-            $appliedAmount = $claimedDiscount !== null ? $discountAmount : 0;
+                $appliedAmount = $claimedDiscount !== null ? $discountAmount : 0;
 
-            $order = static::query()->create([
-                'customer_id' => $customer->id,
-                'status' => 'pending',
-                'total_amount' => max(0, (int) $lines->sum(fn ($line) => $line['unit_price'] * $line['quantity']) + $bnplFeeTotal + $shipping - $appliedAmount),
-                'shipping_cost' => $shipping,
-                'discount_amount' => $appliedAmount,
-                'discount_code' => $claimedDiscount?->code,
-                'shipments' => array_values((array) ($checkout['shipments'] ?? [])),
-                'items_count' => (int) $lines->sum('quantity'),
-                'receiver_name' => (string) $delivery['receiver_name'],
-                'delivery_phone' => (string) $delivery['delivery_phone'],
-                'delivery_address' => (string) $delivery['delivery_address'],
-                'postal_code' => $delivery['postal_code'] ?? null,
-                'gateway' => $gateway,
-                'bnpl_gateway' => $bnplGateway,
-                'bnpl_fees' => $bnplFees !== [] ? $bnplFees : null,
-                'bnpl_fee' => $bnplFeeTotal,
-            ]);
+                $order = static::query()->create([
+                    'customer_id' => $customer->id,
+                    'status' => 'pending',
+                    'total_amount' => max(0, (int) $lines->sum(fn ($line) => $line['unit_price'] * $line['quantity']) + $bnplFeeTotal + $shipping - $appliedAmount),
+                    'shipping_cost' => $shipping,
+                    'discount_amount' => $appliedAmount,
+                    'discount_code' => $claimedDiscount?->code,
+                    'shipments' => array_values((array) ($checkout['shipments'] ?? [])),
+                    'items_count' => (int) $lines->sum('quantity'),
+                    'receiver_name' => (string) $delivery['receiver_name'],
+                    'delivery_phone' => (string) $delivery['delivery_phone'],
+                    'delivery_address' => (string) $delivery['delivery_address'],
+                    'postal_code' => $delivery['postal_code'] ?? null,
+                    'gateway' => $gateway,
+                    'bnpl_gateway' => $bnplGateway,
+                    'bnpl_fees' => $bnplFees !== [] ? $bnplFees : null,
+                    'bnpl_fee' => $bnplFeeTotal,
+                    'idempotency_token' => $idempotencyToken !== null && $idempotencyToken !== '' ? $idempotencyToken : null,
+                ]);
 
-            $order->items()->createMany($lines->all());
-            $order->ensureShopShipments();
+                $order->items()->createMany($lines->all());
+                $order->ensureShopShipments();
 
-            return $order;
-        });
+                return [$order, true];
+            }));
+        } catch (UniqueConstraintViolationException) {
+            /*
+             * Two placeOrder() calls with the same token raced past the
+             * in-transaction check and both tried the INSERT — the unique
+             * index declared the winner. Re-read the winner's order and
+             * behave exactly like an early idempotency hit.
+             */
+            $created = false;
+
+            $order = static::query()
+                ->where('idempotency_token', (string) $idempotencyToken)
+                ->firstOrFail();
+        }
+
+        $newlyCreated = $created;
 
         // seller notifications AFTER the transaction (Web Push = HTTP calls
         // must never hold a DB write lock): «سفارش جدید شامل محصولات شما»
-        SellerNotifier::toShops(
-            $lines->pluck('shop_id')->all(),
-            'order.new',
-            'سفارش جدید '.Fmt::fa($order->id).' ثبت شد 🛍️',
-            Fmt::fa($lines->sum('quantity')).' قلم کالا از فروشگاه شما در این سفارش وجود دارد.',
-            route('seller.orders'),
-            'bag',
-            $order,
-        );
+        // — only for a REAL creation; a re-fired double-submit re-uses the
+        // same order and must not re-notify the sellers
+        if ($newlyCreated) {
+            SellerNotifier::toShops(
+                $lines->pluck('shop_id')->all(),
+                'order.new',
+                'سفارش جدید '.Fmt::fa($order->id).' ثبت شد 🛍️',
+                Fmt::fa($lines->sum('quantity')).' قلم کالا از فروشگاه شما در این سفارش وجود دارد.',
+                route('seller.orders'),
+                'bag',
+                $order,
+            );
+        }
 
         return $order;
     }
@@ -225,44 +345,75 @@ class Order extends Model
     /* ──────────────────────── State transitions ────────────────────── */
 
     /**
-     * Mark the order paid, decrement product stock and empty the cart.
+     * Mark the order paid, settle the stock and empty the cart.
      * Idempotent: only a pending order can be finalized (double callbacks
      * from the gateway are safely ignored).
+     *
+     * v0.42.0 — the stock now leaves the shelf at the payment hand-off
+     * (PaymentRedirect → reserveStockForPayment). When the order carries
+     * a reservation, this step only settles the paperwork; WITHOUT one
+     * (legacy rows / a direct verify) the conditional decrement happens
+     * here — FAIL-CLOSED: a decrement that touches ZERO rows (someone
+     * else bought the last unit while we were at the gateway) throws and
+     * rolls the whole transaction back, so the order is marked failed by
+     * the caller instead of being sold goods that never left the shelf
+     * (the old code ignored the affected-row count and still marked the
+     * order paid — money taken, stock untouched, seller credited).
+     *
+     * The seller notification moved OUT of the transaction (Web Push =
+     * synchronous HTTPS fan-out per device and must never hold the
+     * order/product/wallet row locks — the create path already followed
+     * this rule; the finalize path now does too).
      */
     public function finalizePaid(string $receiptRef): bool
     {
-        return (bool) DB::transaction(function () use ($receiptRef) {
+        [$paid, $shopIds] = self::withLockRetry(fn () => DB::transaction(function () use ($receiptRef) {
             $order = static::query()->whereKey($this->id)->lockForUpdate()->first();
 
             if (! $order || $order->status !== 'pending') {
-                return false;
+                return [false, []];
             }
 
-            foreach ($order->items as $item) {
-                if ($item->variant_id > 0) {
-                    ProductVariant::query()
-                        ->whereKey($item->variant_id)
-                        ->where('stock', '>=', $item->quantity)
-                        ->decrement('stock', $item->quantity);
-                } else {
-                    Product::query()
-                        ->whereKey($item->product_id)
-                        ->where('stock', '>=', $item->quantity)
-                        ->decrement('stock', $item->quantity);
+            $reserved = $order->stock_reserved_at !== null;
+
+            if (! $reserved) {
+                foreach ($order->items as $item) {
+                    $taken = $item->variant_id > 0
+                        ? ProductVariant::query()
+                            ->whereKey($item->variant_id)
+                            ->where('stock', '>=', $item->quantity)
+                            ->decrement('stock', $item->quantity)
+                        : Product::query()
+                            ->whereKey($item->product_id)
+                            ->where('stock', '>=', $item->quantity)
+                            ->decrement('stock', $item->quantity);
+
+                    // SECURITY: the decrement MUST have actually happened —
+                    // a zero-row update means the shelf is empty; the
+                    // transaction rolls back and the caller marks the
+                    // order failed (فروش سرِ موجودی خالی ممنوع).
+                    if ($taken === 0) {
+                        $left = $item->variant_id > 0
+                            ? (int) (ProductVariant::query()->whereKey($item->variant_id)->value('stock') ?? 0)
+                            : (int) (Product::query()->whereKey($item->product_id)->value('stock') ?? 0);
+
+                        throw StockShortageException::forLine($item->product_name, $left);
+                    }
                 }
+
+                // Variant items drained per-variant stock → refresh the
+                // denormalized product price/stock aggregates once per
+                // affected product.
+                $order->items
+                    ->filter(fn ($item) => $item->variant_id > 0)
+                    ->map(fn ($item) => $item->product_id)
+                    ->unique()
+                    ->each(function ($productId) {
+                        $product = Product::query()->find($productId);
+
+                        $product?->syncAggregates();
+                    });
             }
-
-            // Variant items drain per-variant stock → refresh the denormalized
-            // product price/stock aggregates once per affected product.
-            $order->items
-                ->filter(fn ($item) => $item->variant_id > 0)
-                ->map(fn ($item) => $item->product_id)
-                ->unique()
-                ->each(function ($productId) {
-                    $product = Product::query()->find($productId);
-
-                    $product?->syncAggregates();
-                });
 
             $order->forceFill([
                 'status' => 'paid',
@@ -275,19 +426,122 @@ class Order extends Model
             // seller wallets: credit each shop's share of this paid order
             WalletService::creditOrder($order);
 
+            return [true, $order->items->pluck('shop_id')->all()];
+        }));
+
+        if ($paid) {
             // notify every shop's seller: «پرداخت شد — آماده پردازش/ارسال»
             SellerNotifier::toShops(
-                $order->items->pluck('shop_id')->all(),
+                $shopIds,
                 'order.paid',
-                'پرداخت سفارش '.Fmt::fa($order->id).' موفق شد ✅',
-                'مبلغ '.Fmt::money($order->total_amount).' پرداخت شد — سفارش آماده پردازش و ارسال است.',
+                'پرداخت سفارش '.Fmt::fa($this->id).' موفق شد ✅',
+                'مبلغ '.Fmt::money($this->total_amount).' پرداخت شد — سفارش آماده پردازش و ارسال است.',
                 route('seller.orders'),
                 'circle-check',
-                $order,
+                $this,
             );
+        }
 
-            return true;
-        });
+        return $paid;
+    }
+
+    /**
+     * v0.42.0 — take the ordered stock off the shelf at the payment
+     * hand-off (payment.go), BEFORE the customer reaches the gateway.
+     * This is the anti-oversell choke point: «۱ عدد مانده و دو نفر همزمان
+     * روی پرداخت کلیک کردند» now serializes on the product/variant row
+     * through the conditional decrement — exactly ONE of them takes the
+     * unit; the loser's transaction rolls back and surfaces a clear
+     * Persian error (StockShortageException) instead of both paying for
+     * goods that never existed.
+     *
+     * Idempotent: a re-entered payment.go (double tab, «ادامه پرداخت»)
+     * sees the reservation stamp and skips. Every non-paid exit releases
+     * the reservation back through markFailed (verify failure, gateway
+     * error, the stale-pending reaper) — an abandoned checkout can never
+     * hold stock hostage.
+     */
+    public function reserveStockForPayment(): void
+    {
+        self::withLockRetry(fn () => DB::transaction(function () {
+            $order = static::query()->whereKey($this->id)->lockForUpdate()->first();
+
+            if (! $order || $order->status !== 'pending' || $order->stock_reserved_at !== null) {
+                return; // already settled or already reserved
+            }
+
+            foreach ($order->items()->with(['product', 'variant'])->get() as $item) {
+                $product = $item->product;
+
+                // Downloadable goods are never stock-limited.
+                if ($product && $product->type === Product::TYPE_DOWNLOADABLE) {
+                    continue;
+                }
+
+                // defence in depth: the shelf may have gone stale between
+                // checkout and this redirect (unpublished / combination gone)
+                if (! $product || $product->status !== 'published') {
+                    throw StockShortageException::forLine($item->product_name, 0);
+                }
+
+                if ($item->variant_id > 0) {
+                    if ($item->variant && $item->variant->status !== 'active') {
+                        throw StockShortageException::forLine($item->product_name, 0);
+                    }
+
+                    $taken = ProductVariant::query()
+                        ->whereKey($item->variant_id)
+                        ->where('stock', '>=', $item->quantity)
+                        ->decrement('stock', $item->quantity);
+                } else {
+                    $taken = Product::query()
+                        ->whereKey($item->product_id)
+                        ->where('stock', '>=', $item->quantity)
+                        ->decrement('stock', $item->quantity);
+                }
+
+                if ($taken === 0) {
+                    $left = $item->variant_id > 0
+                        ? (int) (ProductVariant::query()->whereKey($item->variant_id)->value('stock') ?? 0)
+                        : (int) (Product::query()->whereKey($item->product_id)->value('stock') ?? 0);
+
+                    throw StockShortageException::forLine($item->product_name, $left);
+                }
+            }
+
+            // Variant lines drained per-variant stock → refresh the
+            // denormalized product aggregates once per affected product.
+            $order->items()->get()
+                ->filter(fn ($item) => $item->variant_id > 0)
+                ->map(fn ($item) => $item->product_id)
+                ->unique()
+                ->each(fn ($productId) => Product::query()->find($productId)?->syncAggregates());
+
+            $order->forceFill(['stock_reserved_at' => now()])->save();
+        }));
+    }
+
+    /**
+     * Return a pending order's RESERVED stock to the shelf (the companion
+     * of reserveStockForPayment). Runs inside the caller's row-locked
+     * transaction (markFailed) — the caller also clears the stamp.
+     */
+    private function releaseReservedStock(): void
+    {
+        $items = $this->items()->get();
+
+        foreach ($items as $item) {
+            if ($item->variant_id > 0) {
+                ProductVariant::query()->whereKey($item->variant_id)->increment('stock', $item->quantity);
+            } elseif ($item->product_id) {
+                Product::query()->whereKey($item->product_id)->increment('stock', $item->quantity);
+            }
+        }
+
+        $items->filter(fn ($item) => $item->variant_id > 0)
+            ->map(fn ($item) => $item->product_id)
+            ->unique()
+            ->each(fn ($productId) => Product::query()->find($productId)?->syncAggregates());
     }
 
     /**
@@ -302,7 +556,7 @@ class Order extends Model
      */
     public function markFailed(): bool
     {
-        return (bool) DB::transaction(function () {
+        return (bool) self::withLockRetry(fn () => DB::transaction(function () {
             $fresh = static::query()->whereKey($this->id)->lockForUpdate()->first();
 
             if (! $fresh || $fresh->status !== 'pending') {
@@ -310,6 +564,19 @@ class Order extends Model
             }
 
             $fresh->forceFill(['status' => 'failed'])->save();
+
+            /*
+             * v0.42.0 — release the stock reservation taken at the payment
+             * hand-off: every non-paid exit (verify failure, gateway error,
+             * the stale-pending reaper) must put the goods back on the
+             * shelf, or an abandoned checkout would hold stock hostage
+             * until someone manually cleans up.
+             */
+            if ($fresh->stock_reserved_at !== null) {
+                $fresh->releaseReservedStock();
+
+                $fresh->forceFill(['stock_reserved_at' => null])->save();
+            }
 
             if ((string) $fresh->discount_code !== '') {
                 Discount::query()
@@ -319,7 +586,7 @@ class Order extends Model
             }
 
             return true;
-        });
+        }));
     }
 
     /* ──────────────────────────── Helpers ──────────────────────────── */
@@ -570,18 +837,31 @@ class Order extends Model
                 $payout = max(0, (int) $shipment->items_total - ($seller?->commissionFor((int) $shipment->items_total) ?? 0));
 
                 if ($payout > 0) {
+                    /*
+                     * v0.42.0 — the payout decrement is now floor-guarded
+                     * under a wallet row lock: two concurrent slice
+                     * cancellations (or an already-withdrawn balance) must
+                     * never drive the seller's wallet negative — clamp to
+                     * what the wallet actually holds.
+                     */
                     $wallet = Wallet::ensureForSeller((int) $shop->seller_id);
-                    $wallet->decrement('balance', $payout);
+                    $wallet = Wallet::query()->whereKey($wallet->id)->lockForUpdate()->first() ?? $wallet;
 
-                    WalletTransaction::query()->create([
-                        'wallet_id' => $wallet->id,
-                        'type' => WalletTransaction::TYPE_WITHDRAWAL,
-                        'amount' => $payout,
-                        'commission' => 0,
-                        'status' => WalletTransaction::STATUS_DONE,
-                        'order_id' => $this->id,
-                        'description' => 'لغو سهم فروشگاه از سفارش #'.WalletService::orderCode($this).' — بازگشت وجه به مشتری',
-                    ]);
+                    $payBack = min($payout, max(0, (int) $wallet->balance));
+
+                    if ($payBack > 0) {
+                        $wallet->forceFill(['balance' => (int) $wallet->balance - $payBack])->save();
+
+                        WalletTransaction::query()->create([
+                            'wallet_id' => $wallet->id,
+                            'type' => WalletTransaction::TYPE_WITHDRAWAL,
+                            'amount' => $payBack,
+                            'commission' => 0,
+                            'status' => WalletTransaction::STATUS_DONE,
+                            'order_id' => $this->id,
+                            'description' => 'لغو سهم فروشگاه از سفارش #'.WalletService::orderCode($this).' — بازگشت وجه به مشتری',
+                        ]);
+                    }
                 }
             }
         });

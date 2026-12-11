@@ -16,7 +16,9 @@ use App\Models\Story;
 use App\Support\Seo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -105,6 +107,20 @@ class Home extends Component
     /** Quick add-to-cart straight from the product card (guests included). */
     public function addToCart(int $productId): void
     {
+        /*
+         * v0.42.0 — flood guard (guest-writable write per hit — same
+         * contract as ProductShow::addToCart).
+         */
+        $throttleKey = 'cart-add:'.(string) request()->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 120)) {
+            $this->dispatch('home-toast', message: 'تعداد درخواست‌ها بیش از حد مجاز است — کمی بعد دوباره تلاش کنید.');
+
+            return;
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
         $product = $this->publicProductQuery()->whereKey($productId)->first();
 
         if (! $product) {
@@ -434,14 +450,44 @@ class Home extends Component
 
     public function getShopsProperty(): Collection
     {
-        $shops = Shop::query()
-            ->publiclyVisible()
-            ->withCount(['publishedProducts as products_count'])
-            ->with('seller:id,instagram_username') // storefrontHandle() per card — avoids a lazy seller query per shop
-            ->latest()
-            ->get();
+        /*
+         * v0.42.0 — the shop list rides a 60s snapshot (was: a fresh,
+         * UNBOUNDED shop query on every render AND on every debounced
+         * search keystroke — with thousands of shops the #1 traffic page
+         * would stream an ever-growing SELECT + payload per keypress).
+         *
+         * Only the ID ORDER is cached — config/cache.php keeps
+         * `serializable_classes => false` (framework gadget-chain
+         * hardening), so model objects can NEVER survive a cache
+         * round-trip (they come back as __PHP_Incomplete_Class). The
+         * bounded whereIn re-fetch keeps every render O(snapshot size)
+         * on the PRIMARY KEY with the eager loads intact.
+         */
+        $orderedIds = Cache::remember('shop:home:order:v1', 60, function () {
+            return $this->sortShopsByBoost(
+                Shop::query()
+                    ->publiclyVisible()
+                    ->withCount(['publishedProducts as products_count'])
+                    ->with('seller:id,instagram_username') // storefrontHandle() per card
+                    ->get()
+            )->pluck('id')->all();
+        });
 
-        return $this->sortShopsByBoost($shops);
+        if ($orderedIds === []) {
+            return collect();
+        }
+
+        $shops = Shop::query()
+            ->whereIn('id', $orderedIds)
+            ->withCount(['publishedProducts as products_count'])
+            ->with('seller:id,instagram_username')
+            ->get()
+            ->keyBy('id');
+
+        return collect($orderedIds)
+            ->map(fn ($id) => $shops->get($id))
+            ->filter()
+            ->values();
     }
 
     public function getProductsProperty(): Collection
