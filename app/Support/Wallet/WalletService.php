@@ -3,7 +3,7 @@
 namespace App\Support\Wallet;
 
 use App\Models\Order;
-use App\Models\OrderItem;
+use App\Models\OrderShipment;
 use App\Models\Seller;
 use App\Models\Shop;
 use App\Models\Wallet;
@@ -19,12 +19,17 @@ use Illuminate\Support\Facades\DB;
  * Wallet ledger service.
  *
  * A paid order credits every shop that has items in it — AFTER deducting
- * the platform commission (batch 80):
- *   • base = that shop's goods total (unit_price × quantity) — the
- *     shipping cost and the discount code are NEVER part of the base;
+ * the platform commission (batch 80, multi-vendor settlement wave):
+ *   • the authoritative per-shop base is the shop's order_shipments SLICE:
+ *     goodsNet   = max(0, slice.items_total − slice.discount_amount)
+ *     shipping   = slice.shipping_cost (پس‌کرایه slices are 0 by construction
+ *                  — the seller collects that cash on delivery, never here)
+ *     commission = seller->commissionFor(goodsNet) — applies to the goods
+ *                  AFTER discount ONLY, never on the shipping;
+ *     payout     = max(0, goodsNet + shipping − commission);
  *   • the SELLER's own commission override (percent|fixed) wins, else the
  *     global default from settings («تنظیمات فروشگاه‌ها»);
- *   • the deposit report states exactly how much commission was cut.
+ *   • the deposit report states exactly how each component was derived.
  * Withdrawals reserve the balance immediately (pending); rejecting a
  * withdrawal refunds it.
  */
@@ -57,26 +62,38 @@ final class WalletService
             return;
         }
 
-        // Query OrderItem DIRECTLY — the Order::items() relation appends
-        // orderBy('id') which would inject "ORDER BY id" into this GROUP BY
-        // aggregate and crash under MySQL 8's ONLY_FULL_GROUP_BY
-        // (SQLSTATE[42000] 1055: "Expression #1 of ORDER BY clause is not
-        // in GROUP BY clause"). Aggregates must never inherit the
-        // relation's default ordering.
-        $shares = OrderItem::query()
+        /*
+         * The per-shop settlement slices are the single source of truth.
+         * Order::createFromCart runs ensureShopShipments INSIDE the creation
+         * transaction, so every paid order already owns its slices; the
+         * call below is a cheap write-if-missing reconciliation that only
+         * ever fires for legacy rows (steady state = one indexed EXISTS).
+         */
+        $order->ensureShopShipments();
+
+        $slices = OrderShipment::query()
             ->where('order_id', $order->id)
-            ->selectRaw('shop_id, SUM(unit_price * quantity) as total')
-            ->groupBy('shop_id')
+            ->whereNotNull('shop_id')
             ->get();
 
         $snapshot = [];
         $split = (bool) $order->split_payment;
 
-        foreach ($shares as $share) {
-            $shopId = (int) $share->shop_id;
-            $itemsTotal = max(0, (int) $share->total);
+        foreach ($slices as $slice) {
+            $shopId = (int) $slice->shop_id;
 
-            // order_items carry shop_id — wallets belong to the seller
+            /*
+             * THE settlement formula (multi-vendor wave):
+             *   goodsNet   = max(0, items_total − discount_amount)
+             *   shipping   = slice shipping (POD slices are 0 by construction)
+             *   commission = commissionFor(goodsNet) — goods AFTER discount
+             *                only, never on the shipping
+             *   payout     = max(0, goodsNet + shipping − commission)
+             */
+            $goodsNet = max(0, (int) $slice->items_total - (int) $slice->discount_amount);
+            $shipping = max(0, (int) $slice->shipping_cost);
+
+            // order_shipments carry shop_id — wallets belong to the seller
             $shop = Shop::query()->find($shopId);
 
             if (! $shop || ! $shop->seller_id) {
@@ -89,13 +106,18 @@ final class WalletService
             $seller = Seller::query()->find($sellerId);
 
             [$commissionType, $commissionValue] = $seller?->resolvedCommission() ?? ['percent', 0];
-            $commission = $itemsTotal > 0 && $seller ? $seller->commissionFor($itemsTotal) : 0;
-            $payout = max(0, $itemsTotal - $commission);
+            $commission = $goodsNet > 0 && $seller ? $seller->commissionFor($goodsNet) : 0;
+            $payout = max(0, $goodsNet + $shipping - $commission);
 
             $snapshot[] = [
                 'shop_id' => $shopId,
                 'shop_name' => (string) ($shop->name ?? ''),
-                'items_total' => $itemsTotal,
+                'items_total' => (int) $slice->items_total,
+                // multi-vendor wave — component breakdown (additive keys;
+                // every pre-existing key keeps its meaning for old rows)
+                'discount_amount' => (int) $slice->discount_amount,
+                'shipping_cost' => $shipping,
+                'commission_base' => $goodsNet,
                 'commission_type' => $commissionType,
                 'commission_value' => (int) $commissionValue,
                 'commission_amount' => $commission,
@@ -125,9 +147,8 @@ final class WalletService
                     $sellerId,
                     'wallet.deposit',
                     'واریز مستقیم به حساب شما 💳 '.Fmt::money($payout),
-                    'سهم فروش از سفارش #'.self::orderCode($order).' (کالا: '.Fmt::money($itemsTotal)
-                        .($commission > 0 ? ' — کمیسیون: '.Fmt::money($commission) : '')
-                        .') مستقیماً از درگاه پرداخت به '.$destination.' واریز شد.',
+                    self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue)
+                        .' — مستقیماً از درگاه پرداخت به '.$destination.' واریز شد.',
                     route('seller.orders'),
                     'wallet',
                 );
@@ -155,7 +176,7 @@ final class WalletService
                 'commission' => $commission,
                 'status' => WalletTransaction::STATUS_DONE,
                 'order_id' => $order->id,
-                'description' => self::depositDescription($order, $itemsTotal, $commission, $commissionType, $commissionValue),
+                'description' => self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue),
             ]);
 
             // seller notification: «واریز به کیف پول»
@@ -163,7 +184,7 @@ final class WalletService
                 $sellerId,
                 'wallet.deposit',
                 'واریز به کیف پول 💰 '.Fmt::money($payout),
-                self::depositDescription($order, $itemsTotal, $commission, $commissionType, $commissionValue),
+                self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue),
                 route('seller.wallet'),
                 'wallet',
             );
@@ -175,11 +196,16 @@ final class WalletService
         }
     }
 
-    /** Deposit report text — must state the deducted commission explicitly. */
-    private static function depositDescription(Order $order, int $itemsTotal, int $commission, string $type, int $value): string
+    /**
+     * Deposit report text — states the FULL breakdown explicitly:
+     * goods (raw slice total) − discount + shipping − commission.
+     */
+    private static function depositDescription(Order $order, int $itemsTotal, int $discount, int $shipping, int $commission, string $type, int $value): string
     {
         $code = self::orderCode($order);
-        $base = 'سهم فروش از سفارش #'.$code.' — کالا: '.Fmt::money($itemsTotal);
+        $base = 'سهم فروش از سفارش #'.$code.' — کالا: '.Fmt::money($itemsTotal)
+            .' − تخفیف: '.Fmt::money($discount)
+            .' + ارسال: '.Fmt::money($shipping);
 
         if ($commission <= 0) {
             return $base.' — بدون کمیسیون';

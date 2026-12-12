@@ -4,7 +4,7 @@ namespace App\Support\Payments;
 
 use App\Models\BnplSettlement;
 use App\Models\Order;
-use App\Models\OrderItem;
+use App\Models\OrderShipment;
 use App\Models\Seller;
 use App\Models\Shop;
 use App\Models\Wallet;
@@ -29,11 +29,15 @@ use Illuminate\Support\Carbon;
  * deposited by the daily `bnpl:settle` cron (on the gateway's configured
  * settlement day) or by the admin's manual «واریز دستی».
  *
- * Money math per shop (identical base to WalletService):
- *   amount = items_total + bnpl_fee(seller's own surcharge) − commission(items_total)
+ * Money math per shop (identical base to WalletService — multi-vendor
+ * settlement wave): the per-shop base is the order_shipments SLICE —
+ *   goodsNet   = max(0, slice.items_total − slice.discount_amount)
+ *   shipping   = slice.shipping_cost (پس‌کرایه slices are 0 by construction)
+ *   commission = commissionFor(goodsNet) — goods AFTER discount only,
+ *                never on the shipping
+ *   amount     = max(0, goodsNet + shipping + bnpl_fee − commission)
  * — the fee compensates the seller for the installment sale and is NEVER
- * commissioned; the shipping stays with the platform exactly like direct
- * gateways.
+ * commissioned; it rides on top exactly like the shipping.
  */
 final class BnplSettlements
 {
@@ -46,10 +50,13 @@ final class BnplSettlements
      */
     public static function createForOrder(Order $order): void
     {
-        $shares = OrderItem::query()
+        // the per-shop settlement slices are the single source of truth
+        // (created at order creation — this only backfills legacy rows)
+        $order->ensureShopShipments();
+
+        $slices = OrderShipment::query()
             ->where('order_id', $order->id)
-            ->selectRaw('shop_id, SUM(unit_price * quantity) as total')
-            ->groupBy('shop_id')
+            ->whereNotNull('shop_id')
             ->get();
 
         $gateway = (string) $order->bnpl_gateway;
@@ -57,9 +64,9 @@ final class BnplSettlements
         $paidAt = $order->paid_at ?? now();
         $snapshot = [];
 
-        foreach ($shares as $share) {
-            $shopId = (int) $share->shop_id;
-            $itemsTotal = max(0, (int) $share->total);
+        foreach ($slices as $slice) {
+            $shopId = (int) $slice->shop_id;
+            $itemsTotal = max(0, (int) $slice->items_total);
 
             $shop = Shop::query()->find($shopId);
 
@@ -82,9 +89,15 @@ final class BnplSettlements
             /** @var Seller|null $seller */
             $seller = Seller::query()->find($sellerId);
 
+            // same settlement formula as WalletService::creditOrder — the
+            // discount lands on ONE shop's slice and the shipping is paid
+            // to the seller on top of the goods-after-discount
+            $goodsNet = max(0, $itemsTotal - (int) $slice->discount_amount);
+            $shipping = max(0, (int) $slice->shipping_cost);
+
             [$commissionType, $commissionValue] = $seller?->resolvedCommission() ?? ['percent', 0];
-            $commission = $itemsTotal > 0 && $seller ? $seller->commissionFor($itemsTotal) : 0;
-            $amount = max(0, $itemsTotal + $fee - $commission);
+            $commission = $goodsNet > 0 && $seller ? $seller->commissionFor($goodsNet) : 0;
+            $amount = max(0, $goodsNet + $shipping + $fee - $commission);
 
             $settlement = BnplSettlement::query()->create([
                 'order_id' => $order->id,
@@ -103,6 +116,10 @@ final class BnplSettlements
                 'shop_id' => $shopId,
                 'shop_name' => (string) ($shop->name ?? ''),
                 'items_total' => $itemsTotal,
+                // multi-vendor wave — component breakdown (additive keys)
+                'discount_amount' => (int) $slice->discount_amount,
+                'shipping_cost' => $shipping,
+                'commission_base' => $goodsNet,
                 'commission_type' => $commissionType,
                 'commission_value' => (int) $commissionValue,
                 'commission_amount' => $commission,

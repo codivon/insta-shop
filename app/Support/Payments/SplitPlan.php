@@ -4,7 +4,7 @@ namespace App\Support\Payments;
 
 use App\Models\BankCard;
 use App\Models\Order;
-use App\Models\OrderItem;
+use App\Models\OrderShipment;
 use App\Models\Seller;
 use App\Models\Setting;
 use App\Models\Shop;
@@ -109,12 +109,17 @@ final class SplitPlan
      * seller's share is credited to the in-app wallet after verification
      * (WalletService::creditOrder).
      *
-     * Share rules mirror WalletService exactly: base = goods total
-     * (unit_price × quantity), commission = seller override (else global
-     * default), payout = base − commission. Shipping cost and discount
-     * codes never enter the base and stay with the platform.
+     * Share rules mirror WalletService EXACTLY (multi-vendor settlement
+     * wave): the per-shop base is the order_shipments slice —
+     *   goodsNet   = max(0, slice.items_total − slice.discount_amount)
+     *   shipping   = slice.shipping_cost (پس‌کرایه slices are 0 by
+     *                construction — the seller collects that cash himself)
+     *   commission = seller override (else global default) applied to the
+     *                goods AFTER discount ONLY, never on the shipping
+     *   payout     = max(0, goodsNet + shipping − commission)
+     * These shares become the gateway's split destinations.
      *
-     * @return array{gateway: string, shares: list<array{shop_id: int, shop_name: string, seller_id: int, destination: string, amount: int, items_total: int}>}|null
+     * @return array{gateway: string, shares: list<array{shop_id: int, shop_name: string, seller_id: int, destination: string, amount: int, items_total: int, discount_amount: int, shipping_cost: int}>}|null
      */
     public static function forOrder(Order $order, string $gateway): ?array
     {
@@ -123,20 +128,19 @@ final class SplitPlan
         }
 
         /*
-         * Direct query — the Order::items() relation appends orderBy('id')
-         * which would poison the GROUP BY aggregate under MySQL 8's
-         * ONLY_FULL_GROUP_BY (same trap WalletService documents).
+         * The per-shop settlement slices are the single source of truth
+         * (created inside Order::createFromCart → ensureShopShipments) —
+         * they already carry each shop's discount share and shipping cost.
          */
-        $shares = OrderItem::query()
+        $slices = OrderShipment::query()
             ->where('order_id', $order->id)
-            ->selectRaw('shop_id, SUM(unit_price * quantity) as total')
-            ->groupBy('shop_id')
+            ->whereNotNull('shop_id')
             ->get();
 
         $plan = [];
 
-        foreach ($shares as $share) {
-            $shop = Shop::query()->find((int) $share->shop_id);
+        foreach ($slices as $slice) {
+            $shop = Shop::query()->find((int) $slice->shop_id);
 
             if (! $shop || ! $shop->seller_id) {
                 return null; // orphan shop — whole order takes the wallet path
@@ -156,9 +160,10 @@ final class SplitPlan
                 return null;
             }
 
-            $itemsTotal = max(0, (int) $share->total);
-            $commission = $itemsTotal > 0 && $seller ? $seller->commissionFor($itemsTotal) : 0;
-            $payout = max(0, $itemsTotal - $commission);
+            $goodsNet = max(0, (int) $slice->items_total - (int) $slice->discount_amount);
+            $shipping = max(0, (int) $slice->shipping_cost);
+            $commission = $goodsNet > 0 ? $seller->commissionFor($goodsNet) : 0;
+            $payout = max(0, $goodsNet + $shipping - $commission);
 
             if ($payout <= 0) {
                 continue; // commission swallows the whole share — nothing to split
@@ -182,7 +187,9 @@ final class SplitPlan
                 'seller_id' => (int) $seller->id,
                 'destination' => $destination,
                 'amount' => $payout,
-                'items_total' => $itemsTotal,
+                'items_total' => (int) $slice->items_total,
+                'discount_amount' => (int) $slice->discount_amount,
+                'shipping_cost' => $shipping,
             ];
         }
 

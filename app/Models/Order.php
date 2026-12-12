@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\AdminNotifier;
+use App\Support\Checkout\DiscountEvaluator;
 use App\Support\Checkout\StockShortageException;
 use App\Support\Fmt;
 use App\Support\IranCalendar;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 
 #[Fillable([
     'customer_id', 'status', 'total_amount', 'items_count',
-    'shipping_cost', 'discount_amount', 'discount_code', 'shipments', 'commissions',
+    'shipping_cost', 'discount_amount', 'discount_code', 'discount_shop_id', 'shipments', 'commissions',
     'receiver_name', 'delivery_phone', 'delivery_address', 'postal_code',
     'gateway', 'gateway_ref', 'receipt_ref', 'paid_at',
     'shipment_status', 'tracking_code', 'shipment_status_at',
@@ -40,6 +41,7 @@ class Order extends Model
             'total_amount' => 'integer',
             'shipping_cost' => 'integer',
             'discount_amount' => 'integer',
+            'discount_shop_id' => 'integer',
             'items_count' => 'integer',
             'split_payment' => 'boolean',
             'shipments' => 'array',
@@ -131,7 +133,10 @@ class Order extends Model
      *   shipments      → [{shop_id, carrier_id, carrier_title, cost}]
      *   shipping_cost  → sum of the chosen carriers' online costs
      *   discount       → ?Discount applied (its used_count is bumped here)
-     *   discount_amount→ computed discount in Toman
+     *   discount_amount→ checkout-time discount estimate — NEVER trusted:
+     *                    the authoritative amount is recomputed under the
+     *                    discount row lock against the discount's own shop
+     *                    cart lines (multi-vendor settlement wave)
      */
     /**
      * v0.30.0 — BNPL payload of $checkout (درگاه‌های اقساطی):
@@ -152,10 +157,12 @@ class Order extends Model
             return null;
         }
 
-        $lines = $cart->items()->with(['product', 'variant'])->get()
+        $cartLines = $cart->items()->with(['product', 'variant'])->get()
             ->filter(fn ($item) => $item->product
                 && $item->product->status === 'published'
-                && self::lineStock($item) > 0)
+                && self::lineStock($item) > 0);
+
+        $lines = $cartLines
             ->map(function ($item) {
                 $stock = self::lineStock($item);
                 $requested = (int) $item->quantity;
@@ -190,9 +197,6 @@ class Order extends Model
 
         $shipping = max(0, (int) ($checkout['shipping_cost'] ?? 0));
         $discount = $checkout['discount'] ?? null;
-        $discountAmount = $discount instanceof Discount
-            ? max(0, (int) ($checkout['discount_amount'] ?? 0))
-            : 0;
 
         /* v0.30.0 — the installment surcharge (validated server-side by the
          * caller): only a KNOWN BNPL gateway carries it, the per-shop map
@@ -218,7 +222,7 @@ class Order extends Model
              * variable) — arrow functions capture outer variables BY VALUE,
              * so a mutation inside the closure would never reach the caller.
              */
-            [$order, $created] = self::withLockRetry(fn () => DB::transaction(function () use ($customer, $delivery, $gateway, $lines, $shipping, $discount, $discountAmount, $bnplGateway, $bnplFees, $bnplFeeTotal, $checkout, $idempotencyToken) {
+            [$order, $created] = self::withLockRetry(fn () => DB::transaction(function () use ($customer, $delivery, $gateway, $lines, $cartLines, $shipping, $discount, $bnplGateway, $bnplFees, $bnplFeeTotal, $checkout, $idempotencyToken) {
                 /*
                  * v0.42.0 — double-submit idempotency FIRST (before any side
                  * effect): the unique token either resolves to the order the
@@ -251,6 +255,7 @@ class Order extends Model
                  * claim simply drops the discount (order proceeds undiscounted).
                  */
                 $claimedDiscount = null;
+                $appliedAmount = 0;
 
                 if ($discount instanceof Discount) {
                     $locked = Discount::query()->whereKey($discount->id)->lockForUpdate()->first();
@@ -275,12 +280,36 @@ class Order extends Model
                     }
 
                     if ($stillValid) {
-                        $locked->increment('used_count');
-                        $claimedDiscount = $locked;
+                        /*
+                         * SECURITY (multi-vendor settlement wave): the
+                         * caller-passed discount_amount is NEVER trusted.
+                         * The authoritative amount is recomputed HERE, under
+                         * the discount row lock, by re-running the evaluator
+                         * against ONLY the discount's own shop's cart lines
+                         * — the same scoping the checkout page uses. A stale
+                         * or tampered caller value can never inflate the
+                         * order's discount (and a code whose shop's lines
+                         * drifted below the minimum simply drops, with its
+                         * quota claim released).
+                         */
+                        $shopLines = $cartLines
+                            ->filter(fn ($item) => $item->product && (int) $item->product->shop_id === (int) $locked->shop_id)
+                            ->values();
+
+                        [$revalidated, $recomputedAmount] = DiscountEvaluator::evaluate($locked, $customer, $shopLines);
+
+                        if ($revalidated) {
+                            $locked->increment('used_count');
+                            $claimedDiscount = $locked;
+                            $appliedAmount = max(0, (int) $recomputedAmount);
+                        } else {
+                            // the shop's lines no longer qualify under the
+                            // lock — order proceeds undiscounted, the claim
+                            // is released so no quota is burned
+                            $locked->decrement('used_count');
+                        }
                     }
                 }
-
-                $appliedAmount = $claimedDiscount !== null ? $discountAmount : 0;
 
                 $order = static::query()->create([
                     'customer_id' => $customer->id,
@@ -289,6 +318,7 @@ class Order extends Model
                     'shipping_cost' => $shipping,
                     'discount_amount' => $appliedAmount,
                     'discount_code' => $claimedDiscount?->code,
+                    'discount_shop_id' => $claimedDiscount?->shop_id,
                     'shipments' => array_values((array) ($checkout['shipments'] ?? [])),
                     'items_count' => (int) $lines->sum('quantity'),
                     'receiver_name' => (string) $delivery['receiver_name'],
@@ -672,6 +702,14 @@ class Order extends Model
 
         $grand = max(1, (int) $shares->sum('items_total'));
 
+        /*
+         * Multi-vendor settlement wave — the discount's shop takes 100% of
+         * the order discount on ITS slice; every other shop's slice pays
+         * full price. Legacy rows (discount_code set but discount_shop_id
+         * NULL — pre-backfill data) keep the old proportional spread.
+         */
+        $discountShopId = $this->discount_shop_id !== null ? (int) $this->discount_shop_id : null;
+
         foreach ($shares as $share) {
             $shopId = (int) $share->shop_id;
 
@@ -701,8 +739,11 @@ class Order extends Model
                 }
             }
 
-            // proportional share of the order-level discount code
-            $discount = (int) floor(((int) $this->discount_amount) * ((int) $share->items_total) / $grand);
+            // the discount's shop carries the WHOLE code discount (legacy
+            // rows without discount_shop_id keep the proportional spread)
+            $discount = $discountShopId !== null
+                ? ($shopId === $discountShopId ? (int) $this->discount_amount : 0)
+                : (int) floor(((int) $this->discount_amount) * ((int) $share->items_total) / $grand);
             $itemsTotal = max(0, (int) $share->items_total);
 
             OrderShipment::query()->create([
@@ -850,12 +891,28 @@ class Order extends Model
                 'shipment_status_at' => now(),
             ])->save();
 
-            // 3) seller wallet pays back the credited payout for this slice
+            // 3) seller wallet pays back the credited payout for this slice —
+            // the persisted settlement snapshot (orders.commissions, written
+            // by WalletService::creditOrder) is the source of truth for what
+            // was ACTUALLY credited; a missing row falls back to the current
+            // payout formula (goods − discount + shipping − commission)
             $shop = Shop::query()->find($shopId);
 
             if ($shop && $shop->seller_id) {
                 $seller = Seller::query()->find($shop->seller_id);
-                $payout = max(0, (int) $shipment->items_total - ($seller?->commissionFor((int) $shipment->items_total) ?? 0));
+
+                $snapshotRow = collect((array) $this->commissions)
+                    ->first(fn ($row) => (int) ($row['shop_id'] ?? 0) === $shopId);
+
+                $payout = $snapshotRow !== null && array_key_exists('payout', $snapshotRow)
+                    ? max(0, (int) $snapshotRow['payout'])
+                    : null;
+
+                if ($payout === null) {
+                    $goodsNet = max(0, (int) $shipment->items_total - (int) $shipment->discount_amount);
+                    $commission = $seller?->commissionFor($goodsNet) ?? 0;
+                    $payout = max(0, $goodsNet + (int) $shipment->shipping_cost - $commission);
+                }
 
                 if ($payout > 0) {
                     /*

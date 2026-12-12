@@ -13,9 +13,12 @@ use Illuminate\Support\Collection;
 /**
  * Evaluates a discount code against one shop's cart lines.
  *
- * Kept side-effect free: checkout calls evaluate() for the live summary
- * and again inside Order::createFromCart (which is the place that
- * increments used_count).
+ * Kept side-effect free: checkout calls evaluate() for the live summary,
+ * and Order::createFromCart calls it AGAIN inside the discount-claim
+ * transaction (under the discount row lock) to recompute the
+ * AUTHORITATIVE amount — the caller-passed discount_amount is never
+ * trusted, only this recomputation lands on the order. createFromCart is
+ * also the place that increments used_count.
  */
 class DiscountEvaluator
 {

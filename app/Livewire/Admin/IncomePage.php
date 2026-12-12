@@ -97,6 +97,11 @@ class IncomePage extends Component
                     'shop_id' => (int) ($row['shop_id'] ?? 0),
                     'shop_name' => (string) ($row['shop_name'] ?? '—'),
                     'items_total' => (int) ($row['items_total'] ?? 0),
+                    // multi-vendor settlement wave — component breakdown;
+                    // legacy snapshot rows simply read 0/absent and render bare
+                    'discount' => (int) ($row['discount_amount'] ?? 0),
+                    'shipping' => (int) ($row['shipping_cost'] ?? 0),
+                    'goods_net' => (int) ($row['commission_base'] ?? 0),
                     'type' => (string) ($row['commission_type'] ?? 'percent'),
                     'value' => (int) ($row['commission_value'] ?? 0),
                     'commission' => (int) ($row['commission_amount'] ?? 0),

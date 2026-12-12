@@ -173,7 +173,17 @@
                                         {{ $row->shop_name }}
                                     </span>
                                 </td>
-                                <td class="px-3 py-3.5 text-xs font-bold">{{ \App\Support\Fmt::money($row->items_total) }}</td>
+                                <td class="px-3 py-3.5 text-xs font-bold">
+                                    {{ \App\Support\Fmt::money($row->items_total) }}
+                                    {{-- موج تسویهٔ چندفروشندگی: جزئیات مبنای کمیسیون (کالا خالص / ارسال) — سفارش‌های قدیمی بدون این کلیدها خالی می‌مانند --}}
+                                    @if ($row->discount > 0 || $row->shipping > 0)
+                                        <span class="block text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                            @if ($row->discount > 0)کالا خالص: {{ \App\Support\Fmt::money($row->goods_net) }}@endif
+                                            @if ($row->discount > 0 && $row->shipping > 0) · @endif
+                                            @if ($row->shipping > 0)ارسال: {{ \App\Support\Fmt::money($row->shipping) }}@endif
+                                        </span>
+                                    @endif
+                                </td>
                                 <td class="px-3 py-3.5 text-[11px]">
                                     @if ($row->type === 'fixed')
                                         <span class="rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">مبلغ ثابت</span>

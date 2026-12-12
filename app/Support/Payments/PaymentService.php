@@ -763,7 +763,9 @@ class PaymentService
         }
 
         // per-shop cart lines: items + the shop's BNPL fee + its shipping −
-        // its proportional discount share (sums to orders.total_amount)
+        // its discount share (the discount's shop carries 100% of it —
+        // SAME attribution as order_shipments — so Σ totals ==
+        // orders.total_amount; legacy NULL rows keep the proportional spread)
         $carts = self::bnplCartLines($order);
 
         if ($gateway === 'snapppay') {
@@ -821,8 +823,13 @@ class PaymentService
     /**
      * Per-shop lines of a BNPL order for the gateway payloads — each cart
      * carries its goods total, the shop's installment surcharge (orders
-     * .bnpl_fees map), its shipping share and its proportional discount
-     * share, so Σ cart totals == orders.total_amount exactly.
+     * .bnpl_fees map), its shipping share and its discount share, so Σ cart
+     * totals == orders.total_amount exactly.
+     *
+     * The discount rides the SAME attribution as Order::ensureShopShipments:
+     * 100% of orders.discount_amount lands on the discount_shop_id's shop
+     * line (the customer is charged full price everywhere else); legacy rows
+     * with a NULL discount_shop_id keep the old proportional spread.
      *
      * @return list<array{shop_id: int, shop_name: string, items_total: int, fee: int, shipping: int, discount: int, total: int, items: list<array{id: int, name: string, count: int, amount: int, category: string}>}>
      */
@@ -836,9 +843,14 @@ class PaymentService
         $fees = (array) ($order->bnpl_fees ?? []);
         $grand = max(1, (int) $lines->sum(fn ($line) => $line->unit_price * $line->quantity));
 
+        // the discount's shop takes the WHOLE code discount off ITS gateway
+        // line (legacy rows without discount_shop_id keep the proportional
+        // spread) — mirrors Order::ensureShopShipments exactly
+        $discountShopId = $order->discount_shop_id !== null ? (int) $order->discount_shop_id : null;
+
         return $lines
             ->groupBy('shop_id')
-            ->map(function ($shopLines, $shopId) use ($fees, $grand, $order): array {
+            ->map(function ($shopLines, $shopId) use ($fees, $grand, $order, $discountShopId): array {
                 $itemsTotal = (int) $shopLines->sum(fn ($line) => $line->unit_price * $line->quantity);
                 $fee = (int) ($fees[(string) $shopId] ?? $fees[(int) $shopId] ?? 0);
 
@@ -852,7 +864,9 @@ class PaymentService
                     }
                 }
 
-                $discount = (int) floor(((int) $order->discount_amount) * $itemsTotal / $grand);
+                $discount = $discountShopId !== null
+                    ? ($shopId === $discountShopId ? (int) $order->discount_amount : 0)
+                    : (int) floor(((int) $order->discount_amount) * $itemsTotal / $grand);
                 $shop = $shopLines->first()?->product?->shop;
 
                 $items = $shopLines->map(static fn ($line): array => [

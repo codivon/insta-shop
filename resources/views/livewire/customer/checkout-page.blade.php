@@ -370,7 +370,7 @@
                                     </span>
                                     <span class="min-w-0">
                                         <span class="block truncate font-mono text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300" dir="ltr">{{ mb_strtoupper(trim($discountCode)) }}</span>
-                                        <span class="block text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::money($discountAmount) }} تومان تخفیف اعمال شد</span>
+                                        <span class="block text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::money($discountAmount) }} تخفیف اعمال شد</span>
                                         <span class="mt-0.5 block text-[9px] font-bold text-emerald-600/80 dark:text-emerald-400/80">
                                             @if ($this->discountShop)
                                                 فقط برای محصولات فروشگاه «{{ $this->discountShop->name }}»
