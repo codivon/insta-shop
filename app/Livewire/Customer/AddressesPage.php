@@ -9,17 +9,36 @@ use App\Models\Province;
 use App\Support\Fmt;
 use App\Support\Phone;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
- * «آدرس‌های من» — the customer address book (batch 73).
+ * «آدرس‌های من» — the customer address book — static shell (v0.42 batch 2-b).
  *
- * Fields per the spec: عنوان، گیرنده، شماره همراه، استان/شهر، نشانی،
- * کد پستی، پلاک، واحد. Exactly ONE default address («پیش‌فرض») —
- * when the book holds a single row it becomes default automatically.
- * Checkout opens the same modal flow via «تغییر آدرس».
+ * NOT #[Lazy]: the SHELL (header, intro card, «آدرس جدید» button, the
+ * create/edit modal with its FULL province/city form and the delete confirm)
+ * renders inline with the page HTML — client rule: «موارد ثابت هایی که گفتم
+ * اول کار باید لود بشه». The form needs the provinces list, so it stays
+ * here. The addresses LIST is a separate #[Lazy] child: AddressesList, which
+ * streams in behind a same-height skeleton.
+ *
+ * Bridges (no orphaned pairs):
+ *  • child → parent : AddressesList's card buttons dispatch
+ *    'customer-address-make-default' / 'customer-address-edit' /
+ *    'customer-address-delete' (#[On] below) — the actions + modals live
+ *    here.
+ *  • parent → child : after saveAddress() / makeDefault() / deleteAddress()
+ *    this shell dispatches 'customer-addresses-changed' → the child
+ *    re-queries its list (the old single-render covered it).
+ *
+ * PERF: provinces are cached as PLAIN ARRAYS for an hour — geo data is
+ * static and this computed runs on every wire update of the shell. The app
+ * cache unserializes with serializable_classes=false (config/cache.php), so
+ * Eloquent models/Collections must never cross a cache round-trip →
+ * ->get([...])->toArray() (same rule as HomeStats chart rows).
  */
 #[Layout('layouts.customer-slot')]
 class AddressesPage extends Component
@@ -102,6 +121,8 @@ class AddressesPage extends Component
         $this->showModal = true;
     }
 
+    /** The #[Lazy] AddressesList child's «ویرایش» button → open the modal here. */
+    #[On('customer-address-edit')]
     public function openEditModal(int $id): void
     {
         $address = $this->findAddress($id);
@@ -146,7 +167,7 @@ class AddressesPage extends Component
         $this->postal_code = '';
         $this->plaque = '';
         $this->unit = '';
-        $this->is_default = $this->addresses->isEmpty(); // first address becomes default automatically
+        $this->is_default = ! $this->addressesExist; // first address becomes default automatically
     }
 
     /* ══════════ persistence ══════════ */
@@ -195,6 +216,10 @@ class AddressesPage extends Component
 
         $this->closeAddModal();
 
+        // the list lives in the #[Lazy] AddressesList child now — tell it
+        // to re-query (the old single-render covered it)
+        $this->dispatch('customer-addresses-changed');
+
         $this->dispatch('addresses-toast', message: $wasEditing
             ? 'آدرس به‌روزرسانی شد. ✅'
             : 'آدرس جدید ذخیره شد. ✅');
@@ -227,6 +252,8 @@ class AddressesPage extends Component
         }
     }
 
+    /** The #[Lazy] AddressesList child's «پیش‌فرض کن» button. */
+    #[On('customer-address-make-default')]
     public function makeDefault(int $id): void
     {
         $customer = auth('customer')->user();
@@ -239,9 +266,13 @@ class AddressesPage extends Component
         CustomerAddress::query()->where('customer_id', $customer->id)->update(['is_default' => false]);
         $address->forceFill(['is_default' => true])->save();
 
+        $this->dispatch('customer-addresses-changed');
+
         $this->dispatch('addresses-toast', message: 'این آدرس پیش‌فرض شد. ✅');
     }
 
+    /** The #[Lazy] AddressesList child's «حذف» button → confirm modal here. */
+    #[On('customer-address-delete')]
     public function askDelete(int $id): void
     {
         $this->confirmDeleteId = $id;
@@ -268,6 +299,8 @@ class AddressesPage extends Component
 
             $next?->forceFill(['is_default' => true])->save();
         }
+
+        $this->dispatch('customer-addresses-changed');
 
         $this->dispatch('addresses-toast', message: 'آدرس حذف شد.');
     }
@@ -317,18 +350,27 @@ class AddressesPage extends Component
 
     /* ══════════ computed data ══════════ */
 
-    public function getAddressesProperty(): Collection
+    /** Cheap existence probe for resetForm() — the LIST itself lives in the #[Lazy] AddressesList child. */
+    public function getAddressesExistProperty(): bool
     {
         $customerId = (int) auth('customer')->id();
 
         return $customerId > 0
-            ? CustomerAddress::query()->forCustomer($customerId)->get()
-            : collect();
+            ? CustomerAddress::query()->where('customer_id', $customerId)->exists()
+            : false;
     }
 
-    public function getProvincesProperty(): Collection
+    /**
+     * Cached as PLAIN ARRAYS (serializable_classes=false — models must not
+     * cross a cache round-trip). Display order kept as before (ordering, id).
+     */
+    public function getProvincesProperty(): array
     {
-        return Province::query()->orderBy('ordering')->orderBy('id')->get(['id', 'name']);
+        return Cache::remember('geo:provinces', 3600, fn () => Province::query()
+            ->orderBy('ordering')
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->toArray());
     }
 
     public function getCitiesProperty(): Collection
@@ -341,7 +383,6 @@ class AddressesPage extends Component
     public function render()
     {
         return view('livewire.customer.addresses-page', [
-            'addresses' => $this->addresses,
             'provinces' => $this->provinces,
             'cities' => $this->cities,
         ])->title('آدرس‌های من');

@@ -8,6 +8,18 @@ use App\Support\JDate;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
+/**
+ * Customer — «پروفایل من» — static shell (v0.42 batch 2-b).
+ *
+ * NOT lazy: the SHELL (identity card, name form, links menu, logout, about)
+ * renders inline with the page HTML — client rule: «موارد ثابت هایی که گفتم
+ * اول کار باید لود بشه». The 3 stat boxes are a separate #[Lazy] child:
+ * ProfileStats, which streams in behind a same-height skeleton and runs its
+ * own single withCount query (favorites/orders/cart.items).
+ *
+ * The «سفارش‌های من» row of the links menu keeps a lightweight orders count
+ * (one indexed COUNT) so the menu itself stays static and paints instantly.
+ */
 #[Layout('layouts.customer-slot')]
 class ProfilePage extends Component
 {
@@ -48,15 +60,10 @@ class ProfilePage extends Component
 
     // ── Computed data ────────────────────────────────────────────────
 
-    public function getStatsProperty(): array
+    /** Count for the «سفارش‌های من» menu row only — the 3 stat boxes live in the Lazy ProfileStats child. */
+    public function getOrdersCountProperty(): int
     {
-        $customer = $this->customer();
-
-        return [
-            'favorites' => $customer ? $customer->favorites()->count() : 0,
-            'cart' => $customer && $customer->cart ? $customer->cart->items()->count() : 0,
-            'orders' => $customer ? $customer->orders()->count() : 0,
-        ];
+        return (int) ($this->customer()?->orders()->count() ?? 0);
     }
 
     public function getJoinedAtProperty(): string
@@ -72,9 +79,19 @@ class ProfilePage extends Component
 
     public function render()
     {
+        $customer = $this->customer();
+
+        if (! $customer) {
+            // نشست منقضی روی مسیر update — ریدایرکت به ورود، نه TypeError
+            // (همان گارد صفحات فروشنده؛ mirror Seller\Support\TicketsPage).
+            $this->redirect(route('shop.login'), navigate: true);
+
+            return view('livewire.partials.customer-profile-stats-skeleton');
+        }
+
         return view('livewire.customer.profile-page', [
-            'customer' => $this->customer(),
-            'stats' => $this->stats,
+            'customer' => $customer,
+            'ordersCount' => $this->ordersCount,
             'joinedAt' => $this->joinedAt,
         ])->title('پروفایل');
     }

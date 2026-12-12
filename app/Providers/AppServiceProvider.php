@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Setting;
 use App\Support\SchemaReady;
 use App\Support\Sms\SmsManager;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 
@@ -32,6 +33,19 @@ class AppServiceProvider extends ServiceProvider
          * 191 chars × 4 bytes = 764 bytes → fits every engine.
          */
         Schema::defaultStringLength(191);
+
+        /*
+         * Wave-4 perf sweep — surface hidden N+1s: any Eloquent lazy load
+         * is logged with the model, relation and page URL so the log review
+         * can spot the query-eating relations the eager loads missed.
+         * Logging ONLY (never throwing): a violation must never break a
+         * live page — and production hosts stay silent entirely.
+         */
+        if (! app()->isProduction()) {
+            Model::handleLazyLoadingViolationUsing(function (Model $model, string $relation): void {
+                logger()->debug('lazy-loaded-relation', ['model' => $model::class, 'relation' => $relation, 'url' => request()?->fullUrl()]);
+            });
+        }
 
         /*
          * Runtime settings that must exist before any request is handled:

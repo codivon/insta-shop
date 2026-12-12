@@ -248,6 +248,7 @@ return array(
     'App\\Support\\Captcha' => $baseDir . '/app/Support/Captcha.php',
     'App\\Support\\CategoryTree' => $baseDir . '/app/Support/CategoryTree.php',
     'App\\Support\\Checkout\\DiscountEvaluator' => $baseDir . '/app/Support/Checkout/DiscountEvaluator.php',
+    'App\\Support\\Checkout\\StockShortageException' => $baseDir . '/app/Support/Checkout/StockShortageException.php',
     'App\\Support\\Color' => $baseDir . '/app/Support/Color.php',
     'App\\Support\\Csv' => $baseDir . '/app/Support/Csv.php',
     'App\\Support\\Database\\Concerns\\DefensiveMigration' => $baseDir . '/app/Support/Database/Concerns/DefensiveMigration.php',

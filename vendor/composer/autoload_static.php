@@ -865,6 +865,7 @@ class ComposerStaticInit47ee14daf1b2a8b40824511e79f00689
         'App\\Support\\Captcha' => __DIR__ . '/../..' . '/app/Support/Captcha.php',
         'App\\Support\\CategoryTree' => __DIR__ . '/../..' . '/app/Support/CategoryTree.php',
         'App\\Support\\Checkout\\DiscountEvaluator' => __DIR__ . '/../..' . '/app/Support/Checkout/DiscountEvaluator.php',
+        'App\\Support\\Checkout\\StockShortageException' => __DIR__ . '/../..' . '/app/Support/Checkout/StockShortageException.php',
         'App\\Support\\Color' => __DIR__ . '/../..' . '/app/Support/Color.php',
         'App\\Support\\Csv' => __DIR__ . '/../..' . '/app/Support/Csv.php',
         'App\\Support\\Database\\Concerns\\DefensiveMigration' => __DIR__ . '/../..' . '/app/Support/Database/Concerns/DefensiveMigration.php',

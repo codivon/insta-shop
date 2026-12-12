@@ -671,7 +671,14 @@ class ProductShow extends Component
             ->where('status', 'published')
             ->whereKeyNot($this->product->id)
             ->when($this->product->category_id, fn ($q) => $q->where('category_id', $this->product->category_id))
-            ->with(['mainImage'])
+            /*
+             * v0.42.0 wave-4 — every related card calls publicUrl() →
+             * Shop::storefrontHandle() → seller?->instagram_username.
+             * Without these eager loads each card lazy-loaded shop + seller
+             * (2 extra queries × up to 12 cards on the hottest public page).
+             * publicUrl() only needs the handles, so the columns stay lean.
+             */
+            ->with(['mainImage', 'shop:id,instagram_username,seller_id', 'shop.seller:id,instagram_username'])
             ->latest()
             ->limit(12)
             ->get();

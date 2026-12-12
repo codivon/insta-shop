@@ -88,12 +88,16 @@ window.addEventListener('cart-changed', (event) => {
 //                     EVERY Livewire request (commits included).
 //   2. .ip-busy     — the element that was actually clicked gets a busy
 //                     treatment (inline spinner + muted + inert) for the
-//                     duration of that request. R2-1: in the SELLER panel,
-//                     NAVIGATION anchors instead get .ip-busy-silent —
-//                     same blocking, NO spinner.
+//                     duration of that request. R2-1: in the SKELETON panels
+//                     (seller + customer), NAVIGATION anchors instead get
+//                     .ip-busy-silent — same blocking, NO spinner.
 //   3. #ip-navveil  — soft full-viewport veil while a wire:navigate page
-//                     transition fetches the next document (R2-1: SKIPPED
-//                     entirely in the seller panel).
+//                     transition fetches the next document (R2-1 + v0.42
+//                     batch 2-b: SKIPPED in the skeleton panels — seller AND
+//                     customer — because both paint their static chrome
+//                     instantly and lazy data islands stream in behind
+//                     same-height skeletons; the circular veil would fight
+//                     that. The admin panel keeps the veil).
 //
 // The DOM nodes are injected once from JS, so no layout file needs edits.
 // Snapshot-safe: wire:navigate stores the WHOLE <body> in the history
@@ -114,8 +118,8 @@ window.addEventListener('cart-changed', (event) => {
             veil.id = 'ip-navveil';
             veil.setAttribute('aria-hidden', 'true');
             /* R2-1: the .ip-navveil-spin icon is injected lazily in showVeil()
-               (only when the veil is actually shown) so seller sessions —
-               which never show the veil — never render it at all. */
+               (only when the veil is actually shown) so skeleton-panel
+               sessions — which never show the veil — never render it at all. */
             document.body.appendChild(veil);
         }
     };
@@ -128,14 +132,16 @@ window.addEventListener('cart-changed', (event) => {
         origin = e.target.closest('button, a, [role="button"], label, summary, [wire\\:click]') || null;
     }, { capture: true });
 
-    /* R2-1 (seller): NAVIGATION-anchor detection — a link that moves the
-       user to another page: an <a> carrying wire:navigate (the attribute
-       name may carry modifiers, e.g. wire:navigate.hover on the tab bar)
-       or any <a> inside a [data-ip-tabs] bar. These block SILENTLY in the
-       seller panel (no spinner); wire:click action buttons (save/filter…)
-       keep the normal spinner .ip-busy treatment. */
-    const isSellerNavAnchor = (el) => {
-        if (!el || document.documentElement.dataset.panel !== 'seller') return false;
+    /* R2-1 (skeleton panels): NAVIGATION-anchor detection — a link that
+       moves the user to another page: an <a> carrying wire:navigate (the
+       attribute name may carry modifiers, e.g. wire:navigate.hover on the
+       tab bar) or any <a> inside a [data-ip-tabs] bar. These block
+       SILENTLY in the skeleton panels — seller AND customer (v0.42 batch
+       2-b: customer pages now lazy-load their data islands too, so the
+       same treatment applies) — no spinner; wire:click action buttons
+       (save/filter…) keep the normal spinner .ip-busy treatment. */
+    const isSkeletonPanelAnchor = (el) => {
+        if (!el || !['seller', 'customer'].includes(document.documentElement.dataset.panel)) return false;
 
         const isNavigateLink = Array.from(el.attributes)
             .some((a) => a.name.startsWith('wire:navigate'));
@@ -157,11 +163,14 @@ window.addEventListener('cart-changed', (event) => {
     let veilTimer = null;
 
     const showVeil = () => {
-        /* R2-1: seller panel — NO circular veil on wire:navigate transitions
-           (the tapped link is silently blocked in the navigate handler
-           below). client: «وقتی روی یک لینک کلیک میشه، لودینگ دایره‌ای که
-           میچرخه را بردار» */
-        if (document.documentElement.dataset.panel === 'seller') {
+        /* R2-1 + v0.42 batch 2-b: skeleton panels (seller + customer) — NO
+           circular veil on wire:navigate transitions (the tapped link is
+           silently blocked in the navigate handler below; both panels paint
+           static chrome instantly and let data islands stream in behind
+           skeletons). client: «وقتی روی یک لینک کلیک میشه، لودینگ دایره‌ای که
+           میچرخه را بردار» + «پنل مشتری هم … موارد ثابت هایی که گفتم اول کار
+           باید لود بشه هم در این پنل اعمال کن» */
+        if (['seller', 'customer'].includes(document.documentElement.dataset.panel)) {
             return;
         }
 
@@ -169,7 +178,7 @@ window.addEventListener('cart-changed', (event) => {
 
         const veil = document.getElementById('ip-navveil');
 
-        // spin icon injected lazily — seller sessions never render it
+        // spin icon injected lazily — skeleton-panel sessions never render it
         if (!veil.querySelector('.ip-navveil-spin')) {
             veil.innerHTML = '<div class="ip-navveil-spin"></div>';
         }
@@ -193,8 +202,8 @@ window.addEventListener('cart-changed', (event) => {
             // the LAST pointerdown before this request wins the busy mark
             if (origin && origin.isConnected) {
                 origin.classList.add('ip-busy');
-                // R2-1: seller nav anchors block silently (no spinner)
-                if (isSellerNavAnchor(origin)) {
+                // R2-1: skeleton-panel nav anchors block silently (no spinner)
+                if (isSkeletonPanelAnchor(origin)) {
                     origin.classList.add('ip-busy-silent');
                 }
             }
@@ -210,13 +219,14 @@ window.addEventListener('cart-changed', (event) => {
             });
         });
 
-        // wire:navigate page transitions — R2-1: in the seller panel the
-        // tapped navigation link is silently BLOCKED (.ip-busy-silent —
-        // inert/muted, no spinner) and the veil is skipped entirely; every
-        // other panel keeps the veil exactly as before.
+        // wire:navigate page transitions — R2-1: in the skeleton panels
+        // (seller + customer) the tapped navigation link is silently BLOCKED
+        // (.ip-busy-silent — inert/muted, no spinner) and the veil is
+        // skipped entirely; every other panel (admin) keeps the veil exactly
+        // as before.
         document.addEventListener('livewire:navigate', () => {
-            if (document.documentElement.dataset.panel === 'seller') {
-                if (origin && origin.isConnected && isSellerNavAnchor(origin)) {
+            if (['seller', 'customer'].includes(document.documentElement.dataset.panel)) {
+                if (origin && origin.isConnected && isSkeletonPanelAnchor(origin)) {
                     origin.classList.add('ip-busy', 'ip-busy-silent');
 
                     // same hang/failure safety net the veil uses
@@ -226,7 +236,7 @@ window.addEventListener('cart-changed', (event) => {
 
                 origin = null; // consumed — lazy commits on the next page start clean
 
-                return; // showVeil() would early-return for seller anyway
+                return; // showVeil() early-returns for skeleton panels anyway
             }
 
             showVeil();

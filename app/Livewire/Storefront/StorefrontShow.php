@@ -109,7 +109,7 @@ class StorefrontShow extends Component
                         ->whereHas('seller', fn (Builder $s) => $s->whereRaw('lower(instagram_username) = ?', [$handle]))
                         ->orWhereRaw('lower(instagram_username) = ?', [$handle]);
                 })
-                ->with('seller:id,instagram_username') // isClosedForSubscription() + storefrontHandle()
+                ->with('seller:id,instagram_username,status') // FIX wave-4: isClosedForSubscription() reads seller.status via isPublic() — without it every subscription-ended shop 404'd instead of rendering the «اشتراک به پایان رسیده» page (storefrontHandle() needs the handle)
                 ->first();
 
             abort_if(! $shop, 404);
@@ -469,13 +469,19 @@ class StorefrontShow extends Component
             default => $query->latest(), // newest
         };
 
-        $total = $query->count();
+        /*
+         * v0.42.0 wave-4 — probe pagination: fetch perPage+1 rows and derive
+         * hasMore from the row count. The full COUNT(*) over the filtered
+         * set ran on EVERY render (search keystroke, sort chip, loadMore).
+         * Same hasMore semantics, one lightweight indexed query less.
+         */
+        $rows = $this->withThisShop($query->limit($this->perPage + 1)->get());
 
-        $rows = $this->withThisShop($query->limit($this->perPage)->get());
+        $this->hasMore = $rows->count() > $this->perPage;
 
-        $this->hasMore = $total > $this->perPage;
-
-        return $rows;
+        return $this->hasMore
+            ? $rows->slice(0, $this->perPage)->values()
+            : $rows;
     }
 
     /**
@@ -582,92 +588,161 @@ class StorefrontShow extends Component
     }
 
     /**
-     * Distinct values of ONE attribute title (e.g. «نسخه بلوتوث») across
-     * the shop's published products — the customer-facing options of a
-     * filter block. Titles are matched INSIDE every specification group,
+     * Values of EVERY spec-titled filter item in ONE query: title → sorted
+     * distinct non-empty values across the shop's published products.
+     *
+     * v0.42.0 wave-4 — the old specValues() re-SELECTed the specifications
+     * JSON of every published product PER BLOCK (one query × filter item);
+     * the whole index is now shaped from a single fetch of the same rows.
+     * Same semantics: titles are matched INSIDE every specification group,
      * so all 10 phones contribute their own bluetooth version.
+     *
+     * @return array<string, list<string>>
      */
-    public function specValues(string $specName): array
+    private function specValuesIndex(): array
     {
-        $name = trim($specName);
+        $needsSpecs = $this->publishedFilters
+            ->flatMap(fn (ShopFilter $filter) => $filter->items)
+            ->contains(fn (ShopFilterItem $item) => ! $item->isAttribute());
 
-        return $this->baseQuery()
-            ->get(['specifications'])
-            ->flatMap(fn ($product) => collect($product->specifications ?? []))
-            ->flatMap(fn ($group) => collect($group['items'] ?? []))
-            ->filter(fn ($item) => trim((string) ($item['title'] ?? '')) === $name)
-            ->pluck('value')
-            ->map(fn ($value) => trim((string) $value))
-            ->filter(fn ($value) => $value !== '')
-            ->unique()
-            ->sort()
-            ->values()
-            ->all();
+        if (! $needsSpecs) {
+            return [];
+        }
+
+        $index = [];
+
+        foreach ($this->baseQuery()->get(['specifications']) as $product) {
+            foreach (collect($product->specifications ?? []) as $group) {
+                foreach ((array) ($group['items'] ?? []) as $item) {
+                    $title = trim((string) ($item['title'] ?? ''));
+                    $value = trim((string) ($item['value'] ?? ''));
+
+                    if ($title === '' || $value === '') {
+                        continue;
+                    }
+
+                    $index[$title][$value] = true;
+                }
+            }
+        }
+
+        return array_map(
+            fn (array $values): array => collect($values)->keys()->sort()->values()->all(),
+            $index,
+        );
     }
 
     /**
-     * Distinct values of ONE shop attribute (ویژگی) as used on the shop's
-     * published products' active variants — the customer-facing options of
-     * an attribute filter block, plus the color hex per value when the
-     * attribute is رنگی.
+     * Values (+ color hexes) of EVERY attribute filter item in ONE query
+     * per data source: the attribute rows and the active-variant values of
+     * the shop's published products are batch-fetched for all attribute ids
+     * at once (the old attributeFilterData() ran two queries PER BLOCK).
+     *
+     * @return array<int, array{values: list<string>, colors: array<string, string>}>
      */
-    public function attributeFilterData(int $attributeId): array
+    private function attributeFilterDataMap(): array
     {
-        $attribute = ShopAttribute::query()
-            ->where('shop_id', $this->shop->id)
-            ->find($attributeId);
+        $attributeIds = $this->publishedFilters
+            ->flatMap(fn (ShopFilter $filter) => $filter->items)
+            ->filter(fn (ShopFilterItem $item) => $item->isAttribute())
+            ->map(fn (ShopFilterItem $item) => (int) $item->shop_attribute_id)
+            ->unique()
+            ->values();
 
-        if (! $attribute) {
-            return ['values' => [], 'colors' => []];
+        if ($attributeIds->isEmpty()) {
+            return [];
+        }
+
+        $attributes = ShopAttribute::query()
+            ->where('shop_id', $this->shop->id)
+            ->whereIn('id', $attributeIds)
+            ->get()
+            ->keyBy('id');
+
+        if ($attributes->isEmpty()) {
+            return [];
         }
 
         $rows = ProductVariantValue::query()
-            ->where('shop_attribute_id', $attributeId)
+            ->whereIn('shop_attribute_id', $attributeIds)
             ->whereHas('variant', fn ($q) => $q
                 ->where('status', 'active')
                 ->whereHas('product', fn ($p) => $p
                     ->where('shop_id', $this->shop->id)
                     ->where('status', 'published')))
             ->with('value:id,shop_attribute_id,value,color_hex')
-            ->get(['shop_attribute_value_id', 'value_text']);
+            ->get(['shop_attribute_id', 'shop_attribute_value_id', 'value_text'])
+            ->groupBy('shop_attribute_id');
 
-        $values = $rows
-            ->toBase() // Eloquent::unique() expects models — dedupe plain strings on the base collection
-            ->map(fn ($row) => trim((string) ($row->value_text ?: ($row->value->value ?? ''))))
-            ->filter()
-            ->unique()
-            ->sort()
-            ->values();
+        $map = [];
 
-        $colors = [];
+        foreach ($attributeIds as $attributeId) {
+            $attribute = $attributes->get($attributeId);
 
-        if ($attribute->type === 'color') {
-            foreach ($rows as $row) {
-                $preset = $row->value;
+            if (! $attribute) {
+                continue; // attributeFilterData() semantics: missing attribute → empty block
+            }
 
-                if ($row->value_text || ! $preset || ! $preset->color_hex) {
-                    continue;
-                }
+            $attributeRows = $rows->get($attributeId, collect());
 
-                $label = trim((string) $preset->value);
+            $values = $attributeRows
+                ->toBase() // dedupe plain strings on the base collection
+                ->map(fn ($row) => trim((string) ($row->value_text ?: ($row->value->value ?? ''))))
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
 
-                if ($label !== '') {
-                    $colors[$label] = $preset->color_hex;
+            $colors = [];
+
+            if ($attribute->type === 'color') {
+                foreach ($attributeRows as $row) {
+                    $preset = $row->value;
+
+                    if ($row->value_text || ! $preset || ! $preset->color_hex) {
+                        continue;
+                    }
+
+                    $label = trim((string) $preset->value);
+
+                    if ($label !== '') {
+                        $colors[$label] = $preset->color_hex;
+                    }
                 }
             }
+
+            $map[$attributeId] = ['values' => $values, 'colors' => $colors];
         }
 
-        return ['values' => $values->all(), 'colors' => $colors];
+        return $map;
     }
 
-    /** Filters × their values, prepared for the modal (with active-pick counts). */
+    /**
+     * Filters × their values, prepared for the modal (with active-pick counts).
+     *
+     * v0.42.0 wave-4 — the modal is the ONLY consumer that needs the VALUES,
+     * so render() materialises these ONLY while it is open (otherwise an
+     * empty collection rides to the blade — the «فیلترها» button keys off
+     * the cheap publishedFilters instead). The values themselves are shaped
+     * single-pass via specValuesIndex() + attributeFilterDataMap().
+     */
     public function getFilterBlocksProperty(): Collection
     {
-        return $this->publishedFilters->map(function (ShopFilter $filter) {
+        $filters = $this->publishedFilters;
+
+        if ($filters->isEmpty()) {
+            return collect();
+        }
+
+        $specIndex = $this->specValuesIndex();
+        $attributeData = $this->attributeFilterDataMap();
+
+        return $filters->map(function (ShopFilter $filter) use ($specIndex, $attributeData) {
             $blocks = $filter->items
-                ->map(function (ShopFilterItem $item) {
+                ->map(function (ShopFilterItem $item) use ($specIndex, $attributeData) {
                     if ($item->isAttribute()) {
-                        $data = $this->attributeFilterData((int) $item->shop_attribute_id);
+                        $data = $attributeData[(int) $item->shop_attribute_id] ?? ['values' => [], 'colors' => []];
 
                         if ($data['values'] === []) {
                             return null;
@@ -681,7 +756,7 @@ class StorefrontShow extends Component
                         ];
                     }
 
-                    $values = $this->specValues($item->spec_name);
+                    $values = $specIndex[trim((string) $item->spec_name)] ?? [];
 
                     if ($values === []) {
                         return null;
@@ -740,7 +815,14 @@ class StorefrontShow extends Component
             'favoriteIds' => $this->favoriteIds,
             'storefrontUrl' => $this->storefrontUrl,
             'cartCount' => $this->cartCount,
-            'filterBlocks' => $this->filterBlocks,
+            /*
+             * v0.42.0 wave-4 — the filter blocks cost their value queries;
+             * the modal is the only consumer that needs them, so they are
+             * materialised ONLY while it is open (the «فیلترها» button in
+             * the toolbar keys off the cheap publishedFilters instead).
+             */
+            'filterBlocks' => $this->showFilters ? $this->filterBlocks : collect(),
+            'publishedFilters' => $this->publishedFilters,
             'specPicksCount' => $this->specPicksCount,
             'storefrontStories' => $this->storefrontStories,
             'storefrontSeenIds' => $this->storefrontSeenIds,

@@ -23,6 +23,7 @@ use App\Support\IranCalendar;
 use App\Support\Payments\PaymentService;
 use App\Support\Phone;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -1007,9 +1008,21 @@ class CheckoutPage extends Component
 
         $discount = Discount::findActive(trim($this->discountCode));
 
-        return $discount?->shop_id
-            ? Shop::query()->find($discount->shop_id)
-            : null;
+        if (! $discount?->shop_id) {
+            return null;
+        }
+
+        /*
+         * v0.42.0 wave-4 — the shop is ALREADY inside the cart's shop
+         * groups (items eager-load product.shop:id,name,slug,seller_id),
+         * so resolve it in memory instead of a second query on every
+         * render. The DB fallback only fires for the rare code whose shop
+         * has no valid cart lines (no group to read from).
+         */
+        return $this->shopGroups
+            ->map(fn ($group) => $group['shop'])
+            ->firstWhere('id', (int) $discount->shop_id)
+            ?? Shop::query()->find((int) $discount->shop_id);
     }
 
     /** Payable = items + BNPL surcharge + online shipping − discount. */
@@ -1310,17 +1323,47 @@ class CheckoutPage extends Component
             ->all();
     }
 
-    /** Provinces/cities of the inline «افزودن آدرس» form. */
+    /**
+     * Provinces/cities of the inline «افزودن آدرس» form.
+     *
+     * v0.42.0 wave-4 — static geo lists that the address modal rebuilds on
+     * every render. They ride a 1-hour cache as PLAIN arrays (this
+     * project's cache store forbids objects: config/cache.php
+     * serializable_classes = false) and are re-hydrated to the select-row
+     * shape the blade consumes (->id / ->name) on the way out.
+     */
     public function getNewProvincesProperty(): Collection
     {
-        return Province::query()->orderBy('ordering')->orderBy('id')->get(['id', 'name']);
+        $provinces = Cache::remember('geo:provinces', 3600, fn (): array => Province::query()
+            ->orderBy('ordering')
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn (Province $province): array => ['id' => (int) $province->id, 'name' => (string) $province->name])
+            ->all());
+
+        return collect($provinces)->map(fn (array $row) => (object) $row);
     }
 
     public function getNewCitiesProperty(): Collection
     {
-        return $this->newProvinceId > 0
-            ? City::query()->where('province_id', $this->newProvinceId)->orderBy('ordering')->orderBy('id')->get(['id', 'name'])
-            : collect();
+        if ($this->newProvinceId < 1) {
+            return collect();
+        }
+
+        /*
+         * NOT a full-table fetch — the query is scoped to the picked
+         * province, so each list is cached under its own key (a full
+         * 'geo:cities' fetch would cache thousands of unused rows).
+         */
+        $cities = Cache::remember('geo:cities:'.$this->newProvinceId, 3600, fn (): array => City::query()
+            ->where('province_id', $this->newProvinceId)
+            ->orderBy('ordering')
+            ->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn (City $city): array => ['id' => (int) $city->id, 'name' => (string) $city->name])
+            ->all());
+
+        return collect($cities)->map(fn (array $row) => (object) $row);
     }
 
     public function render()

@@ -638,9 +638,30 @@ class Order extends Model
     /**
      * Make sure every shop that has items in this order owns an
      * order_shipments slice (legacy orders get backfilled lazily).
+     *
+     * v0.42.0 wave-4 — this runs on EVERY OrderDetailPage render (and the
+     * admin OrderShow), but it is a write-if-missing reconciliation that
+     * only ever ADDS slices: once every item shop owns one, the steady
+     * state can never regress (order items are immutable after payment).
+     * A single indexed EXISTS query decides that — the aggregate + write
+     * machinery below only fires when a slice is genuinely missing.
      */
     public function ensureShopShipments(): void
     {
+        $missing = OrderItem::query()
+            ->where('order_id', $this->id)
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw(1)
+                    ->from('order_shipments')
+                    ->whereColumn('order_shipments.order_id', 'order_items.order_id')
+                    ->whereColumn('order_shipments.shop_id', 'order_items.shop_id');
+            })
+            ->exists();
+
+        if (! $missing) {
+            return; // steady state: one cheap query, nothing else
+        }
+
         $existing = OrderShipment::query()->where('order_id', $this->id)->pluck('shop_id')->all();
 
         $shares = OrderItem::query()

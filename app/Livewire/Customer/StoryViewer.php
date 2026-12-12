@@ -32,6 +32,22 @@ class StoryViewer extends Component
 
     public string $commentBody = '';
 
+    /*
+     * PERF (v0.42.0) — per-request memo of the open shop's stories. open()/
+     * next()/prev() used to run a SEPARATE storyIds() pluck (same WHERE as
+     * the full fetch) AND then hit the `current` computed → the stories
+     * SELECT ran once per property access inside one action = 2 identical
+     * queries per tap. The ids now resolve from the already-loaded
+     * collection and this memo keeps every access within one action at
+     * exactly ONE query per tap-next. PRIVATE → never dehydrates (public
+     * properties ride the Livewire snapshot; privates stay process-local),
+     * so the memo is rebuilt fresh on each action request. close()/re-open
+     * on another shop invalidates it via the shopId guard below.
+     */
+    private ?Collection $storiesMemo = null;
+
+    private ?int $storiesMemoShopId = null;
+
     /* ── ربات‌گیر (v0.33.0): comments context ── */
     public string $captcha = '';
 
@@ -56,15 +72,23 @@ class StoryViewer extends Component
     #[On('open-stories')]
     public function open(int $shopId, int $startIndex = 0): void
     {
-        $ids = $this->storyIds($shopId);
+        $this->shopId = $shopId;
 
-        if ($ids === []) {
+        // PERF: ONE full fetch — the id list (old storyIds() pluck) and the
+        // per-story payload came from the SAME WHERE; ids now derive from the
+        // loaded collection (see getStoriesProperty memo).
+        $stories = $this->stories;
+
+        if ($stories->isEmpty()) {
+            // no visible stories for this shop → don't open (same as before:
+            // the viewer stays closed and shopId stays null)
+            $this->shopId = null;
+
             return;
         }
 
-        $this->shopId = $shopId;
         // per-story rings (storefront) open the viewer at the tapped story
-        $this->index = min(max(0, $startIndex), count($ids) - 1);
+        $this->index = min(max(0, $startIndex), $stories->count() - 1);
         $this->commentBody = '';
         $this->isOpen = true;
 
@@ -77,7 +101,7 @@ class StoryViewer extends Component
             return;
         }
 
-        if ($this->index + 1 >= count($this->storyIds((int) $this->shopId))) {
+        if ($this->index + 1 >= $this->stories->count()) {
             $this->close();
 
             return;
@@ -227,14 +251,23 @@ class StoryViewer extends Component
 
     // ── computed data ────────────────────────────────────────────────
 
-    /** Visible stories of the open shop, oldest → newest. */
+    /**
+     * Visible stories of the open shop, oldest → newest — memoized per
+     * (request, shopId) so markViewed()/render()/liked()/comments() reuse
+     * ONE query (was: fresh SELECT per computed access + a storyIds pluck
+     * beside it → 2 identical WHEREs per tap).
+     */
     public function getStoriesProperty(): Collection
     {
         if ($this->shopId === null) {
             return collect();
         }
 
-        return Story::query()
+        if ($this->storiesMemo !== null && $this->storiesMemoShopId === $this->shopId) {
+            return $this->storiesMemo;
+        }
+
+        $stories = Story::query()
             ->visible()
             ->ofPublicShops()
             ->where('shop_id', $this->shopId)
@@ -242,6 +275,11 @@ class StoryViewer extends Component
             ->withCount('likes')
             ->orderBy('id')
             ->get();
+
+        $this->storiesMemo = $stories;
+        $this->storiesMemoShopId = $this->shopId;
+
+        return $stories;
     }
 
     public function getCurrentProperty(): ?Story
@@ -292,16 +330,6 @@ class StoryViewer extends Component
     }
 
     // ── helpers ──────────────────────────────────────────────────────
-
-    private function storyIds(int $shopId): array
-    {
-        return Story::query()
-            ->visible()
-            ->ofPublicShops()
-            ->where('shop_id', $shopId)
-            ->pluck('id')
-            ->all();
-    }
 
     /**
      * Bump the view counter + record the «seen» mark.

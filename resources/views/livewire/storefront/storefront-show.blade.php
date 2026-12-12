@@ -336,7 +336,10 @@
                        class="w-full bg-transparent text-xs outline-none placeholder:text-slate-400">
             </label>
 
-            @if ($filterBlocks->isNotEmpty())
+            {{-- v0.42.0 wave-4 — $filterBlocks is materialised only while the
+                 modal is open; the BUTTON's visibility keys off the cheap
+                 publishedFilters list instead. --}}
+            @if ($publishedFilters->isNotEmpty())
                 <button type="button" wire:click="openFilters" wire:key="open-filters"
                         class="relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-[10.5px] font-extrabold transition active:scale-95 {{ $specPicksCount > 0
                             ? 'border-primary-600 bg-primary-600 text-white shadow-md shadow-primary-600/25'
