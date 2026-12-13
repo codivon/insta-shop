@@ -2,7 +2,13 @@
 @php
     $isEditing = $editingId === $category->id;
     $hasChildren = (int) $category->children_count > 0;
-    $isExpanded = in_array($category->id, $expanded);
+    // depth 0 (root) → level-2 visibility lives in $expandedSubs;
+    // deeper rows → level-3 visibility lives in $expanded.
+    $subLevel = $depth === 0;
+    $expandedProp = $subLevel ? 'expandedSubs' : 'expanded';
+    $isExpanded = $subLevel
+        ? in_array($category->id, $expandedSubs)
+        : in_array($category->id, $expanded);
     $children = match (true) {
         $depth === 0 => $subs->get($category->id, collect()),
         $depth === 1 => $level3->get($category->id, collect()),
@@ -60,11 +66,11 @@
 
             <div class="flex shrink-0 items-center gap-1">
                 @if ($hasChildren)
-                    <button type="button" wire:click="toggleExpand({{ $category->id }})"
+                    <button type="button" wire:click="{{ $subLevel ? 'toggleSubs' : 'toggleExpand' }}({{ $category->id }})"
                             class="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-primary-600 dark:hover:bg-slate-800"
-                            :aria-expanded="$wire.expanded.includes({{ $category->id }}) ? 'true' : 'false'"
+                            :aria-expanded="$wire.{{ $expandedProp }}.includes({{ $category->id }}) ? 'true' : 'false'"
                             aria-label="نمایش زیر‌دسته‌ها">
-                        <span class="grid place-items-center transition-transform" :class="$wire.expanded.includes({{ $category->id }}) ? 'rotate-180' : ''">
+                        <span class="grid place-items-center transition-transform" :class="$wire.{{ $expandedProp }}.includes({{ $category->id }}) ? 'rotate-180' : ''">
                             <x-icon name="chevron-down" class="size-4" />
                         </span>
                     </button>
@@ -91,7 +97,7 @@
     @endif
 </div>
 
-@if ($hasChildren && ($isExpanded || $depth === 0))
+@if ($hasChildren && $isExpanded)
     <div class="mt-1 space-y-1.5 border-r-2 border-dashed border-slate-200 pr-2 dark:border-slate-800">
         @foreach ($children as $child)
             @include('livewire.admin.partials.category-row', ['category' => $child, 'depth' => $depth + 1])

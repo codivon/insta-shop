@@ -76,7 +76,7 @@
                                     <span class="block truncate text-[11.5px] font-extrabold transition group-hover:text-primary-600 dark:group-hover:text-primary-400">
                                         {{ $shop?->name ?? 'کالاهای بدون فروشگاه' }}
                                     </span>
-                                    <span class="block text-[9px] font-bold text-slate-400">{{ \App\Support\Fmt::toFa($group['items']->count()) }} کالا — جمع {{ \App\Support\Fmt::moneyShort($group['total']) }} تومان</span>
+                                    <span class="block text-[9px] font-bold text-slate-400">{{ \App\Support\Fmt::toFa($group['items']->sum('quantity')) }} کالا — جمع {{ \App\Support\Fmt::moneyShort($group['total']) }} تومان</span>
                                 </span>
                             </a>
                             @if ($shopUrl)

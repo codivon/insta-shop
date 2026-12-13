@@ -53,6 +53,14 @@ class ProductForm extends Component
 
     public int $categoryId = 0;
 
+    /**
+     * PERF: memo of the currently picked category's path label (a PUBLIC
+     * prop on purpose — it rides the Livewire snapshot, so the 2 queries
+     * of selectedCategoryLabel() run once per picked category instead of
+     * on every render/keystroke). Reset by updatedCategoryId().
+     */
+    public ?string $selectedCategoryLabelMemo = null;
+
     public string $productType = Product::TYPE_PHYSICAL;
 
     public string $weight = '';
@@ -199,6 +207,12 @@ class ProductForm extends Component
     public function updatedWeight(string $value): void
     {
         $this->weight = Fmt::toLatin($value);
+    }
+
+    /** Any category re-pick invalidates the memoized combobox label. */
+    public function updatedCategoryId(): void
+    {
+        $this->selectedCategoryLabelMemo = null;
     }
 
     public function updatedProductType(string $value): void
@@ -1175,22 +1189,35 @@ class ProductForm extends Component
         return CategoryTree::json();
     }
 
-    /** Path label of the currently picked category (for the closed combobox). */
+    /** Path label of the currently picked category (for the closed combobox).
+     * PERF: memoized in $selectedCategoryLabelMemo (public → survives across
+     * requests in the component snapshot); the ONLY mutation point of
+     * categoryId is the picker's $wire.set (updatedCategoryId resets it) and
+     * mount(), where the memo is still null anyway. */
     protected function selectedCategoryLabel(): string
     {
         if ($this->categoryId <= 0) {
             return '';
         }
 
+        if ($this->selectedCategoryLabelMemo !== null) {
+            return $this->selectedCategoryLabelMemo;
+        }
+
         $category = Category::query()->with('parent')->find($this->categoryId);
 
-        return $category ? $category->pathLabel() : '';
+        return $this->selectedCategoryLabelMemo = $category ? $category->pathLabel() : '';
     }
+
+    /** Per-request memo of the saved spec-type library (shop never changes
+     * within a request — shop() is once()-memoized; a NEW template only
+     * appears after save() which redirects, so the stale window is nil). */
+    protected ?Collection $specTemplatesMemo = null;
 
     /** Saved spec-type library of this shop (for the نوع مشخصات selector). */
     public function getSpecTemplatesProperty(): Collection
     {
-        return SpecificationTemplate::query()
+        return $this->specTemplatesMemo ??= SpecificationTemplate::query()
             ->where('shop_id', $this->shop()->id)
             ->orderBy('title')
             ->get(['id', 'title']);

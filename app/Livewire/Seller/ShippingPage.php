@@ -218,7 +218,15 @@ class ShippingPage extends Component
         $this->createCoveredCities = $carrier->covered_cities;
         $this->createCoveredCityIds = $carrier->cities()->pluck('city_id')->map(fn ($v) => (int) $v)->all();
         $this->createDeliveryTimeType = $carrier->delivery_time_type;
-        $this->createStartDaysAfterOrder = (int) $carrier->start_days_after_order;
+
+        // B3 fix: demo/legacy carriers store start_days_after_order = 0
+        // (seeder's «same-day bike» rows) while this modal's select only
+        // offers ۱..۱۱ — a raw 0 leaves the prop under the rules()
+        // min:1 rule with no visible field to fix it, so EVERY save of
+        // such a carrier failed silently («must be at least 1» toast,
+        // modal stuck open, DB untouched). Clamp on load exactly like
+        // Carrier::deliveryRangeLabel() already does on the storefront.
+        $this->createStartDaysAfterOrder = min(11, max(1, (int) $carrier->start_days_after_order));
         $this->createDefaultDeliveryRange = (string) ($carrier->default_delivery_range ?? '');
         $this->createUserSelectRanges = (int) ($carrier->user_select_ranges ?? 7);
         $this->createDisableFridays = (bool) $carrier->disable_fridays;
@@ -556,6 +564,14 @@ class ShippingPage extends Component
             'createProvinceId.required' => 'استان فروشگاه (مبدأ ارسال) را انتخاب کنید.',
             'createCoveredCityIds.required' => 'حداقل یک شهر تحت پوشش انتخاب کنید.',
             'createDefaultDeliveryRange.required' => 'متن بازه زمانی ارسال پیش‌فرض را وارد کنید.',
+
+            /* B3: the modal select only offers ۱..۱۱ روز بعد — a value outside
+             * that window can never be fixed in the UI, so give it a Persian
+             * message (previously it fell back to the English «must be at
+             * least 1» toast and looked like a dead save button). */
+            'createStartDaysAfterOrder.min' => 'شروع بازهٔ زمانی ارسال باید حداقل ۱ روز بعد از ثبت سفارش باشد.',
+            'createStartDaysAfterOrder.max' => 'شروع بازهٔ زمانی ارسال حداکثر ۱۱ روز بعد از ثبت سفارش است.',
+
             'createUserSelectRanges.required' => 'طول بازه انتخابی مشتری (۷/۱۰/۱۵/۲۰ روزه) را انتخاب کنید.',
             'createUserSelectRanges.in' => 'طول بازه انتخابی مشتری باید ۷، ۱۰، ۱۵ یا ۲۰ روزه باشد.',
             'createTariffs.*.zone_type.required' => 'نوع منطقه ارسالی هر پله تعرفه را انتخاب کنید.',

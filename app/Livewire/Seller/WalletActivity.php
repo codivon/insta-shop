@@ -49,15 +49,20 @@ class WalletActivity extends Component
     public string $section = 'ledger';
 
     /* ── sync از پوستهٔ والد (#[Reactive] — فقط خواندنی در فرزند؛ فرزند
-        این‌ها را mutate نمی‌کند تا CannotMutateReactiveProp نخورد) ── */
+        این‌ها را mutate نمی‌کند تا CannotMutateReactiveProp نخورد) ──
+
+        Nullable + null→'' normalization: reactive re-hydration can pass
+        NULL for a missing prop (SupportReactiveProps getPassedInProp() is
+        `$params[$name] ?? null`) — a typed `string` would TypeError 500 on
+        «واریز به کیف پول» / «درخواست برداشت» (modal-driven re-hydration). */
     #[Reactive]
-    public string $txFrom = '';
+    public ?string $txFrom = '';
 
     #[Reactive]
-    public string $txTo = '';
+    public ?string $txTo = '';
 
     #[Reactive]
-    public string $chartMode = 'daily';
+    public ?string $chartMode = 'daily';
 
     /* ── ledger (section=ledger) ── */
     public int $perPage = 10;
@@ -104,9 +109,9 @@ class WalletActivity extends Component
     }
 
     /** a new granularity resets the chart to its default window */
-    public function updatedChartMode(string $mode): void
+    public function updatedChartMode(?string $mode): void
     {
-        [$this->chartFrom, $this->chartTo] = $this->defaultWindow($mode);
+        [$this->chartFrom, $this->chartTo] = $this->defaultWindow($mode ?? 'daily');
     }
 
     private function resetLedgerPagination(): void
@@ -200,11 +205,13 @@ class WalletActivity extends Component
     {
         $wallet = Wallet::ensureForSeller(auth('seller')->id());
 
-        [$chartFrom, $chartTo] = $this->resolveChartRange($this->chartFrom, $this->chartTo, $this->chartMode);
+        $mode = $this->chartMode ?? 'daily';
+
+        [$chartFrom, $chartTo] = $this->resolveChartRange($this->chartFrom, $this->chartTo, $mode);
 
         return view('livewire.seller.wallet-activity', [
             'section' => 'chart',
-            'txChart' => $this->txChart($wallet->id, $this->chartMode, $chartFrom, $chartTo),
+            'txChart' => $this->txChart($wallet->id, $mode, $chartFrom, $chartTo),
         ]);
     }
 
@@ -232,7 +239,7 @@ class WalletActivity extends Component
         $txQuery = WalletTransaction::query()->where('wallet_id', $wallet->id);
 
         // «گردش حساب» date filter (optional from/to — parent-owned chrome)
-        if ($this->txFrom !== '' || $this->txTo !== '') {
+        if (($this->txFrom ?? '') !== '' || ($this->txTo ?? '') !== '') {
             [$f, $t] = $this->resolveTxWindow();
             $txQuery->when($f !== null, fn ($q) => $q->where('created_at', '>=', $f))
                 ->when($t !== null, fn ($q) => $q->where('created_at', '<=', $t));
@@ -268,14 +275,18 @@ class WalletActivity extends Component
     /** Parse + sanitize the ledger date filter into [startOfDay, endOfDay]. */
     private function resolveTxWindow(): array
     {
+        // reactive hydration may deliver NULL — normalize before any string use
+        $rawFrom = (string) ($this->txFrom ?? '');
+        $rawTo = (string) ($this->txTo ?? '');
+
         try {
-            $f = $this->txFrom !== '' ? CarbonImmutable::parse($this->txFrom)->startOfDay() : null;
+            $f = $rawFrom !== '' ? CarbonImmutable::parse($rawFrom)->startOfDay() : null;
         } catch (\Throwable) {
             $f = null;
         }
 
         try {
-            $t = $this->txTo !== '' ? CarbonImmutable::parse($this->txTo)->endOfDay() : null;
+            $t = $rawTo !== '' ? CarbonImmutable::parse($rawTo)->endOfDay() : null;
         } catch (\Throwable) {
             $t = null;
         }

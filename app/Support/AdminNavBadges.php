@@ -15,17 +15,17 @@ use Illuminate\Support\Facades\Cache;
  * The layout used to run FIVE COUNT queries on EVERY admin page render
  * (pending sellers / orders / withdrawals / open tickets / pending stories)
  * just to paint the little sidebar badges. They are now wrapped in ONE
- * cache entry with a 60-second TTL: a badge going stale for up to a minute
- * is acceptable for nav UI («they heal on the next hard reload» was already
- * the accepted trade-off of the @persist'd sidebar — this only narrows the
- * window). Self-healing: no invalidation wiring needed, the entry expires.
+ * cache entry with a 30-second TTL — badge staleness ≤30s is accepted for
+ * scale (nav UI, not a source of truth; the @persist'd sidebar already
+ * accepted staleness between hard reloads, this only narrows the window).
+ * Self-healing: no invalidation wiring needed, the entry expires.
  */
 class AdminNavBadges
 {
-    public const CACHE_KEY = 'ip:admin:nav-badges';
+    public const CACHE_KEY = 'admin:sidebar:badges:v1';
 
     /** Seconds a badge snapshot may be reused. */
-    protected const TTL_SECONDS = 60;
+    protected const TTL_SECONDS = 30;
 
     /**
      * @return array{sellers: int, orders: int, withdrawals: int, tickets: int, stories: int}
@@ -43,7 +43,7 @@ class AdminNavBadges
         }
     }
 
-    /** Invalidate the snapshot (wired nowhere initially — self-heals in 60s). */
+    /** Invalidate the snapshot (wired nowhere initially — self-heals in 30s). */
     public static function forget(): void
     {
         Cache::forget(self::CACHE_KEY);

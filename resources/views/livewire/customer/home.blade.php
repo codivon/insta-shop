@@ -78,7 +78,18 @@
         {{-- ── product feed + search results — Lazy island (customer.home-feed):
              owns the shop-results scroller, the feed header + sort, the grid,
              the infinite-scroll sentinel and the empty states. `search` rides
-             in reactively from the pill above. ── --}}
+             in reactively from the pill above. ──
+
+             B6 (first-keystroke race): `:search="$search"` is the PRIMARY
+             sync channel — on every request that contains BOTH components,
+             the parent renders first (child stub) and BaseReactive::hydrate
+             hands the CURRENT value to the #[Reactive] child. The one case it
+             cannot cover is a keystroke fired while the island is still
+             pre-lazy-load: a `isLazy && !hasBeenLazyLoaded` child is excluded
+             from the parent's request bundle, and the island's own lazy mount
+             runs with PAGE-RENDER-FROZEN tag params — so the typed value is
+             lost until the next keystroke. The @script below closes that gap
+             (see HomeFeed::mount). --}}
         <livewire:customer.home-feed :search="$search" wire:key="home-feed" />
     </div>
 
@@ -98,4 +109,27 @@
          x-cloak>
         <span x-text="msg"></span>
     </div>
+
+    {{-- B6 — feed-island lazy-mount race guard (see HomeFeed::mount +
+         the comment above the feed island tag). The feed announces what it
+         was mounted with; if the pill's CURRENT search has moved past it
+         (typed while the island was still a pre-lazy skeleton), one parent
+         $refresh() re-delivers the value through the normal #[Reactive]
+         channel. Listener lives on THIS component's own root ($wire.$el)
+         so wire:navigate discards it with the page — no window leak, and
+         the event cannot fire from any other page. --}}
+    @script
+    <script>
+        $wire.$el.addEventListener('ip-home-feed-ready', (event) => {
+            const mountedWith = String(event.detail?.search ?? '');
+            const current = String($wire.get('search') ?? '');
+
+            // Loop guard: equal ⇒ nothing to recover; the feed's mount()
+            // dispatch is one-shot, so a $refresh can never re-trigger it.
+            if (mountedWith === current) return;
+
+            $wire.$refresh();
+        });
+    </script>
+    @endscript
 </div>

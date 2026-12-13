@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Lazy;
 use Livewire\Attributes\On;
+use Livewire\Attributes\Reactive;
 use Livewire\Component;
 
 /**
@@ -31,7 +32,11 @@ use Livewire\Component;
  * same-height skeleton.
  *
  * The search state stays on the PARENT (the field is static per client)
- * and arrives as the $search prop; the child re-renders on prop change.
+ * and arrives as the #[Reactive] $search prop — the attribute is REQUIRED:
+ * without it a child prop only binds at mount and later parent re-renders
+ * (every debounced keystroke) never reach the child, so the list never
+ * filtered. #[Reactive] re-feeds the prop on each parent render and fires
+ * the updating()/updated() hooks for it — همان الگوی HomeFeed مشتری.
  * updating() resets pagination when any filter (incl. the prop) changes,
  * preserving the previous filtering semantics — همان الگوی OrdersList.
  *
@@ -43,7 +48,12 @@ use Livewire\Component;
 #[Lazy]
 class ShopProducts extends Component
 {
-    /** Passed down from the static shell — the search field lives there. */
+    /** Passed down from the static shell — the search field lives there.
+     *  #[Reactive] = re-applied on EVERY parent render (B2 fix: prop-only
+     *  binding happens once at mount, so the list never filtered); the
+     *  child never writes this prop back (resetFilters asks the parent via
+     *  the shop-clear-search event) → no feedback loop. */
+    #[Reactive]
     public string $search = '';
 
     /** List-driving filters — the controls that drive ONLY this list live here. */

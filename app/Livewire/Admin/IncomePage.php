@@ -129,14 +129,19 @@ class IncomePage extends Component
             ->when($this->range !== 'all', fn ($q) => $q->whereBetween('created_at', $this->rangeWindow()))
             ->when($this->shopId > 0, fn ($q) => $q->whereHas('seller.shop', fn ($shop) => $shop->where('id', $this->shopId)));
 
+        // single pass — the totals row reuses the same aggregates instead
+        // of re-running sum(price_paid)/sum(commission_amount) twice
+        $commission = (int) $rows->sum('commission_amount');
+        $subscription = (int) $subs->sum('price_paid');
+
         return [
-            'commission' => (int) $rows->sum('commission_amount'),
+            'commission' => $commission,
             'goods' => (int) $rows->sum('items_total'),
             'payout' => (int) $rows->sum('payout'),
             'orders' => $orders->count(),
-            'subscription' => (int) $subs->sum('price_paid'),
+            'subscription' => $subscription,
             // v0.23.0 — «جمع همهٔ درآمد» = commissions received + subscription sales
-            'total' => (int) $rows->sum('commission_amount') + (int) $subs->sum('price_paid'),
+            'total' => $commission + $subscription,
         ];
     }
 

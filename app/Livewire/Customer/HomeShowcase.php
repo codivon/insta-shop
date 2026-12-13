@@ -45,7 +45,7 @@ class HomeShowcase extends Component
 
     /**
      * Per-process memo for boostTiersByShopId() — one render of part="bottom"
-     * calls it up to 2× (shops + spotlightShops via sortShopsByBoost). STATIC
+     * calls it (spotlightShops via sortShopsByBoost). STATIC
      * like the original Home::$boostTiersMemo it was cloned from: a plain
      * instance property did NOT dedupe under Livewire 4's full-page render,
      * and one process serves one request here (php-fpm / php -S), so it never
@@ -71,7 +71,7 @@ class HomeShowcase extends Component
                 'part' => 'bottom',
                 'flashProducts' => $this->flashProducts,
                 'homeBanners' => $this->homeBanners,
-                'shops' => $this->shops, // count only («X فروشگاه» in the header)
+                'shopsCount' => $this->shopsCount, // «X فروشگاه» in the header — the ONLY thing the blade reads
                 'spotlightShops' => $this->spotlightShops,
                 'shopBumpEnds' => $this->shopBumpEnds,
             ]);
@@ -200,42 +200,16 @@ class HomeShowcase extends Component
     }
 
     /**
-     * v0.42.0 — the shop list rides a 60s snapshot (was: a fresh, UNBOUNDED
-     * shop query on every render AND on every debounced search keystroke).
-     * Only the ID ORDER is cached — config/cache.php keeps
-     * `serializable_classes => false`, so model objects can NEVER survive a
-     * cache round-trip; the bounded whereIn re-fetch keeps every render
-     * O(snapshot size) on the PRIMARY KEY. (The header only displays the
-     * count, but the ordered snapshot is what the original page computed —
-     * kept verbatim so the number stays identical.)
+     * v0.43.0 — «X فروشگاه» header count. The blade reads NOTHING else from
+     * the old shop list (verified: home-showcase.blade.php touches $shops
+     * only via ->count()), yet it still paid for an UNBOUNDED publiclyVisible
+     * shop fetch + a second whereIn re-fetch on EVERY render. The exact same
+     * count (same publiclyVisible() scope — withCount/with never filter rows)
+     * is now ONE 60s-cached COUNT(*).
      */
-    public function getShopsProperty(): Collection
+    public function getShopsCountProperty(): int
     {
-        $orderedIds = Cache::remember('shop:home:order:v1', 60, function () {
-            return $this->sortShopsByBoost(
-                Shop::query()
-                    ->publiclyVisible()
-                    ->withCount(['publishedProducts as products_count'])
-                    ->with('seller:id,instagram_username') // storefrontHandle() per card
-                    ->get()
-            )->pluck('id')->all();
-        });
-
-        if ($orderedIds === []) {
-            return collect();
-        }
-
-        $shops = Shop::query()
-            ->whereIn('id', $orderedIds)
-            ->withCount(['publishedProducts as products_count'])
-            ->with('seller:id,instagram_username')
-            ->get()
-            ->keyBy('id');
-
-        return collect($orderedIds)
-            ->map(fn ($id) => $shops->get($id))
-            ->filter()
-            ->values();
+        return (int) Cache::remember('shop:home:count:v1', 60, fn (): int => Shop::query()->publiclyVisible()->count());
     }
 
     // ── boost ordering helpers (self-contained copy from the monolith) ──

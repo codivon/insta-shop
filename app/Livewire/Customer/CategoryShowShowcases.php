@@ -45,9 +45,11 @@ class CategoryShowShowcases extends Component
 
     public Category $category;
 
-    /** Reactive search term from the parent header — non-empty ⇒ render an empty root (skip). */
+    /** Reactive search term from the parent header — non-empty ⇒ render an empty root (skip).
+     *  Nullable: reactive re-hydration can pass NULL for a missing prop
+     *  (a typed `string` would TypeError) — filled(null) reads as false. */
     #[Reactive]
-    public string $search = '';
+    public ?string $search = '';
 
     /**
      * Per-request memo of Category::subtreeIds() — STATIC like the original

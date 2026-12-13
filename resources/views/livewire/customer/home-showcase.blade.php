@@ -13,8 +13,21 @@
             {{-- touch swipe: horizontal pan drags the track live (tx in px),
                  a ≥40px flick commits to the next/prev slide; `touch-pan-y`
                  keeps vertical page scrolling native. Track stays LTR so
-                 translateX math is the classic carousel. --}}
-            <div x-data="{
+                 translateX math is the classic carousel.
+                 ⚠️ B5 fix: wire:key on THIS element is load-bearing — the
+                 island streams a skeleton first, then Livewire morphs the real
+                 subtree in. An UNKEYED div gets attribute-merged onto the
+                 skeleton's already-Alpine-processed ip-skel div: its x-bind/
+                 x-init expressions evaluate with NO x-data scope (the skeleton
+                 pairing ran Alpine's clone pass on a detached tree) →
+                 «slide/dragging is not defined» ×6, dead dots (w-1.5/w-4 never
+                 applied → width 0), empty track transform and a scope-less
+                 auto-advance interval that throws every 5s. The key makes the
+                 morph key-mismatch → swap in this whole x-data subtree as a
+                 FRESH DOM tree, which Alpine initializes top-down (x-data
+                 scope exists before any x-bind/x-init of the track/dots
+                 evaluates). n comes from the server-rendered slide count. --}}
+            <div wire:key="home-hero-slider" x-data="{
                      slide: 0, n: {{ $banners->count() }},
                      go(i) { this.slide = (i + this.n) % this.n },
                      tx: 0, dragging: false, sx: 0,
@@ -27,7 +40,7 @@
                          this.tx = 0;
                      }
                  }"
-                 x-init="{{ $banners->count() > 1 ? 'setInterval(() => go(slide + 1), 5000)' : '' }}"
+                 x-init="{{ $banners->count() > 1 ? 'let t = setInterval(() => { if (! $el.isConnected) { clearInterval(t); return } go(slide + 1) }, 5000)' : '' }}"
                  class="relative overflow-hidden rounded-2xl shadow-xl"
                  @touchstart="tStart" @touchmove="tMove" @touchend="tEnd"
                  aria-label="اسلایدر بنر">
@@ -188,7 +201,7 @@
         {{-- ── Basalam-style shop spotlight («پیشنهادهای امروز بازار») ── --}}
         <div id="shops" class="mt-6 flex items-center justify-between">
             <h3 class="text-sm font-extrabold">فروشگاه‌های فعال</h3>
-            <span class="text-[11px] font-semibold text-slate-400">{{ \App\Support\Fmt::toFa($shops->count()) }} فروشگاه</span>
+            <span class="text-[11px] font-semibold text-slate-400">{{ \App\Support\Fmt::toFa($shopsCount) }} فروشگاه</span>
         </div>
 
         <div class="scroll-slim mt-3 flex gap-3 overflow-x-auto pb-1">

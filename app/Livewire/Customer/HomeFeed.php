@@ -52,9 +52,11 @@ use Livewire\Component;
 #[Lazy]
 class HomeFeed extends Component
 {
-    /** Search term streamed reactively from the Home parent's sticky pill (updatedSearch → feed re-render). */
+    /** Search term streamed reactively from the Home parent's sticky pill (updatedSearch → feed re-render).
+     *  Nullable: reactive re-hydration can pass NULL for a missing prop
+     *  (a typed `string` would TypeError) — normalized to '' where read. */
     #[Reactive]
-    public string $search = '';
+    public ?string $search = '';
 
     /** newest | popular | cheap | expensive */
     public string $sort = 'newest';
@@ -65,6 +67,32 @@ class HomeFeed extends Component
     public bool $hasMore = true;
 
     private int $lastLoadAt = 0;
+
+    /**
+     * B6 guard — the lazy island's mount params are FROZEN at page-render
+     * time (they ride base64-encoded inside the placeholder's x-intersect
+     * `__lazyLoad` payload). Any search typed before the island's lazy load
+     * completes is therefore invisible to this mount, and — because a
+     * pre-load island is excluded from the parent's request bundle
+     * (`getDeepChildrenWithBindings` skips `isLazy && !hasBeenLazyLoaded`
+     * children) — the first keystroke's reactive push never reaches a child
+     * that wasn't loaded yet: the parent shows search chrome while this
+     * feed stays unfiltered until the NEXT keystroke.
+     *
+     * So at (lazy) mount we announce what we were mounted with; the parent's
+     * `@script` compares it against its CURRENT `$search` and `$refresh()`es
+     * when they differ. The refresh bundles this island's `$commit` into the
+     * same request, the parent renders FIRST (passing :search="$search" into
+     * the child stub), and `BaseReactive::hydrate()` syncs the CURRENT value
+     * through the normal #[Reactive] channel — i.e. the recovery path is the
+     * same code path every ordinary keystroke uses. The one-shot dispatch +
+     * value-equality check is the update-loop guard: mount() runs once per
+     * island lifetime and a refresh never re-runs it.
+     */
+    public function mount(): void
+    {
+        $this->dispatch('ip-home-feed-ready', search: (string) ($this->search ?? ''));
+    }
 
     /**
      * Per-request memo for boostTiersByShopId() — the feed is built twice
@@ -250,7 +278,7 @@ class HomeFeed extends Component
      */
     public function getSearchShopsProperty(): Collection
     {
-        $term = trim($this->search);
+        $term = trim((string) ($this->search ?? ''));
 
         if ($term === '') {
             return collect();
@@ -306,8 +334,8 @@ class HomeFeed extends Component
     {
         $query = $this->publicProductQuery();
 
-        if ($this->search !== '') {
-            $term = $this->search;
+        if (($this->search ?? '') !== '') {
+            $term = (string) $this->search;
 
             // client v0.17.15: «اسم فروشندگان یا آیدی فروشندگان یا فروشگاه‌ها را
             // هم در جستجو داشته باشیم» — a shop-name / seller-name / @handle

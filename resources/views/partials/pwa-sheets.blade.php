@@ -115,7 +115,7 @@
                         <x-icon name="zap" class="size-4.5" />
                     </span>
                     <div>
-                        <div class="text-[13px] font-extrabold text-amber-800 dark:text-amber-300">برای نصب، فیلترشکن را روشن کنید</div>
+                        <div class="pointer-events-none text-[13px] font-extrabold text-amber-800 dark:text-amber-300">برای نصب، فیلترشکن را روشن کنید</div>
                         <div class="mt-0.5 text-xs leading-5 text-amber-700/90 dark:text-amber-400/90">این آدرس در ایران فیلتر شده است؛ تا زمانی که فیلترشکن روشن نباشد دکمهٔ نصب کار نمی‌کند.</div>
                     </div>
                 </div>
@@ -131,7 +131,7 @@
                                 <x-icon name="{{ $b['icon'] }}" class="size-4.5" />
                             </span>
                             <div>
-                                <div class="text-[13px] font-extrabold text-slate-800 dark:text-slate-200">{{ $b['title'] }}</div>
+                                <div class="pointer-events-none text-[13px] font-extrabold text-slate-800 dark:text-slate-200">{{ $b['title'] }}</div>
                                 <div class="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">{{ $b['sub'] }}</div>
                             </div>
                         </div>
@@ -207,7 +207,7 @@
                             <x-icon name="{{ $b['icon'] }}" class="size-4.5" />
                         </span>
                         <div>
-                            <div class="text-[13px] font-extrabold text-slate-800 dark:text-slate-200">{{ $b['title'] }}</div>
+                            <div class="pointer-events-none text-[13px] font-extrabold text-slate-800 dark:text-slate-200">{{ $b['title'] }}</div>
                             <div class="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">{{ $b['sub'] }}</div>
                         </div>
                     </div>

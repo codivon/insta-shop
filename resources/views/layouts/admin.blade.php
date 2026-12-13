@@ -78,8 +78,9 @@
         <nav class="scroll-slim mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="منوی اصلی مدیریت">
             @php
                 // FIX A3: the five pending-count queries used to run on EVERY
-                // admin page render — they now share one 60s-cached snapshot
-                // (App\Support\AdminNavBadges), badge staleness ≤ 60s is fine.
+                // admin page render — they now share one 30s-cached snapshot
+                // (App\Support\AdminNavBadges); badge staleness ≤30s accepted
+                // for scale (they heal on the next hard reload anyway).
                 $navBadges = \App\Support\AdminNavBadges::cached();
                 $pendingSellers = $navBadges['sellers'];
                 $pendingOrders  = $navBadges['orders'];

@@ -47,9 +47,11 @@ class CategoryShowFeed extends Component
 
     public Category $category;
 
-    /** Reactive search term from the parent header — switches results/idle views. */
+    /** Reactive search term from the parent header — switches results/idle views.
+     *  Nullable: reactive re-hydration can pass NULL for a missing prop
+     *  (a typed `string` would TypeError) — normalized to '' where read. */
     #[Reactive]
-    public string $search = '';
+    public ?string $search = '';
 
     /** Lazy load (infinite scroll) */
     public int $perPage = 8;
@@ -237,7 +239,7 @@ class CategoryShowFeed extends Component
             ->whereIn('category_id', $this->subtreeCategoryIds());
 
         if (filled($this->search)) {
-            $query->where('name', 'like', '%'.trim($this->search).'%');
+            $query->where('name', 'like', '%'.trim((string) ($this->search ?? '')).'%');
         }
 
         return $query;

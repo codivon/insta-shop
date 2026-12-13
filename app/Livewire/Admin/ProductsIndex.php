@@ -346,12 +346,21 @@ class ProductsIndex extends Component
 
     public function getProductsProperty(): Collection
     {
-        $term = Fmt::toLatin($this->search);
+        // Gate on the TRIMMED RAW term — Fmt::toLatin strips all non-digits,
+        // so a Persian text search («لباس») normalized to '' and the old
+        // `when($term !== '')` gate silently killed every text search.
+        // Numeric-looking terms keep the digit-normalized candidate too
+        // (Persian digits typed inside a name still match their Latin form).
+        $raw = trim($this->search);
+        $digits = Fmt::toLatin($raw);
 
         $query = Product::query()
-            ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w
-                ->where('name', 'like', "%{$this->search}%")
-                ->orWhereHas('shop', fn ($s) => $s->where('name', 'like', "%{$this->search}%"))))
+            ->when($raw !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->when($digits !== '' && $digits !== $raw, fn ($d) => $d
+                    ->where('name', 'like', "%{$digits}%")
+                    ->orWhereHas('shop', fn ($s) => $s->where('name', 'like', "%{$digits}%")))
+                ->orWhere('name', 'like', "%{$raw}%")
+                ->orWhereHas('shop', fn ($s) => $s->where('name', 'like', "%{$raw}%"))))
             ->when($this->status !== 'all', fn ($q) => $q->where('status', $this->status))
             ->when($this->shopId > 0, fn ($q) => $q->where('shop_id', $this->shopId))
             ->with(['shop:id,name', 'mainImage'])

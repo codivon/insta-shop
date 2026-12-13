@@ -38,9 +38,11 @@ class CategoriesGrid extends Component
     /** 300s plain-array cache of the shaped tree (roots + direct children). */
     private const TREE_CACHE_KEY = 'customer:categories:tree';
 
-    /** Free-text filter streamed reactively from the parent's sticky search box. */
+    /** Free-text filter streamed reactively from the parent's sticky search box.
+     *  Nullable: reactive re-hydration can pass NULL for a missing prop
+     *  (a typed `string` would TypeError) — normalized to '' where read. */
     #[Reactive]
-    public string $search = '';
+    public ?string $search = '';
 
     public function placeholder(array $params = [])
     {
@@ -80,7 +82,7 @@ class CategoriesGrid extends Component
     /** Name matches from the whole tree, most relevant first (live query — models: the blade uses pathLabel()/imageOrParentUrl()). */
     public function getResultsProperty(): Collection
     {
-        $needle = trim($this->search);
+        $needle = trim((string) ($this->search ?? ''));
 
         if ($needle === '') {
             return collect();
@@ -104,7 +106,7 @@ class CategoriesGrid extends Component
     /** Total matches — may exceed the displayed RESULT_LIMIT. */
     public function getResultsTotalProperty(): int
     {
-        $needle = trim($this->search);
+        $needle = trim((string) ($this->search ?? ''));
 
         return $needle === '' ? 0 : Category::query()->where('name', 'like', '%'.$needle.'%')->count();
     }

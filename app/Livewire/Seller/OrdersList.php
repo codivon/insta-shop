@@ -12,6 +12,7 @@ use App\Support\Fmt;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Attributes\Lazy;
+use Livewire\Attributes\Reactive;
 use Livewire\Component;
 
 /**
@@ -39,7 +40,12 @@ class OrdersList extends Component
 {
     use NotifiesOnValidation;
 
-    /** Passed down from the static shell — the chips live on the parent. */
+    /** Passed down from the static shell — the chips live on the parent.
+     *  #[Reactive] (defect fix): the chips run `$set('statusFilter', …)` on
+     *  the OrdersPage parent; without the attribute the lazy child keeps its
+     *  mount-time value forever and the chips never filter. Read-only here —
+     *  this class never assigns the prop (updating() only resets pagination). */
+    #[Reactive]
     public string $statusFilter = 'all';
 
     /** Lazy load (infinite scroll) */

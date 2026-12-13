@@ -18,7 +18,8 @@ use Livewire\Component;
  *  - add / rename / delete categories (sellers can NOT),
  *  - reorder siblings AND re-parent between branches via native
  *    drag & drop («کشیدن و رها کردن»),
- *  - level-3 nodes load on demand so the seeded 1116-node tree stays fast.
+ *  - level-2 AND level-3 nodes load on demand (expanded roots/branches only)
+ *    so the seeded 1116-node tree stays fast.
  */
 #[Layout('layouts.admin-slot')]
 class CategoriesPage extends Component
@@ -49,6 +50,9 @@ class CategoriesPage extends Component
     /** Level-2 category ids whose children are currently visible. */
     public array $expanded = [];
 
+    /** Root ids whose level-2 children are currently visible (on-demand level-2). */
+    public array $expandedSubs = [];
+
     public function toggleExpand(int $id): void
     {
         if (in_array($id, $this->expanded, true)) {
@@ -58,6 +62,18 @@ class CategoriesPage extends Component
         }
 
         $this->expanded[] = $id;
+    }
+
+    /** Expand/collapse a root's level-2 children (mirrors toggleExpand). */
+    public function toggleSubs(int $id): void
+    {
+        if (in_array($id, $this->expandedSubs, true)) {
+            $this->expandedSubs = array_values(array_diff($this->expandedSubs, [$id]));
+
+            return;
+        }
+
+        $this->expandedSubs[] = $id;
     }
 
     /* ══════════ add ══════════ */
@@ -96,6 +112,9 @@ class CategoriesPage extends Component
         CategoryTree::forget();
 
         ActivityLogger::log('category.created', 'Category', null, ['name' => trim($this->newName)]);
+
+        // on-demand level-2: the new node must be VISIBLE right away — expand its ancestors
+        $this->revealBranch($this->newParentId > 0 ? $this->newParentId : null);
 
         $this->reset(['newName', 'newSlug', 'newImage']);
         $this->newParentId = 0;
@@ -246,6 +265,9 @@ class CategoriesPage extends Component
         $this->normalizeSiblings($drag->parent_id);
 
         CategoryTree::forget();
+
+        // on-demand level-2: the moved node must stay VISIBLE under its new parent — expand that branch
+        $this->revealBranch($drag->parent_id);
     }
 
     public function moveUp(int $id): void
@@ -293,13 +315,20 @@ class CategoriesPage extends Component
             ->get();
     }
 
-    /** Level-2 nodes grouped by their root id. */
+    /**
+     * Level-2 nodes of the EXPANDED roots, grouped by root id — ON DEMAND,
+     * mirroring getLevel3Property. The old version swept ALL level-2 rows
+     * (≈1,000 × children-count subquery) on every render; now only the
+     * expanded branches are fetched (collapsed by default like level-3).
+     */
     public function getSubsProperty(): Collection
     {
-        $rootIds = $this->roots->pluck('id');
+        if ($this->expandedSubs === []) {
+            return collect();
+        }
 
         return Category::query()
-            ->whereIn('parent_id', $rootIds)
+            ->whereIn('parent_id', $this->expandedSubs)
             ->withCount('children')
             ->orderBy('sort')
             ->orderBy('id')
@@ -323,20 +352,32 @@ class CategoriesPage extends Component
             ->groupBy('parent_id');
     }
 
-    /** Parent options for the «افزودن دسته» select (roots + level-2). */
+    /** Parent options for the «افزودن دسته» select (roots + ALL level-2).
+     * The tree fetches level-2 rows on demand now, but the ADD FORM must
+     * still offer every level-2 parent — so the labels come from the cached
+     * CategoryTree JSON (same source/invalidation as the client pickers)
+     * instead of a fresh ≈1,000-row query on every render. */
     public function getParentOptionsProperty(): Collection
     {
+        $tree = json_decode(CategoryTree::json(), true) ?: [];
+
+        $subsByRootId = [];
+
+        foreach ($tree as $rootNode) {
+            $subsByRootId[$rootNode['i']] = $rootNode['c'] ?? [];
+        }
+
         return $this->roots
-            ->flatMap(function ($root) {
+            ->flatMap(function ($root) use ($subsByRootId) {
                 $out = [[
                     'id' => $root->id,
                     'label' => $root->name.' (دسته اصلی)',
                 ]];
 
-                foreach ($this->subs->get($root->id, collect()) as $sub) {
+                foreach ($subsByRootId[$root->id] ?? [] as $sub) {
                     $out[] = [
-                        'id' => $sub->id,
-                        'label' => $root->name.' › '.$sub->name,
+                        'id' => $sub['i'],
+                        'label' => $root->name.' › '.$sub['n'],
                     ];
                 }
 
@@ -357,6 +398,44 @@ class CategoriesPage extends Component
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
+
+    /**
+     * On-demand level-2 companion: a created/moved node must STAY visible,
+     * so its ancestor branch is expanded (previously the whole level-2 layer
+     * always rendered, which made this automatic). No-op when the node
+     * becomes a root (roots are always visible).
+     */
+    private function revealBranch(?int $parentId): void
+    {
+        if (! $parentId) {
+            return;
+        }
+
+        $node = Category::query()->find($parentId);
+
+        if (! $node) {
+            return;
+        }
+
+        if ($node->parent_id !== null) {
+            // the node itself is a parent (level-2 or deeper) → its children
+            // render only when it sits in $expanded
+            $this->expanded = array_values(array_unique([...$this->expanded, $node->id]));
+        }
+
+        // walk up to the branch root and expand its level-2 layer
+        $child = $node;
+
+        while ($child->parent_id !== null) {
+            $child = Category::query()->find($child->parent_id);
+
+            if (! $child) {
+                return;
+            }
+        }
+
+        $this->expandedSubs = array_values(array_unique([...$this->expandedSubs, $child->id]));
+    }
 
     /** Re-number siblings (1..n) preserving current order. */
     private function normalizeSiblings(?int $parentId): void
