@@ -289,22 +289,110 @@ class WalletPage extends Component
 
         return WalletTransaction::query()
             ->where('wallet_id', $this->wallet()->id)
-            ->with('order:id,status')
+            // commissions = the per-shop settlement snapshot (goods / discount /
+            // shipping / commission_base+type+value / payout) written by
+            // WalletService::creditOrder — the accurate source for the modal
+            ->with('order:id,commissions')
             ->find($this->detailId);
     }
 
-    /** Gross goods total of a deposit (net payout + kept commission). */
-    public function txItemsTotal(WalletTransaction $tx): int
+    /* ── BUG 3 (3-d) — accurate modal breakdown ──────────────────────────
+     * The old helpers derived «مبلغ کالاهای سفارش» as amount + commission
+     * (which is goods + SHIPPING) and a rounded percent off that wrong base
+     * (10٪ commission showed as «۲٪»). The authoritative numbers live in the
+     * ORDER's commissions snapshot (orders.commissions, written at credit
+     * time): commission_base = goods after discount, commission_type/value =
+     * the REAL configured rate, shipping_cost = the shipping share, and
+     * payout = tx.amount. Rows now reconcile exactly:
+     * goods − commission + shipping = tx.amount.
+     *
+     * (private = never serialized into the Livewire snapshot — the memo is
+     * per-request only, and keyed per tx so batched actions stay correct.) */
+
+    /** @var array<int, array|null> per-request slice memo, keyed by tx id */
+    private array $txSliceMemos = [];
+
+    /**
+     * This seller's shop slice of the transaction's settlement snapshot
+     * (null when the tx is not a goods deposit, the snapshot is missing on
+     * legacy rows, or the shop has no slice in it).
+     */
+    public function txCommissionSlice(WalletTransaction $tx): ?array
     {
-        return (int) $tx->amount + (int) $tx->commission;
+        if (array_key_exists($tx->id, $this->txSliceMemos)) {
+            return $this->txSliceMemos[$tx->id];
+        }
+
+        $slice = null;
+
+        if ($tx->isDeposit() && $tx->order && is_array($tx->order->commissions)) {
+            $shop = $this->shop();
+
+            foreach ((array) $tx->order->commissions as $candidate) {
+                if ($shop && (int) ($candidate['shop_id'] ?? 0) === (int) $shop->id) {
+                    $slice = $candidate;
+
+                    break;
+                }
+            }
+        }
+
+        return $this->txSliceMemos[$tx->id] = $slice;
     }
 
-    /** Commission percent of a deposit, rounded to a whole «٪». */
-    public function txCommissionPercent(WalletTransaction $tx): int
+    /** Goods total (after discount) of the shop's slice — null without a snapshot. */
+    public function txGoodsTotal(WalletTransaction $tx): ?int
     {
-        $itemsTotal = $this->txItemsTotal($tx);
+        $slice = $this->txCommissionSlice($tx);
 
-        return $itemsTotal > 0 ? (int) round($tx->commission * 100 / $itemsTotal) : 0;
+        if ($slice === null) {
+            return null;
+        }
+
+        // commission_base (v0.44.0+) with a pre-wave fallback: items − discount
+        if (array_key_exists('commission_base', $slice)) {
+            return (int) $slice['commission_base'];
+        }
+
+        return max(0, (int) ($slice['items_total'] ?? 0) - (int) ($slice['discount_amount'] ?? 0));
+    }
+
+    /** Shipping share of the shop's slice — null without a snapshot. */
+    public function txShippingTotal(WalletTransaction $tx): ?int
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        return $slice === null ? null : max(0, (int) ($slice['shipping_cost'] ?? 0));
+    }
+
+    /**
+     * The REAL configured commission rate — percent VALUE from the snapshot,
+     * never a number back-computed from a capped cut. Null when the slice is
+     * missing or the rate is fixed-amount (no honest «٪» to show).
+     */
+    public function txCommissionPercent(WalletTransaction $tx): ?int
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        if ($slice === null || ($slice['commission_type'] ?? '') !== 'percent') {
+            return null;
+        }
+
+        return (int) ($slice['commission_value'] ?? 0);
+    }
+
+    /** Whether the shop's rate is a fixed Toman amount (badge shows «ثابت»). */
+    public function txCommissionIsFixed(WalletTransaction $tx): bool
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        return $slice !== null && ($slice['commission_type'] ?? '') === 'fixed';
+    }
+
+    /** Whether the configured rate was capped by the platform ceiling. */
+    public function txCommissionCapped(WalletTransaction $tx): bool
+    {
+        return (bool) ($this->txCommissionSlice($tx)['commission_capped'] ?? false);
     }
 
     /* ───────────────────────── data ───────────────────────── */

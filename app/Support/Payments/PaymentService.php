@@ -9,6 +9,8 @@ use App\Models\SellerBnplSetting;
 use App\Models\Setting;
 use App\Support\Fmt;
 use App\Support\Payments\Drivers\BnplTorobPay;
+use App\Support\Payments\Drivers\NovinopayOfficial;
+use App\Support\Payments\Drivers\SadadOfficial;
 use App\Support\Payments\Drivers\SplitAsanpardakht;
 use App\Support\Payments\Drivers\SplitPayping;
 use App\Support\Payments\Drivers\SplitSep;
@@ -104,19 +106,24 @@ class PaymentService
      * Credential fields per gateway, editable from the admin panel
      * (stored in settings as "payment.{gateway}.{field}").
      * Anything left empty falls back to config/payment.php (i.e. .env).
+     *
+     * Labels are the exact Persian payment-domain terms (شماره ترمینال /
+     * شماره پذیرنده (مرچنت) / کلید تراکنش …); the muted «where do I find
+     * this» lines live in CREDENTIAL_HINTS below and are rendered under
+     * each input by the admin payment tab.
      */
     public const CREDENTIAL_FIELDS = [
         'local' => [],
-        'zarinpal' => ['merchantId' => 'مرچنت‌کد زرین‌پال'],
-        'zibal' => ['merchantId' => 'مرچنت‌کد زیبال'],
-        'novinopay' => ['merchantId' => 'مرچنت‌کد نوین‌پی'],
-        'payping' => ['merchantId' => 'کد اختصاصی پی‌پینگ (Bearer Token)'],
-        'sadad' => ['key' => 'کلید سداد (Key)', 'merchantId' => 'مرچنت‌کد سداد', 'terminalId' => 'شماره ترمینال سداد'],
-        'behpardakht' => ['terminalId' => 'شماره ترمینال به‌پرداخت', 'username' => 'نام کاربری به‌پرداخت', 'password' => 'رمز عبور به‌پرداخت'],
-        'parsian' => ['merchantId' => 'مرچنت‌کد پارسیان (Login Account)'],
+        'zarinpal' => ['merchantId' => 'شماره پذیرنده (مرچنت‌کد)'],
+        'zibal' => ['merchantId' => 'شماره پذیرنده (مرچنت‌کد)'],
+        'novinopay' => ['merchantId' => 'شماره پذیرنده (مرچنت‌کد)'],
+        'payping' => ['merchantId' => 'کد اختصاصی پی‌پینگ (توکن API)'],
+        'sadad' => ['key' => 'کلید تراکنش سداد (Key)', 'merchantId' => 'شماره پذیرنده سداد (مرچنت)', 'terminalId' => 'شماره ترمینال سداد'],
+        'behpardakht' => ['terminalId' => 'شماره ترمینال به‌پرداخت', 'username' => 'نام کاربری به‌پرداخت (پذیرنده)', 'password' => 'رمز عبور درگاه به‌پرداخت'],
+        'parsian' => ['merchantId' => 'شناسه پذیرنده پارسیان (Login Account)'],
         'irankish' => [
             'terminalId' => 'شماره ترمینال ایران‌کیش',
-            'password' => 'رمز عبور ایران‌کیش',
+            'password' => 'رمز عبور ترمینال ایران‌کیش',
             'acceptorId' => 'شناسه پذیرنده ایران‌کیش (Acceptor ID)',
             'pubKey' => 'کلید عمومی RSA ایران‌کیش (Public Key)',
         ],
@@ -124,10 +131,66 @@ class PaymentService
         'asanpardakht' => [
             'username' => 'نام کاربری آسان‌پرداخت',
             'password' => 'رمز عبور آسان‌پرداخت',
-            'merchantConfigID' => 'شناسه پیکربندی پذیرنده (Merchant Config ID)',
+            'merchantConfigID' => 'شناسه پیکربندی پذیرنده آسان‌پرداخت (Merchant Config ID)',
         ],
-        'sepehr' => ['terminalId' => 'شماره ترمینال سپهر (صادرات)'],
-        'sep' => ['terminalId' => 'شماره ترمینال سپ الکترونیک'],
+        'sepehr' => ['terminalId' => 'شماره ترمینال سپهر (بانک صادرات)'],
+        'sep' => ['terminalId' => 'شماره ترمینال سپ الکترونیک (سامان)'],
+    ];
+
+    /**
+     * v0.46.0 — the muted hint line rendered UNDER each credential input:
+     * what exactly to enter and where the merchant finds it. Keyed exactly
+     * like CREDENTIAL_FIELDS (gateway → field → hint) — fields without an
+     * entry simply render without a hint.
+     */
+    public const CREDENTIAL_HINTS = [
+        'zarinpal' => [
+            'merchantId' => 'کد ۳۶ کاراکتری پذیرنده؛ از پنل merchant.zarinpal.com بخش «درگاه‌های پرداخت» کپی می‌شود.',
+        ],
+        'zibal' => [
+            'merchantId' => 'از پنل زیبال (panel.zibal.ir) → تنظیمات درگاه، مقدار «مرچنت‌کد» را کپی کنید.',
+        ],
+        'novinopay' => [
+            'merchantId' => 'کد پذیرندهٔ درگاه نوین‌پی؛ از پنل کاربری نوین‌پی بخش درگاه‌ها.',
+        ],
+        'payping' => [
+            'merchantId' => 'توکن API از پنل پی‌پینگ (بخش «کدهای اختصاصی») — کامل و بدون فاصله وارد شود.',
+        ],
+        'sadad' => [
+            'key' => 'کلید تراکنش (Transaction Key) از سامانهٔ پذیرندگان سداد بانک ملی — بخش درگاه پرداخت اینترنتی.',
+            'merchantId' => 'شماره پذیرندهٔ ۱۵ رقمی که هنگام عقد قرارداد پذیرندگی بانک ملی صادر می‌شود.',
+            'terminalId' => 'شماره ۶ تا ۱۲ رقمی ترمینال که از بانک ملی دریافت می‌کنید.',
+        ],
+        'behpardakht' => [
+            'terminalId' => 'شماره ترمینال ۸ رقمی درگاه به‌پرداخت بانک ملت — در قرارداد پذیرندگی شما.',
+            'username' => 'نام کاربری درگاه پرداخت بانک ملت (همین نام‌کاربریِ درگاه، نه اینترنت‌بانک).',
+            'password' => 'رمز عبور درگاه به‌پرداخت که همراه نام کاربری از بانک ملت دریافت می‌شود.',
+        ],
+        'parsian' => [
+            'merchantId' => 'کد ورود (Login Account) از سامانهٔ پذیرندگان بانک پارسیان.',
+        ],
+        'irankish' => [
+            'terminalId' => 'شماره ترمینال ۸ رقمی که در قرارداد پذیرندگی ایران‌کیش درج شده است.',
+            'password' => 'رمز عبور ترمینال که همراه مدارک از ایران‌کیش دریافت می‌شود.',
+            'acceptorId' => 'شناسه پذیرندهٔ ۱۲ رقمی (Acceptor ID) از قرارداد پذیرندگی ایران‌کیش.',
+            'pubKey' => 'بلوک کلید عمومی RSA از پنل ایران‌کیش (از BEGIN PUBLIC KEY تا END PUBLIC KEY) — چندخطی است.',
+        ],
+        'pasargad' => [
+            'userName' => 'نام کاربری درگاه پاسارگاد از سامانهٔ پذیرندگان بانک پاسارگاد.',
+            'password' => 'رمز عبور درگاه پاسارگاد که از بانک دریافت می‌کنید.',
+            'terminalCode' => 'کد ترمینال پاسارگاد (که در فایل پیکربندی درگاه درج شده است).',
+        ],
+        'asanpardakht' => [
+            'username' => 'نام کاربری پذیرندهٔ آسان‌پرداخت از سامانهٔ scp.asanpardakht.com.',
+            'password' => 'رمز عبور پذیرندهٔ آسان‌پرداخت (نه رمز پنل کاربری سایت).',
+            'merchantConfigID' => 'شناسه پیکربندی (Merchant Config ID) از بخش «پیکربندی» سامانهٔ آسان‌پرداخت.',
+        ],
+        'sepehr' => [
+            'terminalId' => 'شماره ترمینال درگاه سپهر بانک صادرات — در قرارداد پذیرندگی شما.',
+        ],
+        'sep' => [
+            'terminalId' => 'شماره ترمینال ۸ رقمی سپ الکترونیک (سامان) که از بانک سامان دریافت می‌کنید.',
+        ],
     ];
 
     /**
@@ -498,6 +561,26 @@ class PaymentService
                 'payment.map.'.$gateway,
                 $split ? self::SPLIT_DRIVER_MAP[$gateway] : self::VENDOR_DRIVER_MAP[$gateway],
             );
+        }
+
+        /*
+         * سداد (بانک ملی) rides the project's OFFICIAL driver subclass: the
+         * vendor one ships broken endpoints (config/payment.php carries the
+         * corrected /vpg URLs), swallows the bank's real ResCode and logs
+         * nothing — every swap is stated EXPLICITLY (split-on/split-off
+         * style) because the config repository lives for the whole request.
+         */
+        if ($gateway === 'sadad') {
+            config()->set('payment.map.sadad', SadadOfficial::class);
+        }
+
+        /*
+         * نوین‌پی hardening: the vendor send() turns network failures and
+         * non-JSON (HTML) answers into a meaningless «خطای ناشناخته» — the
+         * subclass keeps the precise Persian message + HTTP status.
+         */
+        if ($gateway === 'novinopay') {
+            config()->set('payment.map.novinopay', NovinopayOfficial::class);
         }
 
         /*

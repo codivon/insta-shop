@@ -168,10 +168,95 @@ class SupportReactiveProps extends ComponentHook
         return isset(static::$pendingChildParams[$id]);
     }
 
-    static function getPassedInProp($id, $name) {
+    static function getPassedInProp($id, $name, $component = null) {
         $params = static::$pendingChildParams[$id] ?? [];
 
-        return $params[$name] ?? null;
+        $value = $params[$name] ?? null;
+
+        return static::coerceNullToDeclaredType($component, $name, $value);
+    }
+
+    /**
+     * ROOT HARDENING (insta-shop v0.46.0) — the "Cannot assign null to
+     * property App\Livewire\..." 500-class.
+     *
+     * Reactive re-hydration resolves a missing parent param to NULL
+     * (`$params[$name] ?? null`). Assigning that NULL to a property declared
+     * as a NON-NULLABLE builtin type (`string`/`int`/`float`/`bool`) throws
+     * a TypeError → HTTP 500, reported from seller/customer panels
+     * («واریز به کیف پول» / «درخواست برداشت» modal re-hydration; v0.45.0
+     * patched the 5 reported components to ?string — this makes the whole
+     * BUG CLASS impossible at the source).
+     *
+     * When the incoming value is null and the target property declares a
+     * non-nullable builtin type, coerce null to that type's zero-value
+     * ('' / 0 / 0.0 / false). Nullable, object-typed and unknown props are
+     * returned UNCHANGED — null is legal there, never coerced. Reflections
+     * are cached per class@property in a static array (hydration is hot).
+     */
+    public static array $declaredTypeCache = [];
+
+    protected static function coerceNullToDeclaredType($component, string $name, $value)
+    {
+        if ($value !== null || $component === null) {
+            return $value;
+        }
+
+        $cacheKey = $component::class.'@'.$name;
+
+        if (! array_key_exists($cacheKey, static::$declaredTypeCache)) {
+            $type = null;
+
+            try {
+                $type = (new \ReflectionProperty($component, $name))->getType();
+            } catch (\Throwable) {
+                $type = null; // dynamic/virtual property — nothing to reflect
+            }
+
+            static::$declaredTypeCache[$cacheKey] = $type;
+        }
+
+        $type = static::$declaredTypeCache[$cacheKey];
+
+        if ($type === null || $type->allowsNull()) {
+            return $value; // no declared type, or null is legal — untouched
+        }
+
+        if ($type instanceof \ReflectionNamedType) {
+            if (! $type->isBuiltin()) {
+                return $value; // class-typed — no zero-value to coerce to
+            }
+
+            return match ($type->getName()) {
+                'string' => '',
+                'int' => 0,
+                'float' => 0.0,
+                'bool' => false,
+                default => $value,
+            };
+        }
+
+        if ($type instanceof \ReflectionUnionType) {
+            $types = $type->getTypes();
+
+            // coerce only all-builtin unions (string|int …) — pick the first
+            // declared builtin's zero-value; anything object-typed bails out
+            foreach ($types as $inner) {
+                if (! $inner instanceof \ReflectionNamedType || ! $inner->isBuiltin()) {
+                    return $value;
+                }
+            }
+
+            return match ($types[0]->getName()) {
+                'string' => '',
+                'int' => 0,
+                'float' => 0.0,
+                'bool' => false,
+                default => $value,
+            };
+        }
+
+        return $value; // intersection types etc. — untouched
     }
 
     static function queueUpdate($id, $property, $oldValue, $value, $setValue) {

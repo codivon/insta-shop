@@ -28,8 +28,15 @@ use Livewire\Component;
  *
  * Stored as settings group "shops": auto_approve_seller /
  * auto_free_subscription / commission_type / commission_value /
- * bump_enabled.
+ * commission_ceiling_enabled / commission_ceiling / bump_enabled.
  * Default commission = صفر.
+ *
+ * v0.46.0 — سقف کمیسیون: a master toggle + a Toman amount; when enabled,
+ * the site commission NEVER exceeds the ceiling — no matter the source
+ * (global percent/fixed, the seller's personal override or the active
+ * plan's override). Enforced at the single choke point
+ * Seller::commissionFor() so every settlement path (wallet credit, split
+ * plan, BNPL settlement, slice-cancel fallback) is capped identically.
  */
 class ShopsSettings extends Component
 {
@@ -46,6 +53,12 @@ class ShopsSettings extends Component
 
     public string $commissionValue = '0';
 
+    /** سقف کمیسیون — ON/OFF (v0.46.0). */
+    public bool $commissionCeilingEnabled = false;
+
+    /** سقف کمیسیون — the Toman amount (string input, stored as int). */
+    public string $commissionCeiling = '0';
+
     public bool $bumpEnabled = false;
 
     public function mount(): void
@@ -55,6 +68,8 @@ class ShopsSettings extends Component
         $this->commissionType = (string) Setting::get('shops.commission_type', 'percent');
         $this->commissionType = in_array($this->commissionType, ['percent', 'fixed'], true) ? $this->commissionType : 'percent';
         $this->commissionValue = (string) (int) Setting::get('shops.commission_value', 0);
+        $this->commissionCeilingEnabled = (bool) Setting::get('shops.commission_ceiling_enabled', false);
+        $this->commissionCeiling = (string) (int) Setting::get('shops.commission_ceiling', 0);
         $this->bumpEnabled = (bool) Setting::get('shops.bump_enabled', false);
     }
 
@@ -75,6 +90,13 @@ class ShopsSettings extends Component
                 'min:0',
                 $this->commissionType === 'percent' ? 'max:100' : 'max:999999999999',
             ],
+            'commissionCeilingEnabled' => ['boolean'],
+            'commissionCeiling' => [
+                $this->commissionCeilingEnabled ? 'required' : 'nullable',
+                'integer',
+                'min:0',
+                'max:999999999999',
+            ],
             'bumpEnabled' => ['boolean'],
         ];
     }
@@ -86,6 +108,10 @@ class ShopsSettings extends Component
             'commissionValue.integer' => 'مقدار کمیسیون باید عدد باشد.',
             'commissionValue.min' => 'کمیسیون نمی‌تواند منفی باشد.',
             'commissionValue.max' => 'درصد کمیسیون حداکثر ۱۰۰ است.',
+            'commissionCeiling.required' => 'مبلغ سقف کمیسیون را وارد کنید.',
+            'commissionCeiling.integer' => 'مبلغ سقف کمیسیون باید عدد باشد.',
+            'commissionCeiling.min' => 'سقف کمیسیون نمی‌تواند منفی باشد.',
+            'commissionCeiling.max' => 'مبلغ سقف کمیسیون بیش از حد بزرگ است.',
         ];
     }
 
@@ -98,6 +124,8 @@ class ShopsSettings extends Component
             'shops.auto_free_subscription' => $this->autoFreeSubscription ? '1' : '0',
             'shops.commission_type' => $this->commissionType,
             'shops.commission_value' => (int) $this->commissionValue,
+            'shops.commission_ceiling_enabled' => $this->commissionCeilingEnabled ? '1' : '0',
+            'shops.commission_ceiling' => (int) $this->commissionCeiling,
             'shops.bump_enabled' => $this->bumpEnabled ? '1' : '0',
         ];
 
@@ -107,9 +135,11 @@ class ShopsSettings extends Component
         Setting::set('shops.auto_free_subscription', $this->autoFreeSubscription, 'boolean');
         Setting::set('shops.commission_type', $this->commissionType, 'text');
         Setting::set('shops.commission_value', (int) $this->commissionValue, 'number');
+        Setting::set('shops.commission_ceiling_enabled', $this->commissionCeilingEnabled, 'boolean');
+        Setting::set('shops.commission_ceiling', (int) $this->commissionCeiling, 'number');
         Setting::set('shops.bump_enabled', $this->bumpEnabled, 'boolean');
 
-        ActivityLogger::logSettingsChanged('تنظیمات فروشگاه‌ها (تایید خودکار، اشتراک رایگان خودکار، کمیسیون سراسری و کلید نردبان) ویرایش شد', $snapshot, $pairs);
+        ActivityLogger::logSettingsChanged('تنظیمات فروشگاه‌ها (تایید خودکار، اشتراک رایگان خودکار، کمیسیون سراسری، سقف کمیسیون و کلید نردبان) ویرایش شد', $snapshot, $pairs);
 
         $this->dispatch('panel-toast', message: 'تنظیمات فروشگاه‌ها ذخیره شد. ✅', type: 'success');
     }

@@ -386,17 +386,36 @@
                     </p>
                 </div>
 
-                {{-- deposit breakdown: store share + commission --}}
+                {{-- deposit breakdown — the order's settlement snapshot
+                     (orders.commissions, written by WalletService::creditOrder)
+                     reconciles exactly: کالا − کمیسیون + ارسال = واریز.
+                     Legacy rows without a snapshot show only the commission +
+                     net share — never a back-computed guess (باگ 3-d). --}}
                 @if ($txDetail->isDeposit())
                     <div class="space-y-1.5 rounded-2xl border border-slate-200 p-3.5 dark:border-slate-800">
-                        <div class="flex items-center justify-between text-[11px]">
-                            <span class="font-bold text-slate-400">مبلغ کالاهای سفارش</span>
-                            <span class="font-black">{{ \App\Support\Fmt::fa($this->txItemsTotal($txDetail)) }} تومان</span>
-                        </div>
+                        @if ($this->txGoodsTotal($txDetail) !== null)
+                            <div class="flex items-center justify-between text-[11px]">
+                                <span class="font-bold text-slate-400">مبلغ کالاهای سفارش</span>
+                                <span class="font-black">{{ \App\Support\Fmt::fa($this->txGoodsTotal($txDetail)) }} تومان</span>
+                            </div>
+                        @endif
+                        @if ($this->txShippingTotal($txDetail))
+                            <div class="flex items-center justify-between text-[11px]">
+                                <span class="font-bold text-slate-400">هزینه ارسال</span>
+                                <span class="font-black">{{ \App\Support\Fmt::fa($this->txShippingTotal($txDetail)) }} تومان</span>
+                            </div>
+                        @endif
                         <div class="flex items-center justify-between text-[11px]">
                             <span class="flex items-center gap-1.5 font-bold text-slate-400">
                                 کمیسیون فروشگاه
-                                <span class="rounded-full bg-amber-50 px-1.5 py-0.5 text-[8.5px] font-black text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">{{ \App\Support\Fmt::fa($this->txCommissionPercent($txDetail)) }}٪</span>
+                                @if ($this->txCommissionPercent($txDetail) !== null)
+                                    <span class="rounded-full bg-amber-50 px-1.5 py-0.5 text-[8.5px] font-black text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">{{ \App\Support\Fmt::fa($this->txCommissionPercent($txDetail)) }}٪</span>
+                                @elseif ($this->txCommissionIsFixed($txDetail))
+                                    <span class="rounded-full bg-amber-50 px-1.5 py-0.5 text-[8.5px] font-black text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">ثابت</span>
+                                @endif
+                                @if ($this->txCommissionCapped($txDetail))
+                                    <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[8.5px] font-black text-slate-500 dark:bg-slate-800 dark:text-slate-400">سقف کمیسیون</span>
+                                @endif
                             </span>
                             <span class="font-black text-amber-600 dark:text-amber-400">{{ \App\Support\Fmt::fa($txDetail->commission) }} تومان</span>
                         </div>
@@ -406,7 +425,11 @@
                         </div>
                     </div>
                     <p class="px-1 text-[9.5px] leading-5 text-slate-400">
-                        کمیسیون طبق تنظیمات فروشگاه شما از مبلغ کالاها کسر می‌شود و باقی به‌عنوان سهم خالص به کیف پول واریز شده است.
+                        @if ($this->txGoodsTotal($txDetail) !== null)
+                            کمیسیون طبق تنظیمات فروشگاه شما از مبلغ کالاها کسر می‌شود و باقی + هزینهٔ ارسال به‌عنوان سهم خالص به کیف پول واریز شده است.
+                        @else
+                            جزئیات تفکیک کالا/ارسال برای این تراکنش در دسترس نیست؛ کمیسیون و سهم خالص همان مقادیر واقعی تراکنش‌اند.
+                        @endif
                     </p>
                 @endif
 

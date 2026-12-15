@@ -107,6 +107,45 @@
                     @error('commissionValue') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                 </div>
 
+                {{-- ── سقف کمیسیون (v0.46.0) — the commission NEVER exceeds this
+                     ceiling regardless of its source (global rate, seller's
+                     personal override or the active plan's override) ── --}}
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/50">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">سقف کمیسیون</h4>
+                            <p class="mt-1 text-[10px] leading-5 text-slate-400">
+                                هر نرخِ کمیسیون (درصدی، ثابت، اختصاصی فروشنده یا پلن اشتراک) بیش از این سقف باشد، به همین مقدار محدود می‌شود.
+                            </p>
+                        </div>
+                        <label class="relative inline-flex shrink-0 cursor-pointer items-center">
+                            <input type="checkbox" wire:model.live="commissionCeilingEnabled" class="peer sr-only">
+                            <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-amber-500 dark:bg-slate-700"></span>
+                            <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                            <span class="sr-only">فعال بودن سقف کمیسیون</span>
+                        </label>
+                    </div>
+
+                    @if ($commissionCeilingEnabled)
+                        <div class="mt-3">
+                            <label class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                مبلغ سقف کمیسیون (تومان)
+                            </label>
+                            <input type="text" inputmode="numeric" wire:model.blur="commissionCeiling" placeholder="50000"
+                                   class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold outline-none transition focus:border-amber-400 dark:border-slate-700 dark:bg-slate-800">
+                            <p class="mt-1.5 text-[10px] font-medium leading-4 text-slate-400 dark:text-slate-500">
+                                حداکثر کمیسیون قابل کسر از هر فروشنده به تومان — مثلاً ۵۰٬۰۰۰ یعنی از هر فروشگاه در هر سفارش بیش از ۵۰ هزار تومان کمیسیون برداشته نمی‌شود.
+                            </p>
+                            @error('commissionCeiling') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                    @else
+                        <p class="mt-2 flex items-start gap-2 rounded-lg bg-slate-100/80 px-3 py-2 text-[10px] font-semibold leading-5 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                            <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+                            <span>سقف خاموش است (پیش‌فرض) — کمیسیون به‌صورت کامل طبق نرخ‌های فعلی کسر می‌شود. با روشن‌کردن سقف، مبلغ مجاز را تعیین کنید.</span>
+                        </p>
+                    @endif
+                </div>
+
                 <p class="rounded-xl bg-slate-50 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
                     پیش‌فرض صفر است. اولویت نهایی: کمیسیون اختصاصی فروشنده ← کمیسیون پلن اشتراک فعال ← همین نرخ سراسری.
                 </p>

@@ -90,8 +90,33 @@ class Seller extends Authenticatable
         return [$type, (int) Setting::get('shops.commission_value', 0)];
     }
 
-    /** Commission (تومان) due on a shop goods total — percent on the total, fixed as a flat cut. */
+    /**
+     * Commission (تومان) due on a shop goods total — percent on the total,
+     * fixed as a flat cut, then capped by «سقف کمیسیون» (v0.46.0).
+     *
+     * THE choke point: every settlement path routes through here (wallet
+     * credit WalletService::creditOrder, gateway split SplitPlan::forOrder,
+     * BNPL settlement BnplSettlements::createForOrder and the slice-cancel
+     * fallback Order::cancelShopSlice), so one cap covers them all.
+     */
     public function commissionFor(int $itemsTotal): int
+    {
+        $commission = $this->rawCommissionFor($itemsTotal);
+
+        /*
+         * سقف کمیسیون — when the admin enables the ceiling, the site
+         * commission NEVER exceeds it, no matter the source (global
+         * percent/fixed, the seller's personal override or the active
+         * plan's override). raw ≤ ceiling → raw applies untouched;
+         * raw > ceiling → the excess stays with the seller (payout grows).
+         */
+        $ceiling = self::commissionCeiling();
+
+        return $ceiling === null ? $commission : min($commission, $ceiling);
+    }
+
+    /** The UNCAPPED commission cut — percent floor / fixed flat. */
+    public function rawCommissionFor(int $itemsTotal): int
     {
         [$type, $value] = $this->resolvedCommission();
 
@@ -103,6 +128,20 @@ class Seller extends Authenticatable
             'fixed' => min(max(0, $value), $itemsTotal),
             default => min((int) floor($itemsTotal * max(0, min(100, $value)) / 100), $itemsTotal),
         };
+    }
+
+    /**
+     * The admin commission ceiling in Toman (سقف کمیسیون) — null when the
+     * toggle is OFF or the setting is absent (legacy installs). Memoized
+     * like every other Setting read (60 s) — fine for a settlement-time cut.
+     */
+    public static function commissionCeiling(): ?int
+    {
+        if (! (bool) Setting::get('shops.commission_ceiling_enabled', false)) {
+            return null;
+        }
+
+        return max(0, (int) Setting::get('shops.commission_ceiling', 0));
     }
 
     public function shop(): HasOne

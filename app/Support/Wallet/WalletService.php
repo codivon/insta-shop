@@ -106,7 +106,13 @@ final class WalletService
             $seller = Seller::query()->find($sellerId);
 
             [$commissionType, $commissionValue] = $seller?->resolvedCommission() ?? ['percent', 0];
+
+            // سقف کمیسیون (v0.46.0) — commissionFor is the capped cut; the raw
+            // cut before the cap is only used for the transparency report
+            // («سقف کمیسیون اعمال شد» + the snapshot's commission_capped keys)
+            $rawCommission = $goodsNet > 0 && $seller ? $seller->rawCommissionFor($goodsNet) : 0;
             $commission = $goodsNet > 0 && $seller ? $seller->commissionFor($goodsNet) : 0;
+            $commissionCapped = $rawCommission > $commission;
             $payout = max(0, $goodsNet + $shipping - $commission);
 
             $snapshot[] = [
@@ -121,6 +127,10 @@ final class WalletService
                 'commission_type' => $commissionType,
                 'commission_value' => (int) $commissionValue,
                 'commission_amount' => $commission,
+                // v0.46.0 — سقف کمیسیون transparency (additive keys; old rows
+                // and the admin income page simply never see them — every
+                // reader there maps with `?? 0` defaults)
+                ...($commissionCapped ? ['commission_capped' => true, 'commission_ceiling' => (int) Seller::commissionCeiling()] : []),
                 'payout' => $payout,
                 // v0.27.0 — split orders record WHERE the payout went
                 ...($split ? ['settlement' => 'sheba', 'sheba' => $seller !== null
@@ -147,7 +157,7 @@ final class WalletService
                     $sellerId,
                     'wallet.deposit',
                     'واریز مستقیم به حساب شما 💳 '.Fmt::money($payout),
-                    self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue)
+                    self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped)
                         .' — مستقیماً از درگاه پرداخت به '.$destination.' واریز شد.',
                     route('seller.orders'),
                     'wallet',
@@ -176,7 +186,7 @@ final class WalletService
                 'commission' => $commission,
                 'status' => WalletTransaction::STATUS_DONE,
                 'order_id' => $order->id,
-                'description' => self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue),
+                'description' => self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped),
             ]);
 
             // seller notification: «واریز به کیف پول»
@@ -184,7 +194,7 @@ final class WalletService
                 $sellerId,
                 'wallet.deposit',
                 'واریز به کیف پول 💰 '.Fmt::money($payout),
-                self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue),
+                self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped),
                 route('seller.wallet'),
                 'wallet',
             );
@@ -199,8 +209,10 @@ final class WalletService
     /**
      * Deposit report text — states the FULL breakdown explicitly:
      * goods (raw slice total) − discount + shipping − commission.
+     * When «سقف کمیسیون» actually capped the cut, a short note is appended
+     * so the seller understands why the commission looks smaller.
      */
-    private static function depositDescription(Order $order, int $itemsTotal, int $discount, int $shipping, int $commission, string $type, int $value): string
+    private static function depositDescription(Order $order, int $itemsTotal, int $discount, int $shipping, int $commission, string $type, int $value, bool $commissionCapped = false): string
     {
         $code = self::orderCode($order);
         $base = 'سهم فروش از سفارش #'.$code.' — کالا: '.Fmt::money($itemsTotal)
@@ -208,14 +220,15 @@ final class WalletService
             .' + ارسال: '.Fmt::money($shipping);
 
         if ($commission <= 0) {
-            return $base.' — بدون کمیسیون';
+            return $base.' — بدون کمیسیون'.($commissionCapped ? ' — سقف کمیسیون اعمال شد' : '');
         }
 
         $label = $type === 'fixed'
             ? 'مبلغ ثابت '.Fmt::money($value)
             : Fmt::toFa($value).'٪';
 
-        return $base.' — کمیسیون ('.$label.'): '.Fmt::money($commission).' کسر شد';
+        return $base.' — کمیسیون ('.$label.'): '.Fmt::money($commission).' کسر شد'
+            .($commissionCapped ? ' — سقف کمیسیون اعمال شد' : '');
     }
 
     /**

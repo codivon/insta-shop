@@ -72,7 +72,20 @@ return [
             'apiSharedPurchaseUrl' => 'https://api.payping.ir/v3/pay/shared/',
         ],
 
+        /*
+         * سداد (بانک ملی) — the three URLs MUST carry the official /vpg
+         * segments: the shetabit/multipay defaults ship WITHOUT them
+         * (…/api/v0/Request/PaymentRequest, …/Purchase, …/VPG/api/v0/…)
+         * and the real bank rejects those with a generic failure — that
+         * mismatch was the root cause of the live-bank purchase failures.
+         * The driver class itself is swapped at runtime (SadadOfficial —
+         * see PaymentService::applyRuntimeConfig), credentials come from
+         * the admin panel with these env keys as fallbacks.
+         */
         'sadad' => [
+            'apiPaymentUrl' => env('SADAD_API_PAYMENT_URL', 'https://sadad.shaparak.ir/vpg/api/v0/Request/PaymentRequest'),
+            'apiPurchaseUrl' => env('SADAD_REDIRECT_URL', 'https://sadad.shaparak.ir/VPG/Purchase'),
+            'apiVerificationUrl' => env('SADAD_API_VERIFICATION_URL', 'https://sadad.shaparak.ir/vpg/api/v0/Advice/Verify'),
             'key' => env('SADAD_KEY', ''),
             'merchantId' => env('SADAD_MERCHANT_ID', ''),
             'terminalId' => env('SADAD_TERMINAL_ID', ''),

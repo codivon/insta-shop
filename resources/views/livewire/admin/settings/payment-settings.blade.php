@@ -84,7 +84,7 @@
         @foreach ($this->sortedGateways as $name => $label)
             @php
                 $gwOn = (bool) ($enabled[$name] ?? false);
-                $gwCreds = $fields[$name] ?? [];
+                $gwCreds = $credentialFields[$name] ?? [];
                 $gwCapable = array_key_exists($name, $splitCapable);
                 $gwIsDefault = $gateway === $name;
                 $gwTest = $name === 'local';
@@ -266,6 +266,13 @@
                                                    wire:model="fields.{{ $name }}.{{ $fieldKey }}"
                                                    dir="ltr" autocomplete="off"
                                                    class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs shadow-sm transition focus:border-primary-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900">
+                                        @endif
+                                        {{-- راهنمای muted زیر فیلد: چه چیزی وارد شود و از کجا دریافت می‌شود --}}
+                                        @if (($hints[$name][$fieldKey] ?? '') !== '')
+                                            <span class="mt-1.5 flex items-start gap-1.5 text-[10px] font-medium leading-4 text-slate-400 dark:text-slate-500">
+                                                <x-icon name="info" class="mt-0.5 size-3 shrink-0" />
+                                                {{ $hints[$name][$fieldKey] }}
+                                            </span>
                                         @endif
                                     </label>
                                 @endforeach

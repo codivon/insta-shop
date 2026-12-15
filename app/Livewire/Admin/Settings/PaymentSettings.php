@@ -245,8 +245,15 @@ class PaymentSettings extends Component
     public function render()
     {
         return view('livewire.admin.settings.payment-settings', [
+            // NOTE (v0.46.0): the map MUST NOT be passed as `fields` — that name
+            // collides with this component's public $fields property (the DB
+            // credential values), and Livewire's blade scope resolves `$fields`
+            // to the PROPERTY, so every credential input rendered with an EMPTY
+            // label (and a saved value would render AS the label text). The
+            // labels live in `credentialFields`, the hints in `hints`.
             'gateways' => PaymentService::GATEWAYS,
-            'fields' => PaymentService::CREDENTIAL_FIELDS,
+            'credentialFields' => PaymentService::CREDENTIAL_FIELDS,
+            'hints' => PaymentService::CREDENTIAL_HINTS,
             'splitCapable' => SplitPlan::CAPABLE,
             'mockAllowed' => PaymentService::localGatewayAllowed(),
         ])->title('تنظیمات درگاه پرداخت')

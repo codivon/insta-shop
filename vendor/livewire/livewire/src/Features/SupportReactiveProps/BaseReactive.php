@@ -23,8 +23,11 @@ class BaseReactive extends LivewireAttribute
     public function hydrate()
     {
         if (SupportReactiveProps::hasPassedInProps($this->component->getId())) {
+            // instashop root-hardening: pass the component so a null prop can
+            // be coerced to the declared non-nullable builtin's zero-value
+            // (prevents "Cannot assign null to property ..." TypeError → 500)
             $updatedValue = SupportReactiveProps::getPassedInProp(
-                $this->component->getId(), $this->getName()
+                $this->component->getId(), $this->getName(), $this->component
             );
 
             $currentValue = $this->getValue();

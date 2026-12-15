@@ -15,6 +15,22 @@
         months: {{ json_encode(['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']) }},
         monthsShort: {{ json_encode(['فرو','ارد','خرد','تیر','مرد','شهر','مهر','آبا','آذر','دی','بهم','اسف']) }},
         weekdays: ['ش','ی','د','س','چ','پ','ج'],
+        /* scope-orphan guards (BUG 2 — «w/day/y is not defined» flood):
+             every x-for-generated node (weekday strip / day grid / months /
+             years) is CLIENT-side DOM whose iteration scope (w, day, idx,
+             name, i, y) lives ONLY on the generated clone. During a Livewire
+             morph race (lazy-island skeleton→fragment swap + parent re-render
+             of wallet modals / admin settings tabs) Alpine's destroyTree can
+             run on those generated nodes while they stay connected — the
+             cleanup undoes addScopeToNode (iteration scope wiped, marker
+             deleted) — and the next effect/attribute re-init then evaluates
+             x-text="w" / "day ? fa(day) : ''" with the ROOT scope only.
+             Mirroring the loop variables here (proper iterations SHADOW them,
+             so real rendering is byte-identical) turns any such orphaned
+             evaluation into a harmless no-op instead of a ReferenceError
+             flood; the x-for effect re-scopes the live nodes in the same
+             tick (verified: DOM healthy post-morph). */
+        w: '', day: null, idx: 0, name: '', i: 0, y: 0,
         @if ($model !== '')
         get iso() { return $wire.get('{{ $model }}') ?? ''; },
         @else
@@ -88,7 +104,8 @@
         fa: window.jdateUtils.faNum,
         toFa: window.jdateUtils.isoToFa,
      }"
-     class="jdate-root" {{ $attributes }}>
+     class="jdate-root"
+     {{ $attributes }}>
 
     {{-- visible field (Jalali, readonly) — opens the inline calendar --}}
     <button type="button" x-on:click="open = !open; syncView()" :aria-expanded="open"
