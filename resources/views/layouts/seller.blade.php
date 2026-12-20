@@ -21,8 +21,16 @@
     @include('partials.pwa-boot', ['role' => 'seller'])
 
     {{-- App shell: exactly viewport height on every device → the header and
-         tab bar stay pinned and ONLY <main> scrolls (also on real phones). --}}
-    <div class="relative mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-slate-50 shadow-2xl dark:bg-slate-950 lg:my-6 lg:h-[calc(100vh-3rem)] lg:min-h-0 lg:rounded-[2.5rem] lg:border lg:border-slate-300 dark:lg:border-slate-800">
+         tab bar stay pinned and ONLY <main> scrolls (also on real phones).
+         v0.48.1 — hardened to the SAME double anchoring the customer shell
+         already ships: .ip-app-shell (unlayered 100vh → 100dvh height +
+         overflow:clip, wins the cascade over the h-dvh utility and keeps a
+         vh fallback for phones without the dvh unit) + max-lg:min-h-dvh as
+         the last line of defense: even if a broken morph / stale-tab repair
+         rebuilds this subtree without app.css, the shell can never shrink
+         under the viewport on phones — the bottom tab bar can never end up
+         BELOW the page after a manual refresh (client bug report). --}}
+    <div class="ip-app-shell max-lg:min-h-dvh relative mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-slate-50 shadow-2xl dark:bg-slate-950 lg:my-6 lg:h-[calc(100vh-3rem)] lg:min-h-0 lg:rounded-[2.5rem] lg:border lg:border-slate-300 dark:lg:border-slate-800">
 
         {{-- ───────── App header (pinned top) ─────────
               R2-1: the shared nav-skeleton overlay that lived here was
@@ -37,8 +45,31 @@
               scroller instead — <main> becomes a flex column and the page
               pins its own bottom composer. ───────── --}}
         @php $focus = $focus ?? false; @endphp
-        <main class="min-h-0 flex-1 overscroll-contain {{ $focus ? 'flex flex-col overflow-hidden' : 'scroll-slim overflow-y-auto' }} {{ (($hideTabbar ?? false) && ! $focus) ? 'pb-4' : '' }}">
+        <main class="min-h-0 flex-1 overscroll-contain {{ $focus ? 'flex flex-col overflow-hidden' : 'flex flex-col scroll-slim overflow-y-auto' }} {{ (($hideTabbar ?? false) || $focus) ? '' : 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' }} {{ (($hideTabbar ?? false) && ! $focus) ? 'pb-4' : '' }}">
             @yield('content')
+
+            {{-- ───────── مجوزها + دو خط اعتماد (فوتر اپ فروشنده) ─────────
+                 v0.48.1 — the seller app pages never had the licenses footer;
+                 they now mirror the customer app footer (trust badges + the
+                 two storefront trust lines, CTA linked to the platform home).
+                 mt-auto pins it to the bottom on short pages. Hidden on
+                 focused pages where <main> must not scroll. ───────── --}}
+            @unless ($focus)
+                <footer class="mt-auto shrink-0 border-t border-slate-200/70 px-4 pt-4 pb-4 dark:border-slate-800">
+                    @include('partials.trust-badges')
+
+                    <div class="mt-4 flex flex-col items-center gap-2 text-center text-[11px] leading-6 text-slate-400 dark:text-slate-500">
+                        <span class="flex items-center gap-1.5">
+                            <x-icon name="shield" class="size-3.5" />
+                            خرید امن با پرداخت آنلاین و ضمانت ارسال
+                        </span>
+                        <a href="/" class="inline-flex items-center gap-1.5 font-extrabold text-primary-600 transition hover:text-primary-700 dark:text-primary-400">
+                            <x-icon name="store" class="size-3.5" />
+                            فروشگاه اینستاگرامی خودت را بساز
+                        </a>
+                    </div>
+                </footer>
+            @endunless
         </main>
 
         {{-- ───────── Bottom tab bar (pinned bottom · hidden on focused full-screen pages) ───────── --}}
@@ -61,8 +92,18 @@
              .ip-tab-active (app.css) + syncTabbar() (app.js); the server
              renders the identical initial state so first paint has no flash. --}}
         @persist('seller-tabbar')
+        {{-- DOUBLE ANCHORING (the tab bar can never float mid-page or drop
+             below it on a manual refresh): • sticky bottom-0 → while the
+             shell is healthy the bar is the last flex child, glued to the
+             shell bottom = viewport bottom. • max-lg:fixed bottom-0 on
+             phones → the bar is VIEWPORT-anchored (centered like the
+             shell): even if a broken morph, a stale-tab repair or any DOM
+             rearrangement moves the node elsewhere in the document, CSS
+             still paints it at the bottom of the screen. <main> carries a
+             matching max-lg safe-area padding so nothing hides behind the
+             bar. (Same pattern the customer tab bar already ships.) --}}
         <nav data-ip-tabs
-             class="shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/95"
+             class="sticky bottom-0 z-30 shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/95 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:mx-auto max-lg:w-full max-lg:max-w-[430px] max-lg:rounded-t-none"
              aria-label="تب‌های اصلی فروشنده">
             <div class="grid grid-cols-5">
                 @foreach ($sellerTabs as $tab)

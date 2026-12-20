@@ -45,7 +45,7 @@
             $focusedShell = request()->routeIs(['shop.product.show', 'shop.storefront.product', 'shop.support.show']);
             $showTabBar   = ! $focusedShell;
         @endphp
-        <main class="min-h-0 flex-1 overscroll-contain {{ $focusedShell ? 'flex flex-col overflow-hidden' : 'scroll-slim overflow-y-auto' }} {{ $showTabBar ? 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' : '' }}">
+        <main class="min-h-0 flex-1 overscroll-contain {{ $focusedShell ? 'flex flex-col overflow-hidden' : 'flex flex-col scroll-slim overflow-y-auto' }} {{ $showTabBar ? 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' : '' }}">
             @yield('content')
 
             {{-- ───────── مجوزها / نمادهای اعتماد (تنظیمات سیستم → مجوزها) ─────────
@@ -57,6 +57,22 @@
             @if (! $focusedShell)
                 <footer class="mt-auto shrink-0 border-t border-slate-200/70 px-4 pt-4 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] dark:border-slate-800">
                     @include('partials.trust-badges')
+
+                    {{-- v0.48.1 — the two trust lines under the badges, same
+                         as the storefront footer: security line + platform
+                         CTA. The CTA is a real LINK to the main page
+                         (client: «متن فروشگاه اینستاگرامی خودت را بساز هم
+                         لینک‌دار باشد به صفحهٔ اصلی»). --}}
+                    <div class="mt-4 flex flex-col items-center gap-2 text-center text-[11px] leading-6 text-slate-400 dark:text-slate-500">
+                        <span class="flex items-center gap-1.5">
+                            <x-icon name="shield" class="size-3.5" />
+                            خرید امن با پرداخت آنلاین و ضمانت ارسال
+                        </span>
+                        <a href="/" class="inline-flex items-center gap-1.5 font-extrabold text-primary-600 transition hover:text-primary-700 dark:text-primary-400">
+                            <x-icon name="store" class="size-3.5" />
+                            فروشگاه اینستاگرامی خودت را بساز
+                        </a>
+                    </div>
                 </footer>
             @endif
         </main>
