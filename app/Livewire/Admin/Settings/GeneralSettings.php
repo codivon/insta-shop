@@ -36,6 +36,11 @@ class GeneralSettings extends Component
 
     public string $storeInstagram = '';
 
+    /** v0.49.0 — the «فروشنده شو» banner on /shop (enabled + its text) */
+    public bool $sellerCtaEnabled = false;
+
+    public string $sellerCtaText = '';
+
     /** Livewire temporary uploads */
     public $logo;
 
@@ -47,6 +52,8 @@ class GeneralSettings extends Component
         $this->metaDescription = (string) Setting::get('seo.meta_description', '');
         $this->storePhone = (string) Setting::get('store.phone', '');
         $this->storeInstagram = (string) Setting::get('store.instagram', '');
+        $this->sellerCtaEnabled = (bool) Setting::get('shop.seller_cta_enabled', false);
+        $this->sellerCtaText = (string) Setting::get('shop.seller_cta_text', '');
     }
 
     public function rules(): array
@@ -56,6 +63,7 @@ class GeneralSettings extends Component
             'metaDescription' => ['nullable', 'max:300'],
             'storePhone' => ['nullable', 'max:20'],
             'storeInstagram' => ['nullable', 'max:60', 'regex:/^[A-Za-z0-9._]+$/'],
+            'sellerCtaText' => [$this->sellerCtaEnabled ? 'required' : 'nullable', 'string', 'max:120'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', ImagePayload::rule()],
             'favicon' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,ico', 'max:1024', ImagePayload::rule()],
         ];
@@ -64,6 +72,8 @@ class GeneralSettings extends Component
     protected $messages = [
         'appName.required' => 'عنوان سایت را وارد کنید.',
         'storeInstagram.regex' => 'آیدی اینستاگرام فقط می‌تواند شامل حروف انگلیسی، عدد، نقطه و آندرلاین باشد.',
+        'sellerCtaText.required' => 'متن بنر دعوت به فروشندگی را وارد کنید.',
+        'sellerCtaText.max' => 'متن بنر حداکثر ۱۲۰ کاراکتر است.',
         'logo.image' => 'لوگو باید یک تصویر باشد.',
         'logo.max' => 'حجم لوگو حداکثر ۲ مگابایت است.',
         'favicon.image' => 'فاوآیکون باید یک تصویر باشد.',
@@ -84,20 +94,25 @@ class GeneralSettings extends Component
     {
         $this->validateWithToast(fn () => $this->validate());
 
-        $snapshot = ActivityLogger::settingsSnapshot(['theme.app_name', 'seo.meta_description', 'store.phone', 'store.instagram']);
+        $snapshot = ActivityLogger::settingsSnapshot(['theme.app_name', 'seo.meta_description', 'store.phone', 'store.instagram', 'shop.seller_cta_enabled', 'shop.seller_cta_text']);
 
         Setting::setMany([
             'theme.app_name' => $this->appName,
             'seo.meta_description' => $this->metaDescription,
             'store.phone' => $this->storePhone,
             'store.instagram' => $this->storeInstagram,
+            'shop.seller_cta_text' => $this->sellerCtaText,
         ]);
 
-        ActivityLogger::logSettingsChanged('تنظیمات عمومی (عنوان، توضیح، تماس) ویرایش شد', $snapshot, [
+        Setting::set('shop.seller_cta_enabled', $this->sellerCtaEnabled, 'boolean');
+
+        ActivityLogger::logSettingsChanged('تنظیمات عمومی (عنوان، توضیح، تماس، بنر فروشنده) ویرایش شد', $snapshot, [
             'theme.app_name' => $this->appName,
             'seo.meta_description' => $this->metaDescription,
             'store.phone' => $this->storePhone,
             'store.instagram' => $this->storeInstagram,
+            'shop.seller_cta_enabled' => $this->sellerCtaEnabled,
+            'shop.seller_cta_text' => $this->sellerCtaText,
         ]);
 
         if ($this->logo) {

@@ -49,6 +49,13 @@ class PhoneAuth extends Component
 
     public function mount(): void
     {
+        // v0.49.0 — deep-link the register tab: the /shop «فروشنده شو» CTA
+        // banner lands here with ?mode=register (client: banner باید «به صفحهٔ
+        // ثبت‌نام فروشنده هدایت بشه»). Anything else stays on login.
+        if (request()->query('mode') === 'register') {
+            $this->mode = 'register';
+        }
+
         Captcha::stampForm('seller_login');
         Captcha::stampForm('register');
         $this->regenerateCaptcha();

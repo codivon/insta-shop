@@ -135,6 +135,48 @@
                 </label>
             </div>
 
+            {{-- ── بنر «فروشنده شو» (v0.49.0) — the /shop recruit banner ── --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/50">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">بنر دعوت به فروشندگی (صفحهٔ فروشگاه)</h4>
+                        <p class="mt-1 text-[10px] leading-5 text-slate-400">
+                            یک نوار دعوت در بالای صفحهٔ فروشگاه اپ مشتری نمایش داده می‌شود که بازدیدکننده را به ساخت فروشگاه اینستاگرامی تشویق می‌کند و با کلیک، به صفحهٔ ثبت‌نام فروشنده می‌رود.
+                        </p>
+                    </div>
+                    <label class="relative inline-flex shrink-0 cursor-pointer items-center">
+                        <input type="checkbox" wire:model.live="sellerCtaEnabled" class="peer sr-only">
+                        <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-primary-600 dark:bg-slate-700"></span>
+                        <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                        <span class="sr-only">نمایش بنر دعوت به فروشندگی</span>
+                    </label>
+                </div>
+
+                @if ($sellerCtaEnabled)
+                    <div class="mt-3">
+                        <label class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-400">متن بنر</label>
+                        <input type="text" wire:model="sellerCtaText" maxlength="120"
+                               placeholder="فروشنده شو — فروشگاه اینستاگرامی خودت را بساز"
+                               class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
+                        {{-- live mini-preview — the admin sees exactly how the strip
+                             will look on /shop (same gradient/icon, 1:1) --}}
+                        <div class="mt-2 flex items-center justify-between rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 px-3.5 py-2.5 text-white shadow-lg shadow-primary-500/25">
+                            <span class="text-[11px] font-extrabold">{{ $sellerCtaText !== '' ? $sellerCtaText : 'متن بنر در این‌جا نمایش داده می‌شود…' }}</span>
+                            <x-icon name="chevron-left" class="size-4 shrink-0 opacity-90" />
+                        </div>
+                        <p class="mt-1.5 text-[10px] font-medium leading-4 text-slate-400 dark:text-slate-500">
+                            هدف کلیک: صفحهٔ ثبت‌نام فروشنده (/seller/login?mode=register) — بنر برای فروشندگای واردشده نمایش داده نمی‌شود.
+                        </p>
+                        @error('sellerCtaText') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                @else
+                    <p class="mt-2 flex items-start gap-2 rounded-lg bg-slate-100/80 px-3 py-2 text-[10px] font-semibold leading-5 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                        <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-primary-500" />
+                        <span>بنر مخفی است (پیش‌فرض) — با روشن‌کردن کلید، متن را وارد کنید تا در صفحهٔ فروشگاه نمایش داده شود.</span>
+                    </p>
+                @endif
+            </div>
+
             {{-- save --}}
             <div class="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
                 <button type="submit" wire:loading.attr="disabled"

@@ -45,31 +45,13 @@
               scroller instead — <main> becomes a flex column and the page
               pins its own bottom composer. ───────── --}}
         @php $focus = $focus ?? false; @endphp
-        <main class="min-h-0 flex-1 overscroll-contain {{ $focus ? 'flex flex-col overflow-hidden' : 'flex flex-col scroll-slim overflow-y-auto' }} {{ (($hideTabbar ?? false) || $focus) ? '' : 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' }} {{ (($hideTabbar ?? false) && ! $focus) ? 'pb-4' : '' }}">
+        {{-- v0.49.0 — the seller app gets NO footer (client: «در اپ فروشنده
+             نمی‌خوام مجوزها نمایش داده بشه» — the licenses footer + the two
+             trust lines were removed by request). <main> stays a plain block
+             scroller; the max-lg safe-area padding for the viewport-anchored
+             tab bar (v0.48.1 fix) is KEPT. --}}
+        <main class="min-h-0 flex-1 overscroll-contain {{ $focus ? 'flex flex-col overflow-hidden' : 'scroll-slim overflow-y-auto' }} {{ (($hideTabbar ?? false) || $focus) ? '' : 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' }} {{ (($hideTabbar ?? false) && ! $focus) ? 'pb-4' : '' }}">
             @yield('content')
-
-            {{-- ───────── مجوزها + دو خط اعتماد (فوتر اپ فروشنده) ─────────
-                 v0.48.1 — the seller app pages never had the licenses footer;
-                 they now mirror the customer app footer (trust badges + the
-                 two storefront trust lines, CTA linked to the platform home).
-                 mt-auto pins it to the bottom on short pages. Hidden on
-                 focused pages where <main> must not scroll. ───────── --}}
-            @unless ($focus)
-                <footer class="mt-auto shrink-0 border-t border-slate-200/70 px-4 pt-4 pb-4 dark:border-slate-800">
-                    @include('partials.trust-badges')
-
-                    <div class="mt-4 flex flex-col items-center gap-2 text-center text-[11px] leading-6 text-slate-400 dark:text-slate-500">
-                        <span class="flex items-center gap-1.5">
-                            <x-icon name="shield" class="size-3.5" />
-                            خرید امن با پرداخت آنلاین و ضمانت ارسال
-                        </span>
-                        <a href="/" class="inline-flex items-center gap-1.5 font-extrabold text-primary-600 transition hover:text-primary-700 dark:text-primary-400">
-                            <x-icon name="store" class="size-3.5" />
-                            فروشگاه اینستاگرامی خودت را بساز
-                        </a>
-                    </div>
-                </footer>
-            @endunless
         </main>
 
         {{-- ───────── Bottom tab bar (pinned bottom · hidden on focused full-screen pages) ───────── --}}

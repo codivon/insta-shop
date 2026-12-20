@@ -134,6 +134,34 @@
                 void box.offsetWidth;
                 box.classList.add('otp-pop');
                 box.focus();
+                autoSubmitOtp(box); // filled code = submitted code (v0.49.0)
+            });
+
+            /* v0.49.0 — AUTO-SUBMIT: the moment the 6th digit lands (typed or
+               pasted) the form submits itself — the client should never have
+               to hunt for the submit button (client: «وقتی کد تأیید پیامک‌شده
+               را وارد می‌کنیم خودکار سابمیت بشه»). Same shape as the seller
+               phone-auth view — keep the two in sync. The per-form flag
+               swallows the keystroke burst after the 6th digit; the 150ms
+               tick lets the last deferred wire:model value settle. */
+            function autoSubmitOtp(box) {
+                const form = box && box.closest && box.closest('form');
+                if (! form) return;
+                if (form.dataset.otpAuto === '1') return;
+                form.dataset.otpAuto = '1';
+                setTimeout(() => {
+                    form.dataset.otpAuto = '';
+                    form.requestSubmit
+                        ? form.requestSubmit()
+                        : form.dispatchEvent(new Event('submit', { cancelable: true }));
+                }, 150);
+            }
+
+            document.addEventListener('input', (e) => {
+                const el = e.target;
+                if (! el || el.id !== 'code') return;
+                if (el.value.replace(/\D/g, '').length < 6) return;
+                autoSubmitOtp(el);
             });
         </script>
     @endpush

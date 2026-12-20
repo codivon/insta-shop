@@ -33,6 +33,26 @@
                 <x-icon name="chevron-left" class="size-4 shrink-0 opacity-90" />
             </a>
 
+            {{-- ── بنر «فروشنده شو» (v0.49.0) — admin-configurable recruit
+                 strip: entices the visitor to open their OWN Instagram shop
+                 and lands on the seller REGISTER tab via ?mode=register.
+                 Text + visibility live in تنظیمات عمومی (shop.seller_cta_*),
+                 Setting::get is memoized + forever-cached (one read/request).
+                 Logged-in sellers never see it (recruiting the already
+                 recruited makes no sense). Same geometry as the orange strip
+                 above — only the gradient differs. ── --}}
+            @php($sellerCtaText = trim((string) \App\Models\Setting::get('shop.seller_cta_text', '')))
+            {{-- sellerAcrossPanels (NOT auth('seller')) — the seller session
+                 lives in a per-panel cookie and is invisible to auth() here;
+                 this is the same helper the «بازگشت به فروشنده» FAB uses. --}}
+            @if (\App\Models\Setting::get('shop.seller_cta_enabled', false) && $sellerCtaText !== '' && ! \App\Support\PanelAuth::sellerAcrossPanels())
+                <a href="{{ route('seller.login', ['mode' => 'register']) }}" wire:navigate
+                   class="mb-4 flex items-center justify-between rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 px-3.5 py-2.5 text-white shadow-lg shadow-primary-500/25 transition active:scale-[0.98]">
+                    <span class="text-[11px] font-extrabold">{{ $sellerCtaText }}</span>
+                    <x-icon name="chevron-left" class="size-4 shrink-0 opacity-90" />
+                </a>
+            @endif
+
             {{-- ── story rings — Lazy island (customer.home-rings): opens the
                  nested viewer via the global `open-stories` event ── --}}
             <livewire:customer.home-rings wire:key="home-rings" />
