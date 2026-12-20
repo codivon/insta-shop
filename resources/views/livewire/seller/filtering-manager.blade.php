@@ -246,7 +246,7 @@
                 @endif
             </div>
 
-            <button type="button" wire:click="closeSpecPicker"
+            <button type="button" x-on:click="__ipOpen = false; $wire.closeSpecPicker()"
                     class="mt-3 w-full rounded-xl bg-slate-900 py-2.5 text-[11px] font-extrabold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">
                 تمام — {{ \App\Support\Fmt::toFa(count($specNames) + count($attrIds)) }} مشخصه انتخاب شد
             </button>

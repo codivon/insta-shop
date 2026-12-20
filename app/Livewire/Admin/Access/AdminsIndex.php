@@ -88,6 +88,7 @@ class AdminsIndex extends Component
 
     public function closeModal(): void
     {
+        $this->skipRender();
         $this->modalOpen = false;
         $this->resetForm();
     }
@@ -176,6 +177,7 @@ class AdminsIndex extends Component
     /** Dismiss the delete confirmation without deleting. */
     public function cancelDelete(): void
     {
+        $this->skipRender();
         $this->deleteId = null;
     }
 

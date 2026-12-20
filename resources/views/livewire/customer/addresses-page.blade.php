@@ -157,7 +157,7 @@
 
     {{-- ══════════ DELETE CONFIRM ══════════ --}}
     <x-modal-panel open="$wire.confirmDeleteId !== null" maxWidth="sm" inFrame zClass="z-[80]"
-                   closeJs="__ipOpen = false; $wire.confirmDeleteId = null">
+                   closeJs="__ipOpen = false; $wire.cancelDelete()">
         <div class="p-5 text-center">
             <span class="mx-auto grid size-12 place-items-center rounded-full bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
                 <x-icon name="trash" class="size-5" />
@@ -166,7 +166,7 @@
             <p class="mt-1 text-[10px] leading-5 text-slate-400">این نشانی از دفترچه آدرس‌های شما برداشته می‌شود.</p>
 
             <div class="mt-4 flex gap-2">
-                <button type="button" x-on:click="__ipOpen = false; $wire.confirmDeleteId = null"
+                <button type="button" x-on:click="__ipOpen = false; $wire.cancelDelete()"
                         class="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-extrabold text-slate-500 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                     انصراف
                 </button>

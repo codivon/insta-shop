@@ -59,6 +59,7 @@ class BackupsPage extends Component
 
     public function cancelDelete(): void
     {
+        $this->skipRender();
         $this->deleteId = null;
     }
 

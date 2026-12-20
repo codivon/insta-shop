@@ -166,6 +166,7 @@ class WithdrawalsPage extends Component
 
     public function cancelConfirm(): void
     {
+        $this->skipRender();
         $this->confirmId = null;
         $this->confirmAction = '';
         $this->confirmNote = '';

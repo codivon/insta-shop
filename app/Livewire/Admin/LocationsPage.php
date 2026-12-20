@@ -81,6 +81,7 @@ class LocationsPage extends Component
 
     public function closeCities(): void
     {
+        $this->skipRender();
         $this->citiesProvinceId = null;
     }
 
@@ -157,6 +158,7 @@ class LocationsPage extends Component
 
     public function closeModal(): void
     {
+        $this->skipRender();
         $this->modalOpen = false;
         $this->editingId = null;
     }

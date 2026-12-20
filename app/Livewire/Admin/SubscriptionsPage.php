@@ -102,6 +102,7 @@ class SubscriptionsPage extends Component
 
     public function closeGrant(): void
     {
+        $this->skipRender();
         $this->grantOpen = false;
         $this->grantSellerId = null;
         $this->grantSellerQuery = '';

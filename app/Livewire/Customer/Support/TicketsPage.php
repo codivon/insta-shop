@@ -56,6 +56,8 @@ class TicketsPage extends Component
     {
         $this->createOpen = false;
         $this->resetErrorBag();
+
+        $this->skipRender(); // بستن مودال فقط فلگ است — رندر مجدد لازم نیست (v0.48.0)
     }
 
     public function submitTicket(): void

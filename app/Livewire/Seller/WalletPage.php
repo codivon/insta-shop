@@ -121,6 +121,9 @@ class WalletPage extends Component
 
     public function closeWithdraw(): void
     {
+        // بستن مودال در کلاینت انجام شده (__ipOpen) — رندر مجدد سرور لازم نیست (v0.48.0)
+        $this->skipRender();
+
         $this->withdrawOpen = false;
         $this->withdrawAmount = '';
         $this->resetErrorBag();
@@ -143,6 +146,9 @@ class WalletPage extends Component
 
     public function closeDeposit(): void
     {
+        // بستن مودال در کلاینت انجام شده (__ipOpen) — رندر مجدد سرور لازم نیست (v0.48.0)
+        $this->skipRender();
+
         $this->depositOpen = false;
         $this->depositAmount = '';
         $this->resetErrorBag();
@@ -278,6 +284,9 @@ class WalletPage extends Component
 
     public function closeTxDetails(): void
     {
+        // بستن مودال در کلاینت انجام شده (__ipOpen) — رندر مجدد سرور لازم نیست (v0.48.0)
+        $this->skipRender();
+
         $this->detailId = null;
     }
 

@@ -74,7 +74,7 @@
                     </span>
                     {{ $editId ? 'ویرایش روش ارسال' : 'روش ارسال جدید' }}
                 </h3>
-                <button type="button" wire:click="closeCreateModal" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800" aria-label="بستن">
+                <button type="button" x-on:click="$wire.showCreateModal = false; $wire.closeCreateModal()" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800" aria-label="بستن">
                     <x-icon name="x" class="size-4" />
                 </button>
             </div>
@@ -393,7 +393,7 @@
                 {{-- pinned modal footer — OUTSIDE the scroll area so the
                      دکمه‌ها همیشه پایین و در دسترس می‌مانند --}}
                 <div class="flex shrink-0 items-center justify-end gap-2.5 border-t border-slate-100 bg-white px-5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5 dark:border-slate-800 dark:bg-slate-900">
-                    <button type="button" wire:click="closeCreateModal" class="rounded-2xl border border-slate-200 px-4 py-2.5 text-[11px] font-extrabold text-slate-500 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                    <button type="button" x-on:click="$wire.showCreateModal = false; $wire.closeCreateModal()" class="rounded-2xl border border-slate-200 px-4 py-2.5 text-[11px] font-extrabold text-slate-500 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                         انصراف
                     </button>
                     <button type="submit" wire:loading.attr="disabled" wire:target="createCarrier"

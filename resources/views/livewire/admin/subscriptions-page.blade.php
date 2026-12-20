@@ -166,7 +166,7 @@
                         <button type="button" wire:click="$set('grantSellerId', null)" class="text-[10px] font-bold text-rose-500">تغییر</button>
                     </div>
                 @else
-                    <input type="text" wire:model.live="grantSellerQuery" placeholder="جستجو: نام، آیدی یا موبایل…"
+                    <input type="text" wire:model.live.debounce.300ms="grantSellerQuery" placeholder="جستجو: نام، آیدی یا موبایل…"
                            class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs shadow-sm focus:border-primary-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800">
                     <div class="scroll-slim mt-2 max-h-44 space-y-1 overflow-y-auto">
                         @forelse ($sellerOptions as $option)

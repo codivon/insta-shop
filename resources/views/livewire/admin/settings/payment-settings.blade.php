@@ -296,7 +296,8 @@
                                     </div>
                                 </div>
                                 <label class="relative inline-flex shrink-0 cursor-pointer items-center">
-                                    <input type="checkbox" wire:model.live="split.{{ $name }}" class="peer sr-only">
+                                    {{-- wire:model (نه live): ذخیره با دکمهٔ ذخیره؛ live کل صفحه را رندر مجدد می‌کرد (v0.48.0) --}}
+                                    <input type="checkbox" wire:model="split.{{ $name }}" class="peer sr-only">
                                     <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-amber-500 dark:bg-slate-700"></span>
                                     <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
                                     <span class="sr-only">پرداخت تسهیمی {{ $label }}</span>

@@ -127,6 +127,9 @@ class FilteringManager extends Component
 
     public function closeSpecPicker(): void
     {
+        // بستن مودال در کلاینت انجام شده (__ipOpen) — رندر مجدد سرور لازم نیست (v0.48.0)
+        $this->skipRender();
+
         $this->showSpecPicker = false;
     }
 

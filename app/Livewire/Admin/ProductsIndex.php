@@ -119,6 +119,7 @@ class ProductsIndex extends Component
 
     public function closeShopPicker(): void
     {
+        $this->skipRender();
         $this->shopPickerOpen = false;
     }
 

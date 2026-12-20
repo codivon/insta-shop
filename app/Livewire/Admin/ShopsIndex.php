@@ -172,6 +172,7 @@ class ShopsIndex extends Component
 
     public function closeShopEdit(): void
     {
+        $this->skipRender();
         $this->editOpen = false;
         $this->editingId = null;
     }
@@ -246,6 +247,7 @@ class ShopsIndex extends Component
 
     public function closeShopCreate(): void
     {
+        $this->skipRender();
         $this->createOpen = false;
     }
 
@@ -306,6 +308,7 @@ class ShopsIndex extends Component
 
     public function cancelShopDelete(): void
     {
+        $this->skipRender();
         $this->deleteId = null;
     }
 

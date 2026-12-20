@@ -800,7 +800,7 @@
     @php $bnplIssue = $bnplIssues[$gateway] ?? null; @endphp
     <x-modal-panel open="$wire.showBnplEligibility" maxWidth="md" zClass="z-[80]" wire:key="ck-bnpl-issue"
                labelledby="bnpl-issue-title"
-               closeJs="__ipOpen = false; $wire.showBnplEligibility = false">
+               closeJs="__ipOpen = false; $wire.closeBnplNotice()">
 
     <x-slot:header>
         <div class="flex items-center justify-between px-4 py-3">
@@ -811,7 +811,7 @@
                 پرداخت اقساطی برای کل سبد فعال نیست
             </h2>
             <button type="button" class="grid size-8 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-rose-500 dark:hover:bg-slate-800"
-                    x-on:click="__ipOpen = false; $wire.showBnplEligibility = false" aria-label="بستن">
+                    x-on:click="__ipOpen = false; $wire.closeBnplNotice()" aria-label="بستن">
                 <x-icon name="x" class="size-4" />
             </button>
         </div>
@@ -911,7 +911,7 @@
                 </span>
             </button>
         @endif
-        <button type="button" x-on:click="__ipOpen = false; $wire.showBnplEligibility = false"
+        <button type="button" x-on:click="__ipOpen = false; $wire.closeBnplNotice()"
                 class="flex-1 rounded-xl border border-slate-200 bg-white py-3 text-[11px] font-extrabold text-slate-500 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
             متوجه شدم
         </button>

@@ -84,6 +84,7 @@ class PlansPage extends Component
 
     public function cancelForm(): void
     {
+        $this->skipRender();
         $this->formOpen = false;
         $this->resetForm();
     }

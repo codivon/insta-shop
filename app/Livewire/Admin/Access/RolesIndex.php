@@ -80,6 +80,7 @@ class RolesIndex extends Component
 
     public function closeModal(): void
     {
+        $this->skipRender();
         $this->modalOpen = false;
         $this->resetForm();
     }

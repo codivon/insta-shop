@@ -188,6 +188,16 @@ class CheckoutPage extends Component
         $this->showAddressModal = false;
         $this->showAddressForm = false;
         $this->addressEditId = null;
+
+        $this->skipRender(); // بستن مودال فقط فلگ است — رندر مجدد لازم نیست (v0.48.0)
+    }
+
+    /** بستن مودال «عدم پشتیبانی خرید اقساطی» — فقط فلگ؛ بدون رندر مجدد (v0.48.0) */
+    public function closeBnplNotice(): void
+    {
+        $this->showBnplEligibility = false;
+
+        $this->skipRender();
     }
 
     /** Open the «افزودن آدرس» modal — the same form as the address book. */

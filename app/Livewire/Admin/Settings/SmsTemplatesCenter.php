@@ -145,6 +145,7 @@ class SmsTemplatesCenter extends Component
 
     public function closeEdit(): void
     {
+        $this->skipRender();
         $this->editOpen = false;
         $this->reset(['editId', 'editKey', 'editGroup', 'editTitle', 'editBody', 'editPattern', 'editEnabled']);
         $this->resetErrorBag();
@@ -218,6 +219,7 @@ class SmsTemplatesCenter extends Component
 
     public function closeTest(): void
     {
+        $this->skipRender();
         $this->testOpen = false;
         $this->reset(['testKey', 'testPhone', 'testReal']);
         $this->resetErrorBag();

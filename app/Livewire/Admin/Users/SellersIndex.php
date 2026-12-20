@@ -168,6 +168,7 @@ class SellersIndex extends Component
 
     public function closeEditModal(): void
     {
+        $this->skipRender();
         $this->showEditModal = false;
         $this->editId = null;
     }

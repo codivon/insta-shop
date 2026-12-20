@@ -179,6 +179,7 @@ class OrderShow extends Component
 
     public function closeCancel(): void
     {
+        $this->skipRender();
         $this->cancelShopId = null;
         $this->cancelReason = '';
     }

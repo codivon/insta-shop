@@ -198,7 +198,8 @@
                                 <span class="block text-[10px] text-slate-400">{{ $allowed ? 'مجاز' : 'مسدود' }}</span>
                             </span>
                             <label class="inline-flex shrink-0 cursor-pointer items-center">
-                                <input type="checkbox" class="peer sr-only" wire:model.live="aiBots.{{ $bot }}" aria-label="{{ $bot }}">
+                                {{-- wire:model (نه live): ذخیره با دکمهٔ ذخیره؛ live کل صفحه را رندر مجدد می‌کرد (v0.48.0) --}}
+                                <input type="checkbox" class="peer sr-only" wire:model="aiBots.{{ $bot }}" aria-label="{{ $bot }}">
                                 <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 transition-colors duration-300 after:absolute after:start-0.5 after:top-1/2 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-white after:shadow-md after:transition-all after:duration-300 peer-checked:bg-emerald-600 peer-checked:after:start-[calc(100%-1.375rem)] dark:bg-slate-700"></span>
                             </label>
                         </label>

@@ -134,6 +134,7 @@ class DiscountsIndex extends Component
 
     public function closeModal(): void
     {
+        $this->skipRender();
         $this->showModal = false;
         $this->editId = null;
     }

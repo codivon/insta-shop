@@ -255,6 +255,7 @@ class SystemLogs extends Component
 
     public function cancelAction(): void
     {
+        $this->skipRender();
         $this->confirmAction = null;
     }
 

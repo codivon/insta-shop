@@ -124,7 +124,7 @@
                     <input type="color" wire:model.live="primary" wire:debounce.300ms
                            class="size-11 cursor-pointer rounded-xl border border-slate-200 bg-transparent p-1 dark:border-slate-700"
                            aria-label="انتخابگر رنگ اصلی">
-                    <input type="text" wire:model.live="primary" wire:debounce.300ms dir="ltr"
+                    <input type="text" wire:model.live.debounce.300ms="primary" dir="ltr"
                            class="w-32 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-sm font-bold shadow-sm focus:border-primary-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
                            placeholder="#D62976" aria-label="کد رنگ HEX">
                     @error('primary')

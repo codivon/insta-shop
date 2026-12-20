@@ -54,6 +54,9 @@ class TicketsPage extends Component
 
     public function closeCreate(): void
     {
+        // بستن مودال در کلاینت انجام شده (__ipOpen) — رندر مجدد سرور لازم نیست (v0.48.0)
+        $this->skipRender();
+
         $this->createOpen = false;
         $this->resetErrorBag();
     }

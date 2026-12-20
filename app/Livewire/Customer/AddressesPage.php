@@ -153,6 +153,16 @@ class AddressesPage extends Component
     {
         $this->showModal = false;
         $this->editId = null;
+
+        $this->skipRender(); // بستن مودال فقط فلگ است — رندر مجدد لازم نیست (v0.48.0)
+    }
+
+    /** رد کردن مودال تأیید حذف — فقط فلگ؛ بدون رندر مجدد (v0.48.0) */
+    public function cancelDelete(): void
+    {
+        $this->confirmDeleteId = null;
+
+        $this->skipRender();
     }
 
     private function resetForm(): void

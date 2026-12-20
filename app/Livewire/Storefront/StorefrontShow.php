@@ -157,6 +157,8 @@ class StorefrontShow extends Component
     public function closeFilters(): void
     {
         $this->showFilters = false;
+
+        $this->skipRender(); // بستن مودال فقط فلگ است — تغییر فیلترها قبلاً رندر شده‌اند (v0.48.0)
     }
 
     /** Toggle one value checkbox inside a filter block (spec or attribute). */

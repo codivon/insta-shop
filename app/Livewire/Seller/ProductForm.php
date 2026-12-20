@@ -388,6 +388,9 @@ class ProductForm extends Component
 
     public function closeSpecModal(): void
     {
+        // بستن مودال در کلاینت انجام شده (__ipOpen) — رندر مجدد سرور لازم نیست (v0.48.0)
+        $this->skipRender();
+
         $this->specModalOpen = false;
     }
 
