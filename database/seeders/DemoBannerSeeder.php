@@ -31,7 +31,7 @@ class DemoBannerSeeder extends Seeder
         ['file' => 'hero-1.jpg', 'title' => 'گوشی‌های پرچمدار با تخفیف ویژه', 'link' => '/shop/demo_store'],
         ['file' => 'hero-2.jpg', 'title' => 'لپ‌تاپ و کامپیوتر برای کار و بازی', 'link' => '/shop/demo_store'],
         ['file' => 'hero-3.jpg', 'title' => 'گجت‌های هوشمند؛ هدست، ساعت و ایرپاد', 'link' => '/shop/demo_store'],
-        ['file' => 'hero-4.jpg', 'title' => 'جشنواره کالای دیجیتال اینستاشاپ', 'link' => '/shop/demo_store'],
+        ['file' => 'hero-4.jpg', 'title' => 'جشنواره کالای دیجیتال مالونا', 'link' => '/shop/demo_store'],
     ];
 
     /** The 4 banner cards (چیدمان ۲×۲) — square-ish 4:3 artwork. */

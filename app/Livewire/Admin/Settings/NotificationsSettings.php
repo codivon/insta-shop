@@ -112,7 +112,7 @@ class NotificationsSettings extends Component
     /** Fire a test notification (in-app + push to all devices). */
     public function sendTest(): void
     {
-        $pushed = WebPusher::broadcast('نوتیفیکیشن تستی InstaShop', 'اگر این پیام را روی گوشی/سیستم دیدید، پوش فعال است.', '/admin');
+        $pushed = WebPusher::broadcast('نوتیفیکیشن تستی Mallona', 'اگر این پیام را روی گوشی/سیستم دیدید، پوش فعال است.', '/admin');
 
         AdminNotifier::notify('system.misc', 'نوتیفیکیشن تستی ارسال شد', 'این یک اعلان آزمایشی است — پوش به '.$pushed.' دستگاه ارسال شد.', '/admin/notifications', 'sparkles');
 

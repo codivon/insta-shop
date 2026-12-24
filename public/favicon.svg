@@ -2,20 +2,21 @@
   <defs>
     <radialGradient id="ipBg" cx=".5" cy=".42" r=".78">
       <stop offset="0" stop-color="#1C1236"/>
-      <stop offset="1" stop-color="#0A0514"/>
+      <stop offset="1" stop-color="#10091C"/>
     </radialGradient>
     <linearGradient id="ipRing" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#A855F7"/>
-      <stop offset=".55" stop-color="#8B5CF6"/>
-      <stop offset="1" stop-color="#6D28D9"/>
+      <stop offset="0" stop-color="#6D28D9"/>
+      <stop offset=".4" stop-color="#C026D3"/>
+      <stop offset=".72" stop-color="#E83EAA"/>
+      <stop offset="1" stop-color="#FF873D"/>
     </linearGradient>
     <linearGradient id="ipSw" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8B5CF6"/>
-      <stop offset="1" stop-color="#A855F7"/>
+      <stop offset="0" stop-color="#A21CAF"/>
+      <stop offset="1" stop-color="#E83EAA"/>
     </linearGradient>
     <linearGradient id="ipBag" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#D9CEF8"/>
+      <stop offset="1" stop-color="#E3D6FB"/>
     </linearGradient>
   </defs>
 
@@ -30,7 +31,7 @@
 
   <rect x="30" y="33" width="36" height="33" rx="7.5" fill="url(#ipBag)"/>
 
-  <path d="M38 58 L38 43.5 L48 52.5 L58 43.5 L58 58" fill="none" stroke="#0A0514" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38 58 L38 43.5 L48 52.5 L58 43.5 L58 58" fill="none" stroke="#10091C" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
 
   <g transform="rotate(-14 48 51)">
     <path d="M16 51 A32 12.5 0 0 0 80 51" fill="none" stroke="url(#ipSw)" stroke-width="6.5"/>

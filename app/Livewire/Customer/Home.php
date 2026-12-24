@@ -4,6 +4,7 @@ namespace App\Livewire\Customer;
 
 use App\Models\Category;
 use App\Support\Seo;
+use App\Support\Theme;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
@@ -75,7 +76,7 @@ class Home extends Component
     {
         return view('livewire.customer.home', [
             'topCategories' => $this->topCategories,
-        ])->title('فروشگاه InstaShop')
+        ])->title('فروشگاه '.Theme::resolve()['app_name'])
             ->layoutData(['seo' => Seo::home()]);
     }
 }

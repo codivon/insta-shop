@@ -84,7 +84,7 @@ class SmsTemplates
     public static function sampleData(?SmsTemplate $template): array
     {
         return array_merge(
-            ['app_name' => (string) Setting::get('theme.app_name', 'InstaShop')],
+            ['app_name' => (string) Setting::get('theme.app_name', 'Mallona')],
             $template->sample_data ?? [],
         );
     }

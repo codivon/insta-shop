@@ -1,5 +1,5 @@
 <div dir="rtl" style="font-family: Tahoma, Vazirmatn, sans-serif; direction: rtl; text-align: right; padding: 24px; color: #1e293b;">
-    <h2 style="margin: 0 0 12px; font-size: 16px;">فایل پشتیبان اینستاشاپ</h2>
+    <h2 style="margin: 0 0 12px; font-size: 16px;">فایل پشتیبان مالونا</h2>
 
     <p style="margin: 0 0 8px; font-size: 13px; line-height: 2;">
         فایل پشتیبان فروشگاه شما پیوست این ایمیل است.
@@ -26,6 +26,6 @@
     @endif
 
     <p style="margin: 16px 0 0; font-size: 11.5px; color: #94a3b8;">
-        این ایمیل به‌صورت خودکار توسط پنل مدیریت اینستاشاپ ارسال شده است.
+        این ایمیل به‌صورت خودکار توسط پنل مدیریت مالونا ارسال شده است.
     </p>
 </div>

@@ -876,7 +876,7 @@ class PaymentService
                 foreach ($cart['items'] as $item) {
                     $items[] = [
                         'productCode' => (string) $item['id'],
-                        'brand' => (string) ($cart['shop_name'] ?? 'InstaShop'),
+                        'brand' => (string) ($cart['shop_name'] ?? 'Mallona'),
                         'productType' => 1, // durable (1 durable, 2 consumable, 3 service)
                         'count' => max(1, (int) $item['count']),
                     ];

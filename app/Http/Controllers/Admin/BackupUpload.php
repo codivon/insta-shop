@@ -108,7 +108,7 @@ class BackupUpload extends Controller
         if (! $valid) {
             @unlink($part);
 
-            return response()->json(['ok' => false, 'message' => 'فایل، یک پشتیبان معتبر اینستاشاپ نیست (ساختار ZIP یا backup.meta.json معتبر نیست).'], 422);
+            return response()->json(['ok' => false, 'message' => 'فایل، یک پشتیبان معتبر مالونا نیست (ساختار ZIP یا backup.meta.json معتبر نیست).'], 422);
         }
 
         $disk = Storage::disk('local');

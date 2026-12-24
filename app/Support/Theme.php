@@ -12,12 +12,12 @@ use App\Models\Setting;
 class Theme
 {
     public const PRESETS = [
-        // v0.50.0 — the Mallona brand preset is the new default (client:
-        // «یک پلت رنگ مثل لوگو برای سایت ایجاد کن و تم پیش‌فرض هم این رنگ
-        // باشه» — the logo's violet: ring #A855F7 → core #7C3AED → deep
-        // #6D28D9). The old instagram preset stays selectable but is no
-        // longer the default.
-        'mallona' => ['label' => 'بنفش مالونا (پیش‌فرض)', 'hex' => '#7C3AED', 'hint' => 'بنفش برند مالونا — مدرن، لوکس و هماهنگ با شب/روز', 'gradient' => 'from-violet-500 via-purple-600 to-violet-800'],
+        // v0.51.0 — the Mallona brand preset is the default and now carries
+        // the EXACT palette the owner approved (image message: «یک پالت رنگ
+        // برات میفرستم و این هم جزو پالت های رنگی اضافه کن و پیشفرض قرار بده»)
+        // — primary #6D28D9 with the 4-stop brand gradient
+        // #6D28D9 → #C026D3 → #E83EAA → #FF873D (see GRADIENTS).
+        'mallona' => ['label' => 'بنفش مالونا (پیش‌فرض)', 'hex' => '#6D28D9', 'hint' => 'پالت برند مالونا — بنفش، ارغوانی، صورتی و نارنجی', 'gradient' => 'from-violet-700 via-fuchsia-600 to-pink-500'],
         'instagram' => ['label' => 'گرادیان اینستاگرامی', 'hex' => '#D62976', 'hint' => 'فوشیا → صورتی → نارنجی', 'gradient' => 'from-fuchsia-600 via-pink-500 to-orange-500'],
         'sapphire' => ['label' => 'آبی سافایر', 'hex' => '#2563EB', 'hint' => 'رنگ کلاسیک سامانه — آبی سوهان‌مدن', 'gradient' => 'from-blue-500 to-blue-700'],
         'royal-purple' => ['label' => 'بنفش سلطنتی', 'hex' => '#7C3AED', 'hint' => 'نشیب مدرن و لاکچری', 'gradient' => 'from-purple-500 to-purple-800'],
@@ -39,17 +39,31 @@ class Theme
      * gradient on primary surfaces.
      */
     public const GRADIENTS = [
-        // v0.50.0 — the Mallona orbit gradient from the brand logo: the
-        // ring sweeps bright violet (top) → core violet → deep violet, so
-        // every solid primary surface (buttons/chips/badges) carries the
-        // same lively sweep as the logo instead of a flat fill.
-        'mallona' => ['#A855F7', '#7C3AED', '#6D28D9'],
+        // v0.51.0 — the owner-approved 4-stop brand gradient from the palette
+        // sheet (بنش اصلی → صورتی برند → نارنجی): every solid primary surface
+        // (buttons/chips/badges) sweeps violet → fuchsia → pink → orange.
+        'mallona' => ['#6D28D9', '#C026D3', '#E83EAA', '#FF873D'],
         'instagram' => ['#C026D3', '#EC4899', '#F97316'], // fuchsia → pink → orange
+    ];
+
+    /**
+     * v0.51.0 — fixed brand support colors of the approved Mallona palette
+     * sheet (rendered as CSS variables for every layout/section to use).
+     * These are FLAT brand constants — they do not shift with warmth so the
+     * approved sheet stays pixel-true.
+     */
+    public const BRAND = [
+        'primary' => '#6D28D9', // بنفش اصلی
+        'fuchsia' => '#A21CAF', // ارغوانی
+        'pink' => '#E83EAA',    // صورتی برند
+        'orange' => '#FF873D',  // نارنجی
+        'dark' => '#10091C',    // مشکی بنفش (پس‌زمینهٔ تیره)
+        'light' => '#F8F6FC',   // سفید متمایل به یاسی (پس‌زمینهٔ روشن)
     ];
 
     public const DEFAULTS = [
         'theme.preset' => 'mallona',
-        'theme.primary' => '#7C3AED',
+        'theme.primary' => '#6D28D9',
         'theme.default_mode' => 'light',
         'theme.app_name' => 'Mallona',
     ];
@@ -127,6 +141,11 @@ class Theme
         $lines[] = '--ip-primary: '.$primary.';';
         $lines[] = '--ip-on-primary: '.Color::onColor($primary).';';
         $lines[] = '--ip-gradient: '.self::gradient().';';
+
+        // v0.51.0 — approved brand support colors (flat, warmth-independent)
+        foreach (self::BRAND as $brandKey => $brandHex) {
+            $lines[] = "--ip-brand-{$brandKey}: {$brandHex};";
+        }
 
         foreach ($shades as $step => $hex) {
             $lines[] = "--ip-primary-{$step}: {$hex};";

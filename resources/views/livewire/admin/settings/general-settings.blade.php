@@ -106,6 +106,35 @@
                 </div>
             </div>
 
+            {{-- v0.51.0 — brand asset downloads (logo/favicon packs) --}}
+            <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                <div class="flex items-center gap-2">
+                    <span class="grid size-9 place-items-center rounded-xl bg-primary-600/10 text-primary-600 dark:bg-primary-500/15 dark:text-primary-400">
+                        <x-icon name="download" class="size-4.5" />
+                    </span>
+                    <div>
+                        <span class="block text-xs font-bold">دانلود فایل‌های برند</span>
+                        <span class="mt-0.5 block text-[10px] leading-5 text-slate-400">برای استفاده در اینستاگرام، مرورگر و سایر سرویس‌ها — آخرین نسخهٔ لوگو و آیکون‌های رسمی سایت.</span>
+                    </div>
+                </div>
+                <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                    @foreach ([
+                        ['label' => 'لوگو (SVG)', 'href' => '/images/logo.svg'],
+                        ['label' => 'فاوآیکون SVG', 'href' => '/favicon.svg'],
+                        ['label' => 'فاوآیکون ICO', 'href' => '/favicon.ico'],
+                        ['label' => 'iOS 180px', 'href' => '/apple-touch-icon.png'],
+                        ['label' => 'آیکون 512px', 'href' => '/icon-512.png'],
+                        ['label' => 'آیکون 192px', 'href' => '/icon-192.png'],
+                    ] as $asset)
+                        <a href="{{ $asset['href'] }}" download
+                           class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] font-bold text-slate-600 transition hover:border-primary-300 hover:text-primary-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-primary-800 dark:hover:text-primary-300">
+                            <x-icon name="download" class="size-3.5" />
+                            {{ $asset['label'] }}
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+
             {{-- meta description --}}
             <label class="block">
                 <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">توضیحات متا (SEO)</span>

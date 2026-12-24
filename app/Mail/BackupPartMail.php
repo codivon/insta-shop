@@ -32,8 +32,8 @@ class BackupPartMail extends Mailable
     public function envelope(): Envelope
     {
         $subject = $this->total > 1
-            ? "پشتیبان‌گیری اینستاشاپ — بخش {$this->part} از {$this->total}"
-            : 'فایل پشتیبان اینستاشاپ';
+            ? "پشتیبان‌گیری مالونا — بخش {$this->part} از {$this->total}"
+            : 'فایل پشتیبان مالونا';
 
         return new Envelope(subject: $subject);
     }

@@ -122,7 +122,7 @@ final class BackupManager
             $this->ensureDirectory($tmpDir);
 
             $meta = [
-                'app' => 'InstaShop',
+                'app' => 'Mallona',
                 'format' => 2,
                 'created_at' => now()->toIso8601String(),
                 'php' => PHP_VERSION,

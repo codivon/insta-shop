@@ -468,6 +468,72 @@
                     </button>
                 @endif
 
+                {{-- ═══════════ CATEGORIES (v0.51.0) ═══════════ --}}
+                @if ($sKey === 'categories')
+                    <div>
+                        <label class="{{ $lbl }}">تیتر بخش</label>
+                        <input type="text" wire:model.blur="content.categories.title" class="{{ $inp }}">
+                    </div>
+                    <div>
+                        <label class="{{ $lbl }}">توضیح</label>
+                        <textarea rows="2" wire:model.blur="content.categories.lead" class="{{ $inp }}"></textarea>
+                    </div>
+                    <div class="space-y-3">
+                        @foreach ($content['categories']['items'] as $ci => $item)
+                            <div class="{{ $subCard }}" wire:key="cat-{{ $ci }}">
+                                <div class="mb-2 flex items-center justify-between">
+                                    <p class="text-[11px] font-black text-slate-500 dark:text-slate-400">کارت {{ $ci + 1 }}</p>
+                                    <button type="button" class="{{ $del }}" wire:click="removeRow('categories.items.{{ $ci }}')" aria-label="حذف کارت">
+                                        <x-icon name="trash" class="size-4" />
+                                    </button>
+                                </div>
+                                <div class="grid gap-2 sm:grid-cols-3">
+                                    <input type="text" wire:model.blur="content.categories.items.{{ $ci }}.title" class="{{ $inp }}" placeholder="عنوان (مثلاً فروشگاه پوشاک)">
+                                    <input type="text" wire:model.blur="content.categories.items.{{ $ci }}.img" class="{{ $inp }}" dir="ltr" placeholder="/images/landing/category-fashion.jpg">
+                                    <input type="text" wire:model.blur="content.categories.items.{{ $ci }}.href" class="{{ $inp }}" dir="ltr" placeholder="/shop">
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                    <button type="button" class="{{ $add }}" wire:click="addRow('categories.items')">
+                        <x-icon name="plus" class="size-3.5" /> افزودن کارت
+                    </button>
+                @endif
+
+                {{-- ═══════════ TESTIMONIALS (v0.51.0) ═══════════ --}}
+                @if ($sKey === 'testimonials')
+                    <div class="grid gap-4 lg:grid-cols-2">
+                        <div>
+                            <label class="{{ $lbl }}">سرنویس</label>
+                            <input type="text" wire:model.blur="content.testimonials.title" class="{{ $inp }}">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">تیتر بخش</label>
+                            <input type="text" wire:model.blur="content.testimonials.lead" class="{{ $inp }}">
+                        </div>
+                    </div>
+                    <div class="space-y-3">
+                        @foreach ($content['testimonials']['items'] as $ti => $item)
+                            <div class="{{ $subCard }}" wire:key="testi-{{ $ti }}">
+                                <div class="mb-2 flex items-center justify-between">
+                                    <p class="text-[11px] font-black text-slate-500 dark:text-slate-400">نظر {{ $ti + 1 }}</p>
+                                    <button type="button" class="{{ $del }}" wire:click="removeRow('testimonials.items.{{ $ti }}')" aria-label="حذف نظر">
+                                        <x-icon name="trash" class="size-4" />
+                                    </button>
+                                </div>
+                                <div class="grid gap-2 sm:grid-cols-2">
+                                    <input type="text" wire:model.blur="content.testimonials.items.{{ $ti }}.name" class="{{ $inp }}" placeholder="نام فروشنده">
+                                    <input type="text" wire:model.blur="content.testimonials.items.{{ $ti }}.shop" class="{{ $inp }}" placeholder="نوع فروشگاه">
+                                </div>
+                                <textarea rows="2" wire:model.blur="content.testimonials.items.{{ $ti }}.text" class="{{ $inp }} mt-2" placeholder="متن نظر"></textarea>
+                            </div>
+                        @endforeach
+                    </div>
+                    <button type="button" class="{{ $add }}" wire:click="addRow('testimonials.items')">
+                        <x-icon name="plus" class="size-3.5" /> افزودن نظر
+                    </button>
+                @endif
+
                 {{-- ═══════════ CTA ═══════════ --}}
                 @if ($sKey === 'cta')
                     <div>

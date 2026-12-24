@@ -11,8 +11,8 @@
                 <span class="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/30">
                     <x-icon name="bag" class="size-4" />
                 </span>
-                <input type="search" wire:model.live.debounce.400ms="search" placeholder="جستجو در اینستاشاپ…"
-                       aria-label="جستجو در اینستاشاپ"
+                <input type="search" wire:model.live.debounce.400ms="search" placeholder="جستجو در {{ \App\Support\Theme::resolve()['app_name'] }}…"
+                       aria-label="جستجو در {{ \App\Support\Theme::resolve()['app_name'] }}"
                        class="w-full bg-transparent text-xs font-semibold outline-none placeholder:text-slate-400">
                 <x-theme-toggle class="size-8 shrink-0 rounded-full text-slate-400" />
             </label>

@@ -48,7 +48,7 @@ class GeneralSettings extends Component
 
     public function mount(): void
     {
-        $this->appName = (string) Setting::get('theme.app_name', 'InstaShop');
+        $this->appName = (string) Setting::get('theme.app_name', 'Mallona');
         $this->metaDescription = (string) Setting::get('seo.meta_description', '');
         $this->storePhone = (string) Setting::get('store.phone', '');
         $this->storeInstagram = (string) Setting::get('store.instagram', '');

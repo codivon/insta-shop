@@ -567,3 +567,107 @@ body {
     -webkit-user-drag: none;
     pointer-events: none;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   v0.51.0 — MALLONA BRAND SURFACES (approved palette sheet)
+   The owner approved an exact palette (#6D28D9 primary, #A21CAF fuchsia,
+   #E83EAA pink, #FF873D orange, #10091C dark, #F8F6FC light). These rules
+   re-tint the project-wide slate surfaces so EVERY panel (landing, customer
+   app, seller app, admin) carries the brand cast in both modes:
+
+   • Light mode: slate-50/100 backgrounds + slate-100/200 borders get the
+     subtle «سفید متمایل به یاسی» (lavender-white) cast of the sheet.
+   • Dark mode: the blue-cast slate scale becomes a purple-tinted scale
+     built around #10091C — much warmer, on-brand, and every text shade
+     stays exactly as readable as before (only the HUE of surfaces moved).
+
+   These live UNLAYERED (after the Tailwind import) so they always win
+   over the generated utilities — the same mechanism .ip-app-shell uses.
+   Alpha variants are remapped to rgba() of the same new colors so sticky
+   header blur bars stay translucent. */
+html {
+    --ip-surface-50: #F8F6FC;  /* brand light — پس‌زمینهٔ روشن */
+    --ip-surface-100: #F1EDF9;
+    --ip-border-100: #EEEAF7;
+    --ip-border-200: #E7E1F3;
+
+    --ip-dark-950: #10091C;    /* brand dark — مشکی بنفش */
+    --ip-dark-900: #171029;    /* elevated card surface */
+    --ip-dark-800: #1F1638;    /* chips / inputs */
+    --ip-dark-700: #2A1D4C;
+    --ip-dark-600: #3B2A66;
+    --ip-dark-border-900: #191026;
+    --ip-dark-border-800: #261A44;
+    --ip-dark-border-700: #32235B;
+    --ip-dark-border-600: #3E2C6D;
+    --ip-dark-border-500: #4A3780;
+}
+
+/* ── light mode: lavender-white surfaces (scoped OFF in dark mode so
+     `bg-slate-50 dark:bg-*` pairs keep their dark surface) ── */
+html:not(.dark) .bg-slate-50 { background-color: var(--ip-surface-50); }
+html:not(.dark) .bg-slate-100 { background-color: var(--ip-surface-100); }
+html:not(.dark) .border-slate-100 { border-color: var(--ip-border-100); }
+html:not(.dark) .border-slate-200 { border-color: var(--ip-border-200); }
+html:not(.dark) .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--ip-border-100); }
+html:not(.dark) .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--ip-border-200); }
+
+/* ── dark mode: purple-tinted scale on #10091C ── */
+html.dark .dark\:bg-slate-950 { background-color: var(--ip-dark-950); }
+html.dark .dark\:bg-slate-900 { background-color: var(--ip-dark-900); }
+html.dark .dark\:bg-slate-800 { background-color: var(--ip-dark-800); }
+html.dark .dark\:bg-slate-700 { background-color: var(--ip-dark-700); }
+html.dark .dark\:bg-slate-600 { background-color: var(--ip-dark-600); }
+html.dark .dark\:border-slate-950 { border-color: var(--ip-dark-950); }
+html.dark .dark\:border-slate-900 { border-color: var(--ip-dark-border-900); }
+html.dark .dark\:border-slate-800 { border-color: var(--ip-dark-border-800); }
+html.dark .dark\:border-slate-700 { border-color: var(--ip-dark-border-700); }
+html.dark .dark\:border-slate-600 { border-color: var(--ip-dark-border-600); }
+html.dark .dark\:border-slate-500 { border-color: var(--ip-dark-border-500); }
+html.dark .dark\:divide-slate-800 > :not([hidden]) ~ :not([hidden]) { border-color: var(--ip-dark-border-800); }
+html.dark .dark\:divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(38 26 68 / .6); }
+html.dark .dark\:hover\:bg-slate-800:hover { background-color: var(--ip-dark-800); }
+html.dark .dark\:hover\:bg-slate-700:hover { background-color: var(--ip-dark-700); }
+html.dark .dark\:hover\:bg-slate-800\/40:hover { background-color: rgb(31 22 56 / .4); }
+html.dark .dark\:hover\:bg-slate-800\/50:hover { background-color: rgb(31 22 56 / .5); }
+html.dark .dark\:hover\:bg-slate-800\/60:hover { background-color: rgb(31 22 56 / .6); }
+
+/* translucent surface variants (sticky headers, overlays, hovers) */
+html.dark .dark\:bg-slate-950\/95 { background-color: rgb(16 9 28 / .95); }
+html.dark .dark\:bg-slate-950\/90 { background-color: rgb(16 9 28 / .9); }
+html.dark .dark\:bg-slate-950\/80 { background-color: rgb(16 9 28 / .8); }
+html.dark .dark\:bg-slate-950\/70 { background-color: rgb(16 9 28 / .7); }
+html.dark .dark\:bg-slate-950\/60 { background-color: rgb(16 9 28 / .6); }
+html.dark .dark\:bg-slate-950\/50 { background-color: rgb(16 9 28 / .5); }
+html.dark .dark\:bg-slate-950\/40 { background-color: rgb(16 9 28 / .4); }
+html.dark .dark\:bg-slate-950\/30 { background-color: rgb(16 9 28 / .3); }
+html.dark .dark\:bg-slate-900\/95 { background-color: rgb(23 16 41 / .95); }
+html.dark .dark\:bg-slate-900\/90 { background-color: rgb(23 16 41 / .9); }
+html.dark .dark\:bg-slate-900\/85 { background-color: rgb(23 16 41 / .85); }
+html.dark .dark\:bg-slate-900\/80 { background-color: rgb(23 16 41 / .8); }
+html.dark .dark\:bg-slate-900\/70 { background-color: rgb(23 16 41 / .7); }
+html.dark .dark\:bg-slate-900\/60 { background-color: rgb(23 16 41 / .6); }
+html.dark .dark\:bg-slate-900\/50 { background-color: rgb(23 16 41 / .5); }
+html.dark .dark\:bg-slate-900\/40 { background-color: rgb(23 16 41 / .4); }
+html.dark .dark\:bg-slate-900\/30 { background-color: rgb(23 16 41 / .3); }
+html.dark .dark\:bg-slate-800\/95 { background-color: rgb(31 22 56 / .95); }
+html.dark .dark\:bg-slate-800\/90 { background-color: rgb(31 22 56 / .9); }
+html.dark .dark\:bg-slate-800\/80 { background-color: rgb(31 22 56 / .8); }
+html.dark .dark\:bg-slate-800\/70 { background-color: rgb(31 22 56 / .7); }
+html.dark .dark\:bg-slate-800\/60 { background-color: rgb(31 22 56 / .6); }
+html.dark .dark\:bg-slate-800\/50 { background-color: rgb(31 22 56 / .5); }
+html.dark .dark\:bg-slate-800\/40 { background-color: rgb(31 22 56 / .4); }
+html.dark .dark\:bg-slate-800\/30 { background-color: rgb(31 22 56 / .3); }
+html.dark .dark\:border-slate-800\/70 { border-color: rgb(38 26 68 / .7); }
+html.dark .dark\:border-slate-800\/60 { border-color: rgb(38 26 68 / .6); }
+html.dark .dark\:border-slate-800\/50 { border-color: rgb(38 26 68 / .5); }
+html.dark .dark\:border-slate-700\/70 { border-color: rgb(50 35 91 / .7); }
+html.dark .dark\:border-slate-700\/60 { border-color: rgb(50 35 91 / .6); }
+html.dark .dark\:border-slate-700\/50 { border-color: rgb(50 35 91 / .5); }
+html.dark .dark\:to-slate-900 { --tw-gradient-to: var(--ip-dark-900); }
+html.dark .dark\:via-slate-900 { --tw-gradient-via: var(--ip-dark-900); }
+html.dark .dark\:to-slate-950 { --tw-gradient-to: var(--ip-dark-950); }
+html.dark .dark\:ring-slate-950 { --tw-ring-color: var(--ip-dark-950); }
+
+/* dark-mode selection + caret follow the brand */
+html.dark ::selection { background: rgb(109 40 217 / .45); }

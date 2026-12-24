@@ -177,7 +177,7 @@
                         </div>
                         <div>
                             <label class="mb-1.5 block text-[11.5px] font-bold text-slate-500 dark:text-slate-400">نام فرستنده</label>
-                            <input type="text" wire:model="smtpFromName" placeholder="پشتیبان‌گیری اینستاشاپ"
+                            <input type="text" wire:model="smtpFromName" placeholder="پشتیبان‌گیری مالونا"
                                    class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12.5px] font-bold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-900" />
                         </div>
                     </div>

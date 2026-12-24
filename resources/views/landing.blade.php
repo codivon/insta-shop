@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="{{ \App\Models\Setting::get('seo.meta_description', 'Mallona — از پیج اینستاگرام تا فروشگاه آنلاین کامل؛ ثبت‌نام با شماره موبایل، پرداخت امن ایرانی، کیف پول و تسویه، ارسال با پست پیشتاز و دو اپ مستقل قابل نصب روی گوشی.') }}">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     @php($ipAppName = \App\Support\Theme::resolve()['app_name'])
 <title>{{ $ipAppName }} — از پیج اینستاگرام تا فروشگاه آنلاین</title>
     <link rel="stylesheet" href="/fonts/vazirmatn.css">
@@ -51,9 +52,16 @@
 
             <div class="flex items-center gap-2">
                 <x-theme-toggle />
-                <a href="{{ \App\Support\LandingContent::section('hero')['cta2_href'] ?? route('shop.home') }}"
-                   class="hidden rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-primary-600/25 transition hover:bg-primary-700 sm:inline-flex">
-                    ورود به فروشگاه
+                {{-- v0.51.0 — mockup header: «ورود» ghost + gradient CTA pill --}}
+                <a href="{{ route('shop.home') }}"
+                   class="hidden rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-primary-300 hover:text-primary-700 sm:inline-flex dark:border-slate-700 dark:text-slate-200 dark:hover:border-primary-800 dark:hover:text-primary-300">
+                    ورود
+                </a>
+                <a href="{{ \App\Support\LandingContent::section('hero')['cta1_href'] ?? route('seller.home') }}"
+                   class="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-black text-white shadow-lg shadow-primary-600/25 transition hover:-translate-y-0.5"
+                   style="background-image: var(--ip-gradient, linear-gradient(135deg,#6D28D9,#E83EAA,#FF873D));">
+                    <x-icon name="zap" class="size-4" />
+                    ساخت فروشگاه رایگان
                 </a>
 
                 {{-- mobile menu (no-JS: details/summary) --}}
@@ -65,7 +73,8 @@
                         @foreach ($landingNavLinks as $navLink)
                             <a href="{{ $navLink['href'] }}" class="block rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-primary-600 dark:text-slate-300 dark:hover:bg-slate-800">{{ $navLink['label'] }}</a>
                         @endforeach
-                        <a href="{{ \App\Support\LandingContent::section('hero')['cta2_href'] ?? route('shop.home') }}" class="mt-1 block rounded-xl bg-primary-600 px-3 py-2.5 text-center text-sm font-bold text-white">ورود به فروشگاه</a>
+                        <a href="{{ route('shop.home') }}" class="mt-1 block rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">ورود</a>
+                        <a href="{{ \App\Support\LandingContent::section('hero')['cta1_href'] ?? route('seller.home') }}" class="mt-1 block rounded-xl px-3 py-2.5 text-center text-sm font-black text-white" style="background-image: var(--ip-gradient, linear-gradient(135deg,#6D28D9,#E83EAA,#FF873D));">ساخت فروشگاه رایگان</a>
                     </div>
                 </details>
             </div>

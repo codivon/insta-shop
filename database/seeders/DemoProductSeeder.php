@@ -727,7 +727,7 @@ class DemoProductSeeder extends Seeder
 
         $name = trim($child->name).' '.$brandFa.' مدل '.$tier.'-'.mb_substr(strtoupper(dechex($seed)), 0, 4);
 
-        $desc = $name.' از انتخاب‌های پرتکرار دستهٔ «'.trim($child->name).'» در فروشگاه نمونهٔ اینستاشاپ است. '
+        $desc = $name.' از انتخاب‌های پرتکرار دستهٔ «'.trim($child->name).'» در فروشگاه نمونهٔ مالونا است. '
             .$profile['feature'].'. '
             .'این کالا با '.$warranty.' عرضه می‌شود و خرید آن شامل ارسال سریع و بسته‌بندی ایمن است.';
 

@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\BackupDownload;
 use App\Http\Controllers\Admin\BackupUpload;
 use App\Http\Controllers\Admin\PushSubscriptionController;
 use App\Http\Controllers\Auth\PanelLogout;
+use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PwaController;
 use App\Http\Controllers\Seller\ProductFileDownload;
 use App\Http\Controllers\Seller\WalletDepositCallback;
@@ -105,6 +106,11 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::view('/', 'landing')->name('landing');
+
+// v0.51.0 — public newsletter signup (landing footer), rate-limited + JSON.
+Route::post('/newsletter', [NewsletterController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('newsletter.store');
 
 /*
 |--------------------------------------------------------------------------

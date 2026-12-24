@@ -169,7 +169,7 @@ final class BackupMailer
             config([
                 'mail.from.address' => $from,
                 'mail.from.name' => (string) Setting::get('backups.smtp_from_name', '')
-                    ?: config('mail.from.name', 'InstaShop'),
+                    ?: config('mail.from.name', 'Mallona'),
             ]);
         }
     }

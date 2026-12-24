@@ -15,7 +15,7 @@ class BackupTestMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'ایمیل آزمایشی پشتیبان‌گیری اینستاشاپ');
+        return new Envelope(subject: 'ایمیل آزمایشی پشتیبان‌گیری مالونا');
     }
 
     public function content(): Content
