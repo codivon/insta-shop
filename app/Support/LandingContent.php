@@ -299,8 +299,11 @@ class LandingContent
                 'title_highlight' => 'فروشگاه حرفه‌ای',
                 'title_post' => 'تبدیل کن!',
                 'lead' => 'فروش بیشتر، مدیریت آسان‌تر، تجربه‌ای بهتر؛ فروشگاهت رو بساز، لینکش رو توی بیو بذار و فقط به فروش فکر کن.',
+                // «ساخت فروشگاه» must land DIRECTLY on the register tab of
+                // the seller auth page (v0.52.0) — plain /seller would bounce
+                // guests off the panel.auth middleware to the LOGIN tab.
                 'cta1_label' => 'ساخت فروشگاه رایگان',
-                'cta1_href' => '/seller',
+                'cta1_href' => '/seller/login?mode=register',
                 'cta2_label' => 'مشاهده فروشگاه‌ها',
                 'cta2_href' => '/shop',
                 'ticks' => [
@@ -460,7 +463,7 @@ class LandingContent
                 'title' => 'آماده‌ای فروشگاهت رو به سطح بعدی ببری؟',
                 'lead' => 'فروشگاهت را بساز، اولین محصول را منتشر کن و لینک را در بیو بگذار — بقیه‌اش با ما.',
                 'btn1_label' => 'همین حالا شروع کن',
-                'btn1_href' => '/seller',
+                'btn1_href' => '/seller/login?mode=register',
                 'btn2_label' => 'دیدن فروشگاه',
                 'btn2_href' => '/shop',
             ],
@@ -474,7 +477,7 @@ class LandingContent
                             ['label' => 'امکانات', 'href' => '#features'],
                             ['label' => 'شروع فروش', 'href' => '#how'],
                             ['label' => 'پرسش‌های پرتکرار', 'href' => '#faq'],
-                            ['label' => 'ساخت فروشگاه رایگان', 'href' => '/seller'],
+                            ['label' => 'ساخت فروشگاه رایگان', 'href' => '/seller/login?mode=register'],
                         ],
                     ],
                     [
