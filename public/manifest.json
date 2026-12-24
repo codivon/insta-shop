@@ -1,7 +1,7 @@
 {
-    "name": "InstaShop — پنل مدیریت",
-    "short_name": "InstaShop",
-    "description": "نوتیفیکیشن‌های پنل مدیریت InstaShop",
+    "name": "Mallona — پنل مدیریت",
+    "short_name": "Mallona",
+    "description": "نوتیفیکیشن‌های پنل مدیریت Mallona",
     "start_url": "/admin",
     "display": "standalone",
     "dir": "rtl",

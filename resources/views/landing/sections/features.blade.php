@@ -103,7 +103,7 @@
             </p>
             <div class="mt-4 flex items-center gap-3">
                 <span class="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
-                    <span class="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-600 via-pink-500 to-orange-500 text-white"><x-icon name="bag" class="size-4" /></span>
+                    <span class="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-primary-500 via-primary-600 to-primary-800 text-white"><x-icon name="bag" class="size-4" /></span>
                     <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">اپ فروشنده</span>
                 </span>
                 <span class="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-950">

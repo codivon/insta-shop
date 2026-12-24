@@ -12,7 +12,13 @@ use App\Models\Setting;
 class Theme
 {
     public const PRESETS = [
-        'instagram' => ['label' => 'گرادیان اینستاگرامی (پیش‌فرض)', 'hex' => '#D62976', 'hint' => 'فوشیا → صورتی → نارنجی', 'gradient' => 'from-fuchsia-600 via-pink-500 to-orange-500'],
+        // v0.50.0 — the Mallona brand preset is the new default (client:
+        // «یک پلت رنگ مثل لوگو برای سایت ایجاد کن و تم پیش‌فرض هم این رنگ
+        // باشه» — the logo's violet: ring #A855F7 → core #7C3AED → deep
+        // #6D28D9). The old instagram preset stays selectable but is no
+        // longer the default.
+        'mallona' => ['label' => 'بنفش مالونا (پیش‌فرض)', 'hex' => '#7C3AED', 'hint' => 'بنفش برند مالونا — مدرن، لوکس و هماهنگ با شب/روز', 'gradient' => 'from-violet-500 via-purple-600 to-violet-800'],
+        'instagram' => ['label' => 'گرادیان اینستاگرامی', 'hex' => '#D62976', 'hint' => 'فوشیا → صورتی → نارنجی', 'gradient' => 'from-fuchsia-600 via-pink-500 to-orange-500'],
         'sapphire' => ['label' => 'آبی سافایر', 'hex' => '#2563EB', 'hint' => 'رنگ کلاسیک سامانه — آبی سوهان‌مدن', 'gradient' => 'from-blue-500 to-blue-700'],
         'royal-purple' => ['label' => 'بنفش سلطنتی', 'hex' => '#7C3AED', 'hint' => 'نشیب مدرن و لاکچری', 'gradient' => 'from-purple-500 to-purple-800'],
         'emerald' => ['label' => 'زمرد', 'hex' => '#059669', 'hint' => 'سبز رشد و اعتماد', 'gradient' => 'from-emerald-500 to-emerald-700'],
@@ -33,14 +39,19 @@ class Theme
      * gradient on primary surfaces.
      */
     public const GRADIENTS = [
+        // v0.50.0 — the Mallona orbit gradient from the brand logo: the
+        // ring sweeps bright violet (top) → core violet → deep violet, so
+        // every solid primary surface (buttons/chips/badges) carries the
+        // same lively sweep as the logo instead of a flat fill.
+        'mallona' => ['#A855F7', '#7C3AED', '#6D28D9'],
         'instagram' => ['#C026D3', '#EC4899', '#F97316'], // fuchsia → pink → orange
     ];
 
     public const DEFAULTS = [
-        'theme.preset' => 'instagram',
-        'theme.primary' => '#D62976',
+        'theme.preset' => 'mallona',
+        'theme.primary' => '#7C3AED',
         'theme.default_mode' => 'light',
-        'theme.app_name' => 'InstaShop',
+        'theme.app_name' => 'Mallona',
     ];
 
     /**

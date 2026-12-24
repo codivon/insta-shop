@@ -18,7 +18,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="{{ $ipMetaDescription ?? 'فروشگاه اینترنتی InstaShop — خرید آسان از فروشگاه‌های اینستاگرامی معتبر' }}">
+    <meta name="description" content="{{ $ipMetaDescription ?? 'فروشگاه اینترنتی Mallona — خرید آسان از فروشگاه‌های اینستاگرامی معتبر' }}">
     <title>@yield('title', 'فروشگاه') | {{ \App\Support\Theme::resolve()['app_name'] }}</title>
     <link rel="stylesheet" href="/fonts/vazirmatn.css">
     @include('partials.brand-favicon')

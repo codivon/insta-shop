@@ -31,7 +31,7 @@ try {
 <title><?= $in('title', 'درگاه پرداخت آزمایشی') ?></title>
 <link rel="stylesheet" href="/fonts/vazirmatn.css">
 <style>
-:root { <?= $themeVars ?> --lg-primary: var(--ip-primary, #D62976); }
+:root { <?= $themeVars ?> --lg-primary: var(--ip-primary, #7C3AED); }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { -webkit-tap-highlight-color: transparent; }
 body {
@@ -54,7 +54,7 @@ body {
     overflow: hidden; backdrop-filter: blur(14px);
 }
 .head { position: relative; padding: 26px 22px 20px; text-align: center; color: #fff;
-    background: linear-gradient(140deg, #d62976, #8d1b50);
+    background: linear-gradient(140deg, #8b5cf6, #4c1d95);
     background: linear-gradient(140deg, var(--lg-primary), color-mix(in srgb, var(--lg-primary) 72%, #000)); }
 .head::after { content: ""; position: absolute; inset: 0; opacity: .22;
     background: radial-gradient(140px 90px at 82% 12%, rgba(255,255,255,.75), transparent 70%); }

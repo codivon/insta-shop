@@ -14,7 +14,7 @@
      x-on:livewire-upload-error.window="p = 0">
     <div class="flex items-center gap-2">
         <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar" aria-label="{{ $label }}">
-            <div class="h-full rounded-full bg-gradient-to-l from-fuchsia-500 via-primary-500 to-orange-400 transition-[width] duration-150"
+            <div class="h-full rounded-full bg-gradient-to-l from-primary-400 via-primary-600 to-primary-800 transition-[width] duration-150"
                  :style="'width:' + p + '%'"></div>
         </div>
         <span class="min-w-10 text-left text-[10px] font-black text-primary-600 dark:text-primary-400" dir="ltr" x-text="p + '%'">0%</span>

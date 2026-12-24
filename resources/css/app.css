@@ -242,7 +242,7 @@ body {
     color: #94a3b8;
 }
 .admin-nav-item[data-active="1"] {
-    background: var(--ip-primary-600, #d62976);
+    background: var(--ip-primary-600, #7c3aed);
     color: #fff;
     font-weight: 700;
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
@@ -264,7 +264,7 @@ body {
 }
 .admin-nav-item[data-active="1"] .admin-nav-badge {
     background: #fff;
-    color: var(--ip-primary-700, #ba2467);
+    color: var(--ip-primary-700, #6d28d9);
 }
 .admin-nav-chip {
     background: #f1f5f9; /* slate-100 */
@@ -295,19 +295,19 @@ body {
     color: #94a3b8;
 }
 .admin-nav-sub--primary[data-active="1"] {
-    background: var(--ip-primary-50, #fdf2f8);
-    color: var(--ip-primary-700, #ba2467);
+    background: var(--ip-primary-50, #f5f3ff);
+    color: var(--ip-primary-700, #6d28d9);
     font-weight: 800;
 }
 .admin-nav-sub--primary[data-active="1"] .admin-nav-icon {
-    color: var(--ip-primary-600, #d62976);
+    color: var(--ip-primary-600, #7c3aed);
 }
 .dark .admin-nav-sub--primary[data-active="1"] {
-    background: color-mix(in srgb, var(--ip-primary-950, #500736) 50%, transparent);
-    color: var(--ip-primary-300, #f77f6e);
+    background: color-mix(in srgb, var(--ip-primary-950, #2e1065) 50%, transparent);
+    color: var(--ip-primary-300, #a78bfa);
 }
 .dark .admin-nav-sub--primary[data-active="1"] .admin-nav-icon {
-    color: var(--ip-primary-400, #f2559a);
+    color: var(--ip-primary-400, #c4b5fd);
 }
 .admin-nav-sub--amber[data-active="1"] {
     background: #fffbeb; /* amber-50 */
@@ -343,9 +343,9 @@ body {
     position: absolute;
     inset: 0;
     background: linear-gradient(90deg,
-        var(--ip-primary-500, #e4405f),
-        var(--ip-primary-600, #d62976),
-        var(--ip-primary-400, #f77f6e));
+        var(--ip-primary-500, #a855f7),
+        var(--ip-primary-600, #7c3aed),
+        var(--ip-primary-400, #a78bfa));
     transform-origin: right;
     animation: ip-loadbar 1s ease-in-out infinite;
 }
@@ -407,8 +407,8 @@ body {
     border-radius: 999px;
     border: 3px solid rgba(255, 255, 255, .35);
     border-top-color: #fff;
-    background: #d62976;
-    background: color-mix(in srgb, var(--ip-primary-600, #d62976) 88%, #000);
+    background: #7c3aed;
+    background: color-mix(in srgb, var(--ip-primary-600, #7c3aed) 88%, #000);
     animation: ip-busy-spin .7s linear infinite;
 }
 
@@ -430,7 +430,7 @@ body {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   InstaShop brand gradient (default: Instagram fuchsia→pink→orange)
+   InstaShop brand gradient (default: Mallona violet orbit — logo ring colors)
    Injected at runtime as `--ip-gradient` by App\Support\Theme and
    applied to every solid primary-colored surface — buttons, chips,
    badges, progress bars — so the approved gradient is the default
@@ -545,12 +545,12 @@ body {
     border-radius: 9999px;
     background: #ffffff;
     box-shadow: 0 4px 14px rgb(0 0 0 / .18);
-    border: 2.5px solid var(--ip-primary, #d62976);
+    border: 2.5px solid var(--ip-primary, #7c3aed);
     border-top-color: transparent;
     transform: rotate(var(--ptr-rot, 0deg)) scale(var(--ptr-scale, .5));
     transition: transform .08s linear;
 }
-#ip-ptr.ip-ptr-armed .ip-ptr-spin { background: var(--ip-primary, #d62976); }
+#ip-ptr.ip-ptr-armed .ip-ptr-spin { background: var(--ip-primary, #7c3aed); }
 #ip-ptr.ip-ptr-loading .ip-ptr-spin {
     animation: ip-ptr-spin .7s linear infinite;
     transition: none;

@@ -55,7 +55,7 @@
         <div class="mt-4 flex items-start gap-2.5 rounded-2xl border border-primary-200 bg-primary-50/70 p-3.5 text-[11px] leading-6 text-primary-800 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">
             <x-icon name="shield" class="mt-0.5 size-4 shrink-0" />
             <span>
-                اطلاعات کارت فقط برای واریز برداشت‌ها استفاده می‌شود و نزد InstaShop محفوظ است. صحت شماره کارت و شبا هنگام ثبت به‌صورت خودکار بررسی می‌شود.
+                اطلاعات کارت فقط برای واریز برداشت‌ها استفاده می‌شود و نزد {{ \App\Support\Theme::resolve()['app_name'] }} محفوظ است. صحت شماره کارت و شبا هنگام ثبت به‌صورت خودکار بررسی می‌شود.
             </span>
         </div>
     </div>

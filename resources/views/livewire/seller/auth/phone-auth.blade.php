@@ -19,7 +19,7 @@
     @if ($step === 'phone')
         <div wire:key="step-phone-{{ $mode }}" class="ip-fade-up">
             <div class="mt-7 flex items-center gap-3">
-                <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-fuchsia-500 via-primary-500 to-orange-400 text-white shadow-lg shadow-primary-600/30 motion-safe:animate-[ip-float_4s_ease-in-out_infinite]">
+                <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary-400 via-primary-600 to-primary-800 text-white shadow-lg shadow-primary-600/30 motion-safe:animate-[ip-float_4s_ease-in-out_infinite]">
                     <x-icon name="{{ $mode === 'login' ? 'headset' : 'sparkles' }}" class="size-6" />
                 </span>
                 <div>
@@ -85,7 +85,7 @@
                 @endif
 
                 <button type="submit"
-                        class="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60"
+                        class="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60"
                         wire:loading.attr="disabled" wire:target="sendOtp">
                     <span aria-hidden="true" class="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"></span>
                     <span wire:loading wire:target="sendOtp" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
@@ -99,7 +99,7 @@
     @if ($step === 'code')
         <div wire:key="step-code" class="ip-fade-up">
             <div class="mt-7 flex items-center gap-3">
-                <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-fuchsia-500 via-primary-500 to-orange-400 text-white shadow-lg shadow-primary-600/30 motion-safe:animate-[ip-float_4s_ease-in-out_infinite]">
+                <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary-400 via-primary-600 to-primary-800 text-white shadow-lg shadow-primary-600/30 motion-safe:animate-[ip-float_4s_ease-in-out_infinite]">
                     <x-icon name="shield" class="size-6" />
                 </span>
                 <div>
@@ -144,7 +144,7 @@
                 </div>
 
                 <button type="submit"
-                        class="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60"
+                        class="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60"
                         wire:loading.attr="disabled" wire:target="verify">
                     <span aria-hidden="true" class="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"></span>
                     <span wire:loading wire:target="verify" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>

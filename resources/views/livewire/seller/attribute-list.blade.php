@@ -51,7 +51,7 @@
             {{-- add value --}}
             <form wire:submit="addValue({{ $attribute->id }})" class="mt-3 flex gap-2">
                 @if ($attribute->type === 'color')
-                    <input type="color" value="{{ $newHex[$attribute->id] ?? '#D62976' }}"
+                    <input type="color" value="{{ $newHex[$attribute->id] ?? '#7C3AED' }}"
                            wire:model="newHex.{{ $attribute->id }}"
                            class="size-10 shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800"
                            aria-label="انتخاب رنگ">

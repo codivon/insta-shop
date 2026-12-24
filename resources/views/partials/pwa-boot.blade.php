@@ -56,8 +56,8 @@
     .ipboot.ipboot-done{opacity:0;visibility:hidden;pointer-events:none}
     @media (prefers-color-scheme: dark){.ipboot{background:#020617}}
     .ipboot-halo{position:relative;display:grid;place-items:center}
-    .ipboot-halo::before{content:'';position:absolute;inset:-20px;border-radius:40px;background:linear-gradient(135deg,rgba(250,126,30,.20),rgba(214,41,118,.22),rgba(79,91,213,.20));filter:blur(20px);animation:ipboot-pulse 2.6s ease-in-out infinite}
-    .ipboot-icon{width:92px;height:92px;border-radius:26px;box-shadow:0 22px 44px -14px rgba(214,41,118,.45);animation:ipboot-float 2.6s ease-in-out infinite;position:relative}
+    .ipboot-halo::before{content:'';position:absolute;inset:-20px;border-radius:40px;background:linear-gradient(135deg,rgba(168,85,247,.22),rgba(124,58,237,.24),rgba(109,40,217,.20));filter:blur(20px);animation:ipboot-pulse 2.6s ease-in-out infinite}
+    .ipboot-icon{width:92px;height:92px;border-radius:26px;box-shadow:0 22px 44px -14px rgba(124,58,237,.45);animation:ipboot-float 2.6s ease-in-out infinite;position:relative}
     @keyframes ipboot-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
     @keyframes ipboot-pulse{0%,100%{opacity:.65;transform:scale(.94)}50%{opacity:1;transform:scale(1.05)}}
     .ipboot-name{margin-top:24px;font-size:19px;font-weight:800;color:#0f172a;font-family:Vazirmatn,system-ui,sans-serif}
@@ -65,12 +65,12 @@
     @media (prefers-color-scheme: dark){.ipboot-name{color:#f1f5f9}.ipboot-sub{color:#94a3b8}}
     .ipboot-dots{margin-top:28px;display:flex;gap:8px}
     .ipboot-dot{width:9px;height:9px;border-radius:9999px;animation:ipboot-bounce 1.2s ease-in-out infinite}
-    .ipboot-dot:nth-child(1){background:#fa7e1e}
-    .ipboot-dot:nth-child(2){background:#d62976;animation-delay:.15s}
-    .ipboot-dot:nth-child(3){background:#962fbf;animation-delay:.3s}
+    .ipboot-dot:nth-child(1){background:#a855f7}
+    .ipboot-dot:nth-child(2){background:#7c3aed;animation-delay:.15s}
+    .ipboot-dot:nth-child(3){background:#6d28d9;animation-delay:.3s}
     @keyframes ipboot-bounce{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(-8px);opacity:1}}
     .ipboot-bar{position:absolute;right:0;bottom:0;left:0;bottom:env(safe-area-inset-bottom,0px);height:3px;overflow:hidden}
-    .ipboot-bar::before{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,#fa7e1e,#d62976,#962fbf,transparent);animation:ipboot-slide 1.15s linear infinite}
+    .ipboot-bar::before{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,#a855f7,#7c3aed,#6d28d9,transparent);animation:ipboot-slide 1.15s linear infinite}
     @keyframes ipboot-slide{to{transform:translateX(100%)}}
     @media (prefers-reduced-motion: reduce){.ipboot-halo::before,.ipboot-icon,.ipboot-dot,.ipboot-bar::before{animation:none}}
 </style>

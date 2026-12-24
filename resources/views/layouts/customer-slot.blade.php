@@ -5,7 +5,7 @@
 ──────────────────────────────────────────────────────────── --}}
 @extends('layouts.customer')
 
-@section('title', $title ?? 'فروشگاه InstaShop')
+@section('title', $title ?? 'فروشگاه '.\App\Support\Theme::resolve()['app_name'])
 
 @section('content')
     {{ $slot }}

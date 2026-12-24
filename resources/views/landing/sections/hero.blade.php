@@ -16,7 +16,7 @@
 
             <h1 class="mt-6 text-4xl font-black leading-[1.25] tracking-tight sm:text-5xl lg:text-[3.3rem]">
                 {{ $c['title_pre'] }}
-                <span class="relative inline-block bg-gradient-to-l from-primary-500 via-primary-600 to-pink-600 bg-clip-text text-transparent dark:from-primary-400 dark:via-primary-500 dark:to-pink-500">
+                <span class="relative inline-block bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 bg-clip-text text-transparent dark:from-primary-400 dark:via-primary-500 dark:to-primary-600">
                     {{ $c['title_highlight'] }}
                 </span>
                 {{ $c['title_post'] }}
@@ -48,7 +48,7 @@
 
         {{-- app mockups --}}
         <div class="relative mx-auto w-fit" aria-hidden="true">
-            <div class="absolute -inset-10 -z-10 rounded-[3.5rem] bg-gradient-to-br from-primary-500/20 via-pink-500/10 to-orange-400/10 blur-2xl"></div>
+            <div class="absolute -inset-10 -z-10 rounded-[3.5rem] bg-gradient-to-br from-primary-500/20 via-primary-600/10 to-primary-400/10 blur-2xl"></div>
 
             <div class="flex items-end justify-center gap-4 sm:gap-6">
                 {{-- customer app phone --}}

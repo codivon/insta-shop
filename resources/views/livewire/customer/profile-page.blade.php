@@ -19,7 +19,7 @@
                 {{ mb_substr($customer->full_name ?: '۹', 0, 1) }}
             </span>
             <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-extrabold">{{ $customer->full_name ?: 'مشتری InstaShop' }}</div>
+                <div class="truncate text-sm font-extrabold">{{ $customer->full_name ?: 'مشتری '.\App\Support\Theme::resolve()['app_name'] }}</div>
                 <div class="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400" dir="ltr">
                     <x-icon name="phone" class="size-3" />
                     {{ \App\Support\Fmt::toFa($customer->phone) }}
@@ -114,7 +114,7 @@
 
         {{-- ── about ── --}}
         <div class="mt-4 mb-2 flex items-center justify-between rounded-2xl bg-slate-100/70 px-4 py-3 text-[10px] text-slate-400 dark:bg-slate-900">
-            <span>InstaShop — نسخه ۰٫۵</span>
+            <span>{{ \App\Support\Theme::resolve()['app_name'] }} — پنل مشتری</span>
             <span>پرداخت آنلاین فعال ✅</span>
         </div>
     </div>

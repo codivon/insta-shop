@@ -47,9 +47,8 @@
                 @if (\App\Support\Branding::logoUrl())
                     <img src="{{ \App\Support\Branding::logoUrl() }}" alt="لوگوی {{ \App\Support\Theme::resolve()['app_name'] }}" class="size-9 rounded-xl object-contain">
                 @else
-                    <span class="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-lg shadow-primary-600/30">
-                        <x-icon name="store" class="size-5" />
-                    </span>
+                    {{-- v0.50.0 — default brand mark: Mallona logo (36px, max 40px) --}}
+                    <img src="/images/logo.svg" alt="لوگوی {{ \App\Support\Theme::resolve()['app_name'] }}" class="size-9" width="36" height="36">
                 @endif
                 <span>
                     <span class="block text-sm font-extrabold leading-4">{{ \App\Support\Theme::resolve()['app_name'] }}</span>

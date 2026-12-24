@@ -24,9 +24,9 @@ class AppearanceSettings extends Component
 
     public const WARMTH_MAX = 30;
 
-    public string $preset = 'instagram';
+    public string $preset = 'mallona';
 
-    public string $primary = '#D62976';
+    public string $primary = '#7C3AED';
 
     /** Hue-shift of the selected preset (گرمی/سردی) — presets only. */
     public int $warmth = 0;

@@ -78,7 +78,7 @@
         <div class="mt-5 flex items-start gap-2.5 rounded-2xl border border-primary-200 bg-primary-50/70 p-3.5 text-[11px] leading-6 text-primary-800 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">
             <x-icon name="headset" class="mt-0.5 size-4 shrink-0" />
             <span>
-                اگر سؤال دیگری دارید، از بخش «پشتیبانی» در پروفایل استفاده کنید یا با پشتیبانی InstaShop در تماس باشید.
+                اگر سؤال دیگری دارید، از بخش «پشتیبانی» در پروفایل استفاده کنید یا با پشتیبانی {{ \App\Support\Theme::resolve()['app_name'] }} در تماس باشید.
             </span>
         </div>
     </div>

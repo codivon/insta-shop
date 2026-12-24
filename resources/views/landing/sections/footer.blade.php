@@ -27,11 +27,10 @@
                     @if (\App\Support\Branding::logoUrl())
                         <img src="{{ \App\Support\Branding::logoUrl() }}" alt="{{ $ipAppName }}" class="size-9 rounded-xl object-contain">
                     @else
-                        <span class="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 text-white">
-                            <x-icon name="store" class="size-5" />
-                        </span>
+                        {{-- v0.50.0 — default brand mark: Mallona logo (36px, max 40px) --}}
+                        <img src="/images/logo.svg" alt="{{ $ipAppName }}" class="size-9" width="36" height="36">
                     @endif
-                    <span class="text-lg font-extrabold">{{ $ipAppName }}</span>
+                    <span class="text-lg font-extrabold">@if ($ipAppName === 'Mallona')Mall<span class="text-primary-600 dark:text-primary-400">o</span>na@else{{ $ipAppName }}@endif</span>
                 </div>
                 <p class="mt-4 max-w-sm text-sm leading-7 text-slate-500 dark:text-slate-400">
                     {{ $c['about'] }}

@@ -96,13 +96,13 @@
                         'نام را تأیید و Add را بزنید — اپ به صفحهٔ اصلی اضافه می‌شود.',
                     ] as $i => $step)
                         <li class="flex items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/60">
-                            <span class="grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-fuchsia-600 via-pink-500 to-orange-500 text-xs font-extrabold text-white">{{ $i + 1 }}</span>
+                            <span class="grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary-500 via-primary-600 to-primary-800 text-xs font-extrabold text-white">{{ $i + 1 }}</span>
                             <span class="text-[13px] leading-6 text-slate-700 dark:text-slate-300">{{ $step }}</span>
                         </li>
                     @endforeach
                 </ol>
                 <button type="button" x-on:click="open = false; if (dont) { window.__ipwa && window.__ipwa.dismissForever(); } window.dispatchEvent(new CustomEvent('ip-pwa-closed'))"
-                        class="mt-4 w-full rounded-2xl bg-gradient-to-l from-fuchsia-600 via-pink-500 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-pink-600/30 transition active:scale-[0.98]">
+                        class="mt-4 w-full rounded-2xl bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition active:scale-[0.98]">
                     متوجه شدم
                 </button>
             </div>
@@ -139,7 +139,7 @@
                 </div>
 
                 <button type="button" x-on:click="if (dont) { window.__ipwa && window.__ipwa.dismissForever(); } window.__ipwa && window.__ipwa.installNow()"
-                        class="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-fuchsia-600 via-pink-500 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-pink-600/30 transition active:scale-[0.98]">
+                        class="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition active:scale-[0.98]">
                     <x-icon name="download" class="size-4.5" />
                     نصب اپلیکیشن
                 </button>
@@ -215,7 +215,7 @@
             </div>
 
             <button type="button" x-on:click="open = false; if (dont) { window.__ipwa && window.__ipwa.dismissVpn(); }"
-                    class="mt-4 w-full rounded-2xl bg-gradient-to-l from-fuchsia-600 via-pink-500 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-pink-600/30 transition active:scale-[0.98]">
+                    class="mt-4 w-full rounded-2xl bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition active:scale-[0.98]">
                 متوجه شدم، خاموش می‌کنم
             </button>
 

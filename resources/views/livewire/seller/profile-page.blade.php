@@ -20,7 +20,7 @@
                 {{ mb_substr($seller->full_name ?: $shop?->name ?: 'ف', 0, 1) }}
             </span>
             <div class="min-w-0 flex-1">
-                <div class="truncate text-sm font-extrabold">{{ $seller->full_name ?: 'فروشنده InstaShop' }}</div>
+                <div class="truncate text-sm font-extrabold">{{ $seller->full_name ?: 'فروشنده '.\App\Support\Theme::resolve()['app_name'] }}</div>
                 <div class="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400" dir="ltr">
                     <x-icon name="phone" class="size-3" />
                     {{ \App\Support\Fmt::toFa($seller->phone) }}
@@ -241,7 +241,7 @@
         </form>
 
         <div class="mb-2 mt-4 flex items-center justify-between rounded-2xl bg-slate-100/70 px-4 py-3 text-[10px] text-slate-400 dark:bg-slate-900">
-            <span>InstaShop — پنل فروشنده</span>
+            <span>{{ \App\Support\Theme::resolve()['app_name'] }} — پنل فروشنده</span>
             <span>نسخه {{ \App\Support\Fmt::toFa(config('instashop.version', '۱.۰')) }}</span>
         </div>
     </div>

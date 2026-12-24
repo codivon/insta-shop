@@ -135,7 +135,7 @@
                 </label>
                 <label class="block">
                     <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">متن پیام</span>
-                    <textarea wire:model="testText" rows="3" placeholder="پیام آزمایشی InstaShop"
+                    <textarea wire:model="testText" rows="3" placeholder="پیام آزمایشی {{ \\App\\Support\\Theme::resolve()['app_name'] }}"
                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-6 shadow-sm focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"></textarea>
                     @error('testText') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
                 </label>

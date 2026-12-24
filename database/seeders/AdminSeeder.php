@@ -30,7 +30,7 @@ class AdminSeeder extends Seeder
         $admin = Admin::updateOrCreate(
             ['email' => 'admin@caffeinet.ir'],
             [
-                'name' => 'مدیر InstaShop',
+                'name' => 'مدیر Mallona',
                 'password' => 'Adm!n-Sh0p-1405',
             ],
         );

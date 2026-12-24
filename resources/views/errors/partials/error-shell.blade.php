@@ -30,7 +30,7 @@
         <div class="overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white/85 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/85">
 
             {{-- ── code + icon banner ── --}}
-            <div class="relative overflow-hidden bg-gradient-to-bl {{ $accent ?? 'from-primary-600 via-fuchsia-600 to-rose-500' }} px-8 pb-12 pt-10 text-center">
+            <div class="relative overflow-hidden bg-gradient-to-bl {{ $accent ?? 'from-primary-600 via-purple-600 to-violet-500' }} px-8 pb-12 pt-10 text-center">
                 <div class="pointer-events-none absolute inset-0 opacity-25" aria-hidden="true">
                     <div class="absolute -top-10 left-8 size-32 rounded-full bg-white/30 blur-2xl"></div>
                     <div class="absolute -bottom-12 right-10 size-40 rounded-full bg-white/20 blur-3xl"></div>

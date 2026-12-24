@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <radialGradient id="ipBg" cx=".5" cy=".42" r=".78">
+      <stop offset="0" stop-color="#1C1236"/>
+      <stop offset="1" stop-color="#0A0514"/>
+    </radialGradient>
+    <linearGradient id="ipRing" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A855F7"/>
+      <stop offset=".55" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="ipSw" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="ipBag" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D9CEF8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- badge -->
+  <circle cx="48" cy="48" r="48" fill="url(#ipBg)"/>
+  <circle cx="48" cy="48" r="42.5" fill="none" stroke="url(#ipRing)" stroke-width="4.5"/>
+
+  <!-- orbit — back half (behind the bag, dimmed) -->
+  <g transform="rotate(-14 48 51)">
+    <ellipse cx="48" cy="51" rx="34" ry="13.5" fill="none" stroke="url(#ipSw)" stroke-width="5" opacity=".45"/>
+  </g>
+
+  <!-- handle -->
+  <path d="M39 35 C39 22.5 57 22.5 57 35" fill="none" stroke="url(#ipBag)" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- bag body -->
+  <g transform="rotate(-2 48 50)">
+    <rect x="29" y="33" width="38" height="34" rx="7" fill="url(#ipBag)"/>
+    <path d="M59 33 L60 33 C63 33 64.6 34.6 65.2 37.4 L67.6 57.4 C68.3 61.6 65.4 64 61 64 L55 64 Z" fill="#BCAAEF" opacity=".6"/>
+  </g>
+
+  <!-- M monogram -->
+  <path d="M37.5 58.5 L37.5 43 L48 52.5 L58.5 43 L58.5 58.5" fill="none" stroke="#0A0514" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- orbit — front half (over the bag) -->
+  <g transform="rotate(-14 48 51)">
+    <path d="M14 51 A34 13.5 0 0 0 82 51" fill="none" stroke="url(#ipSw)" stroke-width="5.5"/>
+  </g>
+
+  <!-- sparkles -->
+  <g stroke="#A855F7" stroke-width="4" stroke-linecap="round">
+    <path d="M63.5 28.5 L67.5 21"/>
+    <path d="M70 31 L74 23.5"/>
+  </g>
+</svg>

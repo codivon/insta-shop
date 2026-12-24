@@ -1003,17 +1003,17 @@
         }
         .dark .ap-dev-tab { border-color: #1e293b; background: #0f172a80; }
         .ap-dev-tab.is-active {
-            border-color: color-mix(in srgb, var(--ip-primary, #D62976) 45%, transparent);
-            background: color-mix(in srgb, var(--ip-primary, #D62976) 12%, transparent);
+            border-color: color-mix(in srgb, var(--ip-primary, #7C3AED) 45%, transparent);
+            background: color-mix(in srgb, var(--ip-primary, #7C3AED) 12%, transparent);
         }
     }
     .ap-dev-tab:hover { color: #334155; }
     .dark .ap-dev-tab { color: #94a3b8; }
     .dark .ap-dev-tab:hover { color: #e2e8f0; }
     .ap-dev-tab.is-active {
-        color: var(--ip-primary, #D62976);
-        border-color: var(--ip-primary, #D62976);
-        background: color-mix(in srgb, var(--ip-primary, #D62976) 7%, transparent);
+        color: var(--ip-primary, #7C3AED);
+        border-color: var(--ip-primary, #7C3AED);
+        background: color-mix(in srgb, var(--ip-primary, #7C3AED) 7%, transparent);
     }
     [x-cloak] { display: none !important; }
 </style>

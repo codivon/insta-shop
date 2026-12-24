@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="{{ \App\Models\Setting::get('seo.meta_description', 'InstaShop — از پیج اینستاگرام تا فروشگاه آنلاین کامل؛ ثبت‌نام با شماره موبایل، پرداخت امن ایرانی، کیف پول و تسویه، ارسال با پست پیشتاز و دو اپ مستقل قابل نصب روی گوشی.') }}">
+    <meta name="description" content="{{ \App\Models\Setting::get('seo.meta_description', 'Mallona — از پیج اینستاگرام تا فروشگاه آنلاین کامل؛ ثبت‌نام با شماره موبایل، پرداخت امن ایرانی، کیف پول و تسویه، ارسال با پست پیشتاز و دو اپ مستقل قابل نصب روی گوشی.') }}">
     @php($ipAppName = \App\Support\Theme::resolve()['app_name'])
 <title>{{ $ipAppName }} — از پیج اینستاگرام تا فروشگاه آنلاین</title>
     <link rel="stylesheet" href="/fonts/vazirmatn.css">
@@ -22,12 +22,15 @@
                 @if (\App\Support\Branding::logoUrl())
                     <img src="{{ \App\Support\Branding::logoUrl() }}" alt="{{ $ipAppName }}" class="size-9 rounded-xl object-contain">
                 @else
-                    <span class="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-lg shadow-primary-600/30">
-                        <x-icon name="store" class="size-5" />
-                    </span>
+                    {{-- v0.50.0 — the default brand mark is the Mallona logo
+                         (public/images/logo.svg) at 36px; the wordmark next
+                         to it stays HTML so the configured app_name is used. --}}
+                    <img src="/images/logo.svg" alt="{{ $ipAppName }}" class="size-9" width="36" height="36">
                 @endif
                 <span class="text-lg font-extrabold tracking-tight">
-                    @if (str_starts_with($ipAppName, 'Insta') && mb_strlen($ipAppName) > 5)
+                    @if ($ipAppName === 'Mallona')
+                        Mall<span class="text-primary-600 dark:text-primary-400">o</span>na
+                    @elseif (str_starts_with($ipAppName, 'Insta') && mb_strlen($ipAppName) > 5)
                         Insta<span class="text-primary-600 dark:text-primary-400">{{ mb_substr($ipAppName, 5) }}</span>
                     @else
                         <span class="text-primary-600 dark:text-primary-400">{{ $ipAppName }}</span>
