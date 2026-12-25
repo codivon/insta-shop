@@ -3,6 +3,7 @@
 namespace App\Livewire\Seller;
 
 use App\Models\Shop;
+use App\Support\SellerExport;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -90,6 +91,20 @@ class ShopIndex extends Component
         $handle = $shop->instagram_username ?: $seller->instagram_username;
 
         return $handle ? route('shop.storefront', ['instagram' => $handle]) : null;
+    }
+
+    /** v0.53.0 — «حفظ اطلاعات فروشنده»: full products CSV download. */
+    public function exportProductsCsv()
+    {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return null;
+        }
+
+        return SellerExport::productsResponse($this->shop());
     }
 
     public function render()

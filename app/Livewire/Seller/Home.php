@@ -11,6 +11,7 @@ use App\Models\Story;
 use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use App\Support\JDate;
+use App\Support\SellerExport;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -96,6 +97,34 @@ class Home extends Component
             'recentProducts' => (clone $base)->with('mainImage')->latest()->take(4)->get(),
             'onboarding' => $this->onboarding($shop),
         ])->title('خانه فروشنده');
+    }
+
+    /** v0.53.0 — expired banner: products CSV (data-preservation promise). */
+    public function exportProductsCsv()
+    {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return null;
+        }
+
+        return SellerExport::productsResponse(Shop::ensureForSeller($seller));
+    }
+
+    /** v0.53.0 — expired banner: orders CSV. */
+    public function exportOrdersCsv()
+    {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return null;
+        }
+
+        return SellerExport::ordersResponse(Shop::ensureForSeller($seller));
     }
 
     /**

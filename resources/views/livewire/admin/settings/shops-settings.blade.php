@@ -69,6 +69,101 @@
             </div>
         </div>
 
+        {{-- ── دورهٔ معرفی و آزمایشی + سقف منابع + وفاداری (v0.53.0) ── --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
+            <div class="flex items-start gap-3">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-950/50 dark:text-fuchsia-400">
+                    <x-icon name="rocket" class="size-5" />
+                </span>
+                <div>
+                    <h3 class="text-sm font-extrabold">دورهٔ معرفی، آزمایشی و وفاداری</h3>
+                    <p class="mt-1 text-[11px] leading-5 text-slate-400">
+                        هر فروشندهٔ جدید به‌ترتیب اولویت یکی از این‌ها را می‌گیرد: «دورهٔ معرفی» (تا سهمیه)، بعد «آزمایشی»، بعد «اشتراک رایگان خودکار».
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                {{-- intro toggle --}}
+                <div class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-700 sm:col-span-2">
+                    <label class="flex cursor-pointer items-center justify-between gap-3">
+                        <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">دورهٔ معرفی مالونا (۹۰ روز رایگان اولین فروشگاه‌ها)</span>
+                        <span class="relative inline-flex shrink-0 items-center">
+                            <input type="checkbox" wire:model="introOfferEnabled" class="peer sr-only">
+                            <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-emerald-500 dark:bg-slate-700"></span>
+                            <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                        </span>
+                    </label>
+                    <div class="mt-3 grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">مدت دوره (روز)</label>
+                            <input type="text" inputmode="numeric" wire:model.blur="introDays" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                            @error('introDays') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">سهمیه (تعداد فروشگاه)</label>
+                            <input type="text" inputmode="numeric" wire:model.blur="introSlots" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                            @error('introSlots') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold text-slate-400">آزمایشی جدیدها بعد از دورهٔ معرفی (روز — صفر = خاموش)</label>
+                    <input type="text" inputmode="numeric" wire:model.blur="trialDays" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                    @error('trialDays') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-[10px] font-bold text-slate-400">یادآوری «فعال نبودن» فروشنده (روز — بین ۳ تا ۱۸۰)</label>
+                    <input type="text" inputmode="numeric" wire:model.blur="nudgeInactiveDays" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                    @error('nudgeInactiveDays') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                </div>
+
+                {{-- resource caps --}}
+                <div class="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3.5 dark:border-amber-800 dark:bg-amber-950/20 sm:col-span-2">
+                    <p class="text-xs font-extrabold text-amber-700 dark:text-amber-300">سقف منابع پرهزینهٔ دورهٔ رایگان</p>
+                    <p class="mt-1 text-[10px] leading-5 text-amber-600/80 dark:text-amber-400/80">این سقف‌ها فقط برای فروشندگانی اعمال می‌شود که اشتراک فعالشان «رایگان» است (دورهٔ معرفی/آزمایشی یا پلن قیمت صفر) — برای کنترل هزینهٔ پیامک و فضا.</p>
+                    <div class="mt-3 grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">سقف پیامک روزانه فروشندهٔ رایگان (تعداد)</label>
+                            <input type="text" inputmode="numeric" wire:model.blur="freeSmsDaily" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                            @error('freeSmsDaily') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">سقف فضای ذخیره‌سازی (مگابایت)</label>
+                            <input type="text" inputmode="numeric" wire:model.blur="freeStorageMb" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                            @error('freeStorageMb') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                </div>
+
+                {{-- loyalty --}}
+                <div class="rounded-xl border border-slate-200 p-3.5 dark:border-slate-700 sm:col-span-2">
+                    <label class="flex cursor-pointer items-center justify-between gap-3">
+                        <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">تخفیف وفاداری (برای تمدیدهای بعد از سقف مشخص)</span>
+                        <span class="relative inline-flex shrink-0 items-center">
+                            <input type="checkbox" wire:model="loyaltyEnabled" class="peer sr-only">
+                            <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-orange-500 dark:bg-slate-700"></span>
+                            <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                        </span>
+                    </label>
+                    <div class="mt-3 grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">درصد تخفیف تمدید (۱ تا ۹۰)</label>
+                            <input type="text" inputmode="numeric" wire:model.blur="loyaltyPercent" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                            @error('loyaltyPercent') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">از چند تمدیدِ واقعی به بعد (شمارهٔ خرید)</label>
+                            <input type="text" inputmode="numeric" wire:model.blur="loyaltyMinRenewals" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800">
+                            @error('loyaltyMinRenewals') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                    <p class="mt-2 text-[10px] leading-5 text-slate-400">مثلاً با «۲»: خرید اول و دوم بدون تخفیف، خرید سوم به بعد ٪۱۰ تخفیف می‌گیرد. تمدیدهای واقعی از کیف پول شمرده می‌شوند؛ اعطای دستی مدیر در وفاداری نقشی ندارد.</p>
+                </div>
+            </div>
+        </div>
+
         {{-- ── کمیسیون سراسری ── --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
             <div class="flex items-start gap-3">

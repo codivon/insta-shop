@@ -61,6 +61,27 @@ class ShopsSettings extends Component
 
     public bool $bumpEnabled = false;
 
+    /* ── v0.53.0 — دورهٔ معرفی / آزمایشی / سقف منابع / وفاداری / یادآوری ── */
+    public bool $introOfferEnabled = false;
+
+    public string $introDays = '90';
+
+    public string $introSlots = '100';
+
+    public string $trialDays = '0';
+
+    public string $freeSmsDaily = '20';
+
+    public string $freeStorageMb = '200';
+
+    public bool $loyaltyEnabled = false;
+
+    public string $loyaltyPercent = '10';
+
+    public string $loyaltyMinRenewals = '2';
+
+    public string $nudgeInactiveDays = '7';
+
     public function mount(): void
     {
         $this->autoApprove = (bool) Setting::get('shops.auto_approve_seller', false);
@@ -70,7 +91,17 @@ class ShopsSettings extends Component
         $this->commissionValue = (string) (int) Setting::get('shops.commission_value', 0);
         $this->commissionCeilingEnabled = (bool) Setting::get('shops.commission_ceiling_enabled', false);
         $this->commissionCeiling = (string) (int) Setting::get('shops.commission_ceiling', 0);
-        $this->bumpEnabled = (bool) Setting::get('shops.bump_enabled', false);
+        $this->bumpEnabled = (bool) Setting::get('shops.bump_enabled', 'shops.intro_offer_enabled', 'shops.loyalty_enabled', false);
+        $this->introOfferEnabled = (bool) Setting::get('shops.intro_offer_enabled', false);
+        $this->introDays = (string) (int) Setting::get('shops.intro_days', 90);
+        $this->introSlots = (string) (int) Setting::get('shops.intro_slots', 100);
+        $this->trialDays = (string) (int) Setting::get('shops.trial_days', 0);
+        $this->freeSmsDaily = (string) (int) Setting::get('shops.free_sms_daily', 20);
+        $this->freeStorageMb = (string) (int) Setting::get('shops.free_storage_mb', 200);
+        $this->loyaltyEnabled = (bool) Setting::get('shops.loyalty_enabled', false);
+        $this->loyaltyPercent = (string) (int) Setting::get('shops.loyalty_percent', 10);
+        $this->loyaltyMinRenewals = (string) (int) Setting::get('shops.loyalty_min_renewals', 2);
+        $this->nudgeInactiveDays = (string) (int) Setting::get('shops.nudge_inactive_days', 7);
     }
 
     public function updatedCommissionType(): void
@@ -98,6 +129,16 @@ class ShopsSettings extends Component
                 'max:999999999999',
             ],
             'bumpEnabled' => ['boolean'],
+            'introOfferEnabled' => ['boolean'],
+            'introDays' => ['required', 'integer', 'min:1', 'max:3650'],
+            'introSlots' => ['required', 'integer', 'min:1', 'max:100000'],
+            'trialDays' => ['required', 'integer', 'min:0', 'max:365'],
+            'freeSmsDaily' => ['required', 'integer', 'min:0', 'max:1000'],
+            'freeStorageMb' => ['required', 'integer', 'min:10', 'max:102400'],
+            'loyaltyEnabled' => ['boolean'],
+            'loyaltyPercent' => ['required', 'integer', 'min:1', 'max:90'],
+            'loyaltyMinRenewals' => ['required', 'integer', 'min:1', 'max:50'],
+            'nudgeInactiveDays' => ['required', 'integer', 'min:3', 'max:180'],
         ];
     }
 
@@ -138,6 +179,16 @@ class ShopsSettings extends Component
         Setting::set('shops.commission_ceiling_enabled', $this->commissionCeilingEnabled, 'boolean');
         Setting::set('shops.commission_ceiling', (int) $this->commissionCeiling, 'number');
         Setting::set('shops.bump_enabled', $this->bumpEnabled, 'boolean');
+        Setting::set('shops.intro_offer_enabled', $this->introOfferEnabled, 'boolean');
+        Setting::set('shops.intro_days', (int) $this->introDays, 'number');
+        Setting::set('shops.intro_slots', (int) $this->introSlots, 'number');
+        Setting::set('shops.trial_days', (int) $this->trialDays, 'number');
+        Setting::set('shops.free_sms_daily', (int) $this->freeSmsDaily, 'number');
+        Setting::set('shops.free_storage_mb', (int) $this->freeStorageMb, 'number');
+        Setting::set('shops.loyalty_enabled', $this->loyaltyEnabled, 'boolean');
+        Setting::set('shops.loyalty_percent', (int) $this->loyaltyPercent, 'number');
+        Setting::set('shops.loyalty_min_renewals', (int) $this->loyaltyMinRenewals, 'number');
+        Setting::set('shops.nudge_inactive_days', (int) $this->nudgeInactiveDays, 'number');
 
         ActivityLogger::logSettingsChanged('تنظیمات فروشگاه‌ها (تایید خودکار، اشتراک رایگان خودکار، کمیسیون سراسری، سقف کمیسیون و کلید نردبان) ویرایش شد', $snapshot, $pairs);
 

@@ -26,6 +26,13 @@
             @endforeach
         </div>
 
+        {{-- v0.53.0 — خروجی سفارش‌ها (CSV) --}}
+        <button type="button" wire:click="exportOrdersCsv"
+                class="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-extrabold text-slate-600 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+            <x-icon name="file-text" class="size-3.5" />
+            خروجی سفارش‌ها (CSV)
+        </button>
+
         {{-- ── سفارش‌ها — فرزند Lazy جدا: هدر و چیپ‌های فیلتر ثابت‌اند و
              لحظه‌ای در HTML صفحه می‌آیند؛ فقط بخش نمایش سفارش‌ها (کارت‌ها +
              مودال‌های جزئیات/وضعیت ارسال/لغو) بعد از لود با اسکلت

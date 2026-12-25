@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * cron can leave a paid plan stuck active, and no status column can
  * drift. Revoking = clamp ends_at to now (history intact).
  */
-#[Fillable(['seller_id', 'plan_id', 'starts_at', 'ends_at', 'price_paid', 'source', 'is_trial', 'note'])]
+#[Fillable(['seller_id', 'plan_id', 'starts_at', 'ends_at', 'price_paid', 'source', 'campaign', 'is_trial', 'note'])]
 class SellerSubscription extends Model
 {
     public const SOURCE_ADMIN = 'admin'; // اعطای دستی توسط مدیر
@@ -25,6 +25,11 @@ class SellerSubscription extends Model
     public const SOURCE_TRIAL = 'trial'; // دورهٔ آزمایشی خودکار
 
     public const SOURCE_AUTO = 'auto'; // v0.25.0 — اشتراک رایگان خودکار ثبت‌نام
+
+    /** v0.53.0 — welcome campaigns (tagged on the subscription row). */
+    public const CAMPAIGN_INTRO = 'intro';   // «دورهٔ معرفی مالونا» — ۹۰ روز اولین فروشگاه‌ها
+
+    public const CAMPAIGN_TRIAL = 'trial';   // آزمایشی بعد از دورهٔ معرفی
 
     protected function casts(): array
     {

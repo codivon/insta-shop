@@ -35,6 +35,12 @@ class Seller extends Authenticatable
         return $this->hasMany(SellerSubscription::class);
     }
 
+    /** In-app notification rows (used by the inactive-seller nudge dedupe). */
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(SellerNotification::class);
+    }
+
     /** Does this seller currently hold ANY active entitlement (plan, trial or gift)? */
     public function hasActiveSubscription(): bool
     {

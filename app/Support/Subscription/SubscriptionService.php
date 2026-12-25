@@ -5,6 +5,7 @@ namespace App\Support\Subscription;
 use App\Models\Plan;
 use App\Models\Seller;
 use App\Models\SellerSubscription;
+use App\Models\Setting;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use App\Support\JDate;
@@ -48,7 +49,7 @@ final class SubscriptionService
      * above. Returns the created row. Not transactional by itself —
      * wrap in DB::transaction when money is involved.
      */
-    public static function grant(Seller $seller, Plan $plan, int $pricePaid, string $source, ?string $note = null): SellerSubscription
+    public static function grant(Seller $seller, Plan $plan, int $pricePaid, string $source, ?string $note = null, ?string $campaign = null, ?int $durationDays = null): SellerSubscription
     {
         $active = SellerSubscription::activeFor($seller->id);
 
@@ -78,7 +79,9 @@ final class SubscriptionService
             }
         }
 
-        $endsAt = $startsAt->copy()->addDays(max(1, $plan->duration_days));
+        // v0.53.0 — welcome campaigns (دورهٔ معرفی / آزمایشی) may carry their
+        // OWN duration that ignores the plan's duration_days.
+        $endsAt = $startsAt->copy()->addDays(max(1, $durationDays ?? $plan->duration_days));
 
         $row = SellerSubscription::query()->create([
             'seller_id' => $seller->id,
@@ -87,6 +90,7 @@ final class SubscriptionService
             'ends_at' => $endsAt,
             'price_paid' => max(0, $pricePaid),
             'source' => $source,
+            'campaign' => $campaign,
             'is_trial' => false,
             'note' => $note,
         ]);
@@ -132,15 +136,19 @@ final class SubscriptionService
             return [false, null, 'این پلن «یک‌بارمصرف» است و شما قبلاً یک بار آن را خریداری کرده‌اید — فقط یک خرید ممکن است.'];
         }
 
-        [$ok, $row] = DB::transaction(function () use ($seller, $plan) {
+        // v0.53.0 — «وفاداری مشتری»: sellers who already renewed (paid from
+        // the wallet) at least loyalty_min_renewals times get a percent
+        // discount on THIS purchase — counted from REAL wallet purchases
+        // only (admin gifts never inflate loyalty).
+        [$price, $loyaltyPercent, $loyaltyOrdinal] = self::priceWithLoyalty($seller, $plan);
+
+        [$ok, $row] = DB::transaction(function () use ($seller, $plan, $price, $loyaltyPercent, $loyaltyOrdinal) {
             $wallet = Wallet::query()
                 ->where('seller_id', $seller->id)
                 ->lockForUpdate()
                 ->first();
 
             $wallet ??= Wallet::query()->create(['seller_id' => $seller->id]);
-
-            $price = max(0, (int) $plan->price);
 
             if ($wallet->balance < $price) {
                 return [false, null];
@@ -155,7 +163,8 @@ final class SubscriptionService
                     'amount' => $price,
                     'commission' => 0,
                     'status' => WalletTransaction::STATUS_DONE,
-                    'description' => 'خرید اشتراک «'.$plan->title.'» — '.$plan->durationLabel(),
+                    'description' => 'خرید اشتراک «'.$plan->title.'» — '.$plan->durationLabel()
+                        .($loyaltyPercent !== null ? ' (تخفیف وفاداری ٪'.$loyaltyPercent.' — تمدید شمارهٔ '.$loyaltyOrdinal.')' : ''),
                 ]);
             }
 
@@ -166,7 +175,8 @@ final class SubscriptionService
             return [false, null, 'موجودی کیف پول شما برای این پلن کافی نیست.'];
         }
 
-        self::notifyActivated($seller, $row, 'پلن «'.$plan->title.'» با پرداخت از کیف پول فعال شد 🎉');
+        self::notifyActivated($seller, $row, 'پلن «'.$plan->title.'» با پرداخت از کیف پول فعال شد 🎉'
+            .($loyaltyPercent !== null ? ' — تخفیف وفاداری ٪'.$loyaltyPercent.' اعمال شد 💜' : ''));
 
         return [true, $row, null];
     }
@@ -259,6 +269,134 @@ final class SubscriptionService
         );
 
         return $row;
+    }
+
+    /* ───────────── welcome campaigns (v0.53.0) ───────────── */
+
+    /**
+     * «دورهٔ معرفی مالونا» + آزمایشی — client asks (v0.53.0):
+     *   ① ۹۰ روز رایگان برای اولین ۵۰-۱۰۰ فروشگاه در دورهٔ معرفی؛
+     *   ② بعد از آن ۱۴-۳۰ روز آزمایشی برای کاربران جدید.
+     * Precedence on EVERY seller registration:
+     *   intro (enabled + slots left) → trial (days > 0) → legacy
+     *   «اشتراک رایگان خودکار» toggle → nothing.
+     *
+     * The FREE plan = first active price-0 plan (same rule as v0.25.0);
+     * no free plan exists → silent skip. Never replaces a running sub.
+     */
+    public static function grantWelcome(Seller $seller): ?SellerSubscription
+    {
+        if (SellerSubscription::activeFor($seller->id) !== null) {
+            return null;
+        }
+
+        $plan = Plan::query()
+            ->where('is_active', true)
+            ->where('price', 0)
+            ->orderBy('sort')
+            ->orderBy('duration_days')
+            ->orderBy('id')
+            ->first();
+
+        if ($plan === null) {
+            return null;
+        }
+
+        $introEnabled = (bool) Setting::get('shops.intro_offer_enabled', false);
+        $introSlots = max(0, (int) Setting::get('shops.intro_slots', 100));
+        $introDays = max(1, (int) Setting::get('shops.intro_days', 90));
+        $trialDays = max(0, (int) Setting::get('shops.trial_days', 0));
+
+        if ($introEnabled) {
+            $granted = SellerSubscription::query()->where('campaign', SellerSubscription::CAMPAIGN_INTRO)->count();
+
+            if ($granted < $introSlots) {
+                $row = self::grant(
+                    $seller,
+                    $plan,
+                    0,
+                    SellerSubscription::SOURCE_AUTO,
+                    'دورهٔ معرفی مالونا ('.($granted + 1).' از '.$introSlots.')',
+                    SellerSubscription::CAMPAIGN_INTRO,
+                    $introDays,
+                );
+
+                SellerNotifier::notify(
+                    $seller,
+                    'subscription.status',
+                    'دورهٔ معرفی مالونا فعال شد 🎁 '.$introDays.' روز رایگان',
+                    'پلن «'.$plan->title.'» تا '.JDate::date($row->ends_at).' برای شما فعال است — همهٔ امکانات اصلی در دسترس.',
+                    route('seller.subscription'),
+                    'crown',
+                    $row,
+                );
+
+                return $row;
+            }
+        }
+
+        if ($trialDays > 0) {
+            $row = self::grant(
+                $seller,
+                $plan,
+                0,
+                SellerSubscription::SOURCE_AUTO,
+                'دورهٔ آزمایشی '.$trialDays.' روزه',
+                SellerSubscription::CAMPAIGN_TRIAL,
+                $trialDays,
+            );
+
+            SellerNotifier::notify(
+                $seller,
+                'subscription.status',
+                'دورهٔ آزمایشی '.$trialDays.' روزه فعال شد 🎁',
+                'پلن «'.$plan->title.'» تا '.JDate::date($row->ends_at).' رایگان است — برای ادامه از صفحهٔ «اشتراک و ارتقا» تمدید کنید.',
+                route('seller.subscription'),
+                'crown',
+                $row,
+            );
+
+            return $row;
+        }
+
+        // legacy behaviour (v0.25.0) — keep working untouched
+        if ((bool) Setting::get('shops.auto_free_subscription', false)) {
+            return self::grantAutoFree($seller);
+        }
+
+        return null;
+    }
+
+    /**
+     * Loyalty pricing (v0.53.0): returns [effective price, discount percent|null,
+     * renewal ordinal]. The ordinal = how many wallet purchases the seller has
+     * ALREADY made + 1 (this purchase). Discount applies when the seller has
+     * already paid for ≥ loyalty_min_renewals plans.
+     */
+    public static function priceWithLoyalty(Seller $seller, Plan $plan): array
+    {
+        $price = max(0, (int) $plan->price);
+
+        if ($price === 0 || ! (bool) Setting::get('shops.loyalty_enabled', false)) {
+            return [$price, null, 1];
+        }
+
+        $pastPurchases = SellerSubscription::query()
+            ->where('seller_id', $seller->id)
+            ->where('source', SellerSubscription::SOURCE_WALLET)
+            ->count();
+
+        $ordinal = $pastPurchases + 1;
+        $minRenewals = max(1, (int) Setting::get('shops.loyalty_min_renewals', 2));
+
+        if ($pastPurchases < $minRenewals) {
+            return [$price, null, $ordinal];
+        }
+
+        $percent = min(90, max(1, (int) Setting::get('shops.loyalty_percent', 10)));
+        $discounted = (int) max(0, round($price * (100 - $percent) / 100));
+
+        return [$discounted, $percent, $ordinal];
     }
 
     /* ───────────────────────── notify helper ───────────────────────── */

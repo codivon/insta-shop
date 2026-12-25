@@ -566,6 +566,66 @@
                     </div>
                 @endif
 
+                {{-- ═══════════ CALCULATOR (v0.53.0) ═══════════ --}}
+                @if ($sKey === 'calculator')
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="{{ $lbl }}">متن بج</label>
+                            <input type="text" wire:model.blur="content.calculator.badge" class="{{ $inp }}">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">تیتر بخش</label>
+                            <input type="text" wire:model.blur="content.calculator.title" class="{{ $inp }}">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="{{ $lbl }}">توضیح</label>
+                        <textarea rows="2" wire:model.blur="content.calculator.lead" class="{{ $inp }}"></textarea>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <div>
+                            <label class="{{ $lbl }}">برچسب ورودی سفارش‌ها</label>
+                            <input type="text" wire:model.blur="content.calculator.orders_label" class="{{ $inp }}">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">برچسب دقیقهٔ هر سفارش</label>
+                            <input type="text" wire:model.blur="content.calculator.minutes_label" class="{{ $inp }}">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">برچسب ارزش ساعت</label>
+                            <input type="text" wire:model.blur="content.calculator.hourly_label" class="{{ $inp }}">
+                        </div>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <div>
+                            <label class="{{ $lbl }}">پیش‌فرض سفارش‌ها</label>
+                            <input type="text" wire:model.blur="content.calculator.orders_default" class="{{ $inp }}" dir="ltr">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">پیش‌فرض دقیقه‌ها</label>
+                            <input type="text" wire:model.blur="content.calculator.minutes_default" class="{{ $inp }}" dir="ltr">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">پیش‌فرض ارزش ساعت (تومان)</label>
+                            <input type="text" wire:model.blur="content.calculator.hourly_default" class="{{ $inp }}" dir="ltr">
+                        </div>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="{{ $lbl }}">دکمهٔ اصلی — عنوان</label>
+                            <input type="text" wire:model.blur="content.calculator.cta1_label" class="{{ $inp }}">
+                        </div>
+                        <div>
+                            <label class="{{ $lbl }}">دکمهٔ اصلی — لینک</label>
+                            <input type="text" wire:model.blur="content.calculator.cta1_href" class="{{ $inp }}" dir="ltr" placeholder="/seller/login?mode=register">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="{{ $lbl }}">یادداشت زیر فرم</label>
+                        <textarea rows="2" wire:model.blur="content.calculator.note" class="{{ $inp }}"></textarea>
+                    </div>
+                @endif
+
                 {{-- ═══════════ FOOTER ═══════════ --}}
                 @if ($sKey === 'footer')
                     <div>

@@ -92,6 +92,38 @@
             @endif
         </div>
 
+        {{-- ── بنر انقضای اشتراک (v0.53.0 — حفظ اطلاعات فروشنده): اطلاعات
+             محفوظ است؛ تمدید یا خروجی اطلاعات — هیچ‌چیز حذف نمی‌شود ── --}}
+        @if (! $activeSubscription)
+            <div class="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm dark:border-amber-800 dark:bg-amber-950/30" data-testid="subscription-expired-banner">
+                <p class="flex items-center gap-2 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                    <x-icon name="clock" class="size-4" />
+                    اشتراک شما به پایان رسیده است
+                </p>
+                <p class="mt-1.5 text-[11px] leading-6 text-amber-600/90 dark:text-amber-400/90">
+                    نگران نباشید — <b>محصولات و اطلاعات فروشگاه شما کامل محفوظ است</b> و هیچ‌چیز حذف نمی‌شود؛ فقط ویترین تا تمدید بسته است.
+                    می‌توانید همین حالا تمدید کنید یا از اطلاعات خود خروجی بگیرید.
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <a href="{{ route('seller.subscription') }}" wire:navigate
+                       class="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 px-3.5 py-2 text-[11px] font-extrabold text-white shadow transition hover:-translate-y-0.5">
+                        <x-icon name="crown" class="size-3.5" />
+                        تمدید اشتراک
+                    </a>
+                    <button type="button" wire:click="exportProductsCsv"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3.5 py-2 text-[11px] font-extrabold text-amber-700 transition hover:bg-amber-100 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-900/40">
+                        <x-icon name="package" class="size-3.5" />
+                        خروجی محصولات
+                    </button>
+                    <button type="button" wire:click="exportOrdersCsv"
+                            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3.5 py-2 text-[11px] font-extrabold text-amber-700 transition hover:bg-amber-100 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-900/40">
+                        <x-icon name="bag" class="size-3.5" />
+                        خروجی سفارش‌ها
+                    </button>
+                </div>
+            </div>
+        @endif
+
         {{-- ── راه‌اندازی فروشگاه: مراحل + اشتراک و نردبان — همیشه زیر «فروشگاهت آماده فروشه» ── --}}
         @php
             $sub = $activeSubscription ?? null;

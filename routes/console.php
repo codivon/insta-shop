@@ -89,6 +89,21 @@ Schedule::command('subscriptions:remind')
 
 /*
 |--------------------------------------------------------------------------
+| Inactive-seller nudge (v0.53.0 — یادآوری هوشمند)
+|--------------------------------------------------------------------------
+|
+| «اگر فروشنده چند روز فعالیت نکرد پیام راهنما بفرست» — sellers with an
+| active subscription who haven't logged in for N days get one bell + SMS
+| (deduped every N days). Scheduled daily at 11:00 like the reminder.
+|
+*/
+Schedule::command('sellers:nudge-inactive')
+    ->dailyAt('11:00')
+    ->name('instashop-sellers-nudge')
+    ->withoutOverlapping(30);
+
+/*
+|--------------------------------------------------------------------------
 | BNPL monthly settlements (v0.30.0 — درگاه‌های اقساطی)
 |--------------------------------------------------------------------------
 |

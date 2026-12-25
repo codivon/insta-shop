@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Seller;
 
+use App\Models\Shop;
+use App\Support\SellerExport;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -39,5 +41,25 @@ class OrdersPage extends Component
         }
 
         return view('livewire.seller.orders-page')->title('سفارش‌های فروشگاه');
+    }
+
+    /** v0.53.0 — «حفظ اطلاعات فروشنده»: orders CSV download. */
+    public function exportOrdersCsv()
+    {
+        $seller = auth('seller')->user();
+
+        if (! $seller) {
+            $this->redirect(route('seller.login'), navigate: true);
+
+            return null;
+        }
+
+        $shop = Shop::query()->where('seller_id', $seller->id)->first();
+
+        if ($shop === null) {
+            return null;
+        }
+
+        return SellerExport::ordersResponse($shop);
     }
 }

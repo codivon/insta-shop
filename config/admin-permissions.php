@@ -27,6 +27,7 @@ return [
             'label' => 'نمای کلی',
             'permissions' => [
                 'admin.dashboard' => 'داشبورد',
+                'admin.growth' => 'رشد و قیف جذب فروشنده (قیف + نگهداشت)',
                 'admin.activity' => 'فعالیت‌های اخیر (گزارش کامل رویدادها)',
                 'admin.notifications' => 'نوتیفیکیشن‌ها',
                 'admin.notifications.subscribe' => 'ثبت دستگاه پوش نوتیفیکیشن',

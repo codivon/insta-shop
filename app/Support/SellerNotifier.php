@@ -45,6 +45,7 @@ final class SellerNotifier
         'shop.status' => ['وضعیت فروشگاه', 'store'],
         'story.status' => ['وضعیت استوری فروشگاه', 'zap'],
         'subscription.status' => ['وضعیت اشتراک فروشگاه (فعال‌سازی، یادآوری پایان، لغو)', 'crown'],
+        'seller.inactive' => ['یادآوری هوشمند فعالیت‌نکردن (v0.53.0)', 'store'],
         'ticket.reply' => ['پاسخ پشتیبانی به تیکت شما', 'headset'],
         'system.misc' => ['پیام سیستمی', 'bell'],
     ];

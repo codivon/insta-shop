@@ -94,6 +94,7 @@
 
                 $navItems = array_values(array_filter([
                     ['route' => 'admin.dashboard',           'icon' => 'chart',       'label' => 'داشبورد',    'match' => 'admin.dashboard',     'badge' => null],
+                    ['route' => 'admin.growth',              'icon' => 'trending-up', 'label' => 'رشد و جذب',  'match' => 'admin.growth',        'badge' => null],
                     ['route' => 'admin.orders',              'icon' => 'bag',         'label' => 'سفارش‌ها',   'match' => 'admin.orders.*',      'badge' => $pendingOrders],
                     ['route' => 'admin.tickets',             'icon' => 'headset',     'label' => 'تیکت پشتیبانی', 'match' => 'admin.tickets.*',  'badge' => $openTickets],
                     ['route' => 'admin.shops',               'icon' => 'store',       'label' => 'فروشگاه‌ها', 'match' => 'admin.shops',         'badge' => null],

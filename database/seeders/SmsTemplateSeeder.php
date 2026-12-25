@@ -61,6 +61,15 @@ class SmsTemplateSeeder extends Seeder
                 'variables' => ['plan', 'days', 'date'],
                 'sample' => ['plan' => 'پلن ماهانه', 'days' => '۷', 'date' => '۱۴۰۵/۰۹/۰۱'],
             ],
+
+            /* ── v0.53.0 — یادآوری هوشمند فعالیت ── */
+
+            [
+                'key' => 'seller.inactive', 'title' => 'یادآوری فعالیت‌نکردن فروشنده', 'group' => 'subscription',
+                'body' => "{$app}\n{instagram} عزیز، {days} روز است وارد پنل نشده‌اید!\nفروشگاه داغ = فروش بیشتر: وضعیت سفارش‌ها را بررسی کنید و یک محصول جدید منتشر کنید.\n\n{app_url}",
+                'variables' => ['instagram', 'days', 'app_url'],
+                'sample' => ['instagram' => '@demo_shop', 'days' => '۷', 'app_url' => 'https://mallona.ir/seller'],
+            ],
         ];
 
         foreach ($templates as $t) {

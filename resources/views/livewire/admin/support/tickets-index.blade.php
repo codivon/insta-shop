@@ -46,6 +46,9 @@
                             <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[8.5px] font-black {{ $ticket->statusClasses() }}">{{ $ticket->statusLabel() }}</span>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                            @foreach ($this->priorityFlags($ticket) as $flag)
+                                <span class="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-0.5 font-black {{ $flag['classes'] }}">{{ $flag['label'] }}</span>
+                            @endforeach
                             <span class="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-1.5 py-0.5 font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300">
                                 <x-icon name="{{ $ticket->ticketable_type === \App\Models\Seller::class ? 'store' : 'user' }}" class="size-3" />
                                 {{ $this->authorName($ticket) }} ({{ $ticket->authorLabel() }})

@@ -39,6 +39,18 @@
         @endforeach
     </div>
 
+    {{-- v0.53.0 — بازدید فروشگاه («ارزش سرویس» را برای فروشنده ملموس می‌کند) --}}
+    <div class="mt-3 grid grid-cols-2 gap-2">
+        <div class="rounded-2xl border border-primary-200 bg-primary-50/70 p-3 dark:border-primary-800 dark:bg-primary-950/30">
+            <p class="text-[9.5px] font-bold text-slate-400">بازدید فروشگاه (۷ روز اخیر)</p>
+            <p class="mt-0.5 text-sm font-black text-primary-600 dark:text-primary-400">{{ \App\Support\Fmt::fa($shopVisitStats['d7']) }} <span class="text-[9px] font-bold text-slate-400">نفر</span></p>
+        </div>
+        <div class="rounded-2xl border border-primary-200 bg-primary-50/70 p-3 dark:border-primary-800 dark:bg-primary-950/30">
+            <p class="text-[9.5px] font-bold text-slate-400">بازدید فروشگاه (۳۰ روز اخیر)</p>
+            <p class="mt-0.5 text-sm font-black text-primary-600 dark:text-primary-400">{{ \App\Support\Fmt::fa($shopVisitStats['d30']) }} <span class="text-[9px] font-bold text-slate-400">نفر</span></p>
+        </div>
+    </div>
+
     {{-- summary --}}
     <div class="mt-3 grid grid-cols-2 gap-2">
         <div class="rounded-2xl bg-gradient-to-l from-emerald-600/10 to-emerald-500/5 p-3 dark:from-emerald-600/20 dark:to-emerald-500/10">

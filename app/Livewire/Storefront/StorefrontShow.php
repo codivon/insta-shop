@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Models\ShopAttribute;
 use App\Models\ShopFilter;
 use App\Models\ShopFilterItem;
+use App\Models\ShopVisit;
 use App\Models\Story;
 use App\Models\StoryView;
 use App\Support\Seo;
@@ -123,6 +124,12 @@ class StorefrontShow extends Component
         }
 
         $this->shop = $shop;
+
+        // v0.53.0 — «چند نفر وارد فروشگاه شدند؟» daily per-session counter
+        // (mounted once per page load; crawler UAs skipped).
+        if (! preg_match('/bot|crawl|spider|slurp|curl|wget|facebook|preview/i', (string) request()->userAgent())) {
+            ShopVisit::hit($shop);
+        }
     }
 
     /* ─────────────────── filter lifecycle ─────────────────── */

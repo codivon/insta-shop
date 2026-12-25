@@ -9,6 +9,7 @@ use App\Models\SellerBnplSetting;
 use App\Models\Setting;
 use App\Models\Shop;
 use App\Support\Fmt;
+use App\Support\FreeTier;
 use App\Support\ImagePayload;
 use App\Support\Payments\PaymentService;
 use App\Support\Phone;
@@ -250,11 +251,20 @@ class ShopEdit extends Component
 
         $shop = $this->shop();
 
+        // v0.53.0 — free-tier storage cap
+        if (FreeTier::storageExceedsCap($shop, (int) ($file->getSize() ?? 0))) {
+            $this->addError($property, FreeTier::storageLimitMessage());
+            $this->dispatch('panel-toast', message: FreeTier::storageLimitMessage(), type: 'error');
+
+            return;
+        }
+
         if ($shop->{$column}) {
             Storage::disk('public')->delete($shop->{$column});
         }
 
         $shop->update([$column => $file->store('shops/'.$shop->id, 'public')]);
+        FreeTier::forgetStorage($shop);
 
         // release the temp upload; the shop now owns the real file
         $this->{$property} = null;

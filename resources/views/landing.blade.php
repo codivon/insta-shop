@@ -93,6 +93,24 @@
     @include('landing.sections.footer', ['c' => \App\Support\LandingContent::section('footer')])
 
     {{-- reveal-on-scroll (progressive enhancement) --}}
+    {{-- v0.53.0 — funnel step 2: CTA clicks ride a sendBeacon so the
+         navigation never waits for the analytics request --}}
+    <script>
+    (function () {
+        var beacon = @json(route('growth.cta'));
+        var fired = false;
+        document.querySelectorAll('a[href*="seller/login?mode=register"], a[href*="mode=register"]').forEach(function (a) {
+            a.addEventListener('click', function () {
+                if (fired) return;
+                fired = true;
+                try {
+                    if (navigator.sendBeacon) { navigator.sendBeacon(beacon); return; }
+                } catch (e) { /* fall through */ }
+                try { fetch(beacon, { method: 'POST', keepalive: true }); } catch (e) { /* noop */ }
+            });
+        });
+    })();
+    </script>
     <script>
     (function () {
         var els = document.querySelectorAll('.ip-reveal');

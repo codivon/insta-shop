@@ -6,6 +6,7 @@ use App\Support\AdminNotifier;
 use App\Support\Checkout\DiscountEvaluator;
 use App\Support\Checkout\StockShortageException;
 use App\Support\Fmt;
+use App\Support\Growth;
 use App\Support\IranCalendar;
 use App\Support\JDate;
 use App\Support\Payments\PaymentService;
@@ -470,6 +471,25 @@ class Order extends Model
                 'circle-check',
                 $this,
             );
+
+            // v0.53.0 — funnel step 6 (milestone): «چند نفر اولین سفارش
+            // موفق را دریافت می‌کنند؟» — once per seller ever.
+            foreach (array_unique($shopIds) as $paidShopId) {
+                $shopSellerId = Shop::query()->whereKey($paidShopId)->value('seller_id');
+
+                if ($shopSellerId !== null) {
+                    $hadPrior = OrderItem::query()
+                        ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                        ->where('order_items.shop_id', $paidShopId)
+                        ->where('orders.status', 'paid')
+                        ->where('orders.id', '!=', $this->id)
+                        ->exists();
+
+                    if (! $hadPrior && ($shopSeller = Seller::find($shopSellerId)) !== null) {
+                        Growth::trackSeller(Growth::FIRST_ORDER, $shopSeller);
+                    }
+                }
+            }
         }
 
         return $paid;

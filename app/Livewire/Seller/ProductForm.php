@@ -15,6 +15,8 @@ use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\CategoryTree;
 use App\Support\Fmt;
+use App\Support\FreeTier;
+use App\Support\Growth;
 use App\Support\ImagePayload;
 use App\Support\Seo;
 use Illuminate\Support\Collection;
@@ -742,6 +744,14 @@ class ProductForm extends Component
             }
 
             $product->syncAggregates();
+
+            // v0.53.0 — funnel step 5: «چند نفر اولین محصول را ثبت می‌کنند؟»
+            // (wasRecentlyCreated = این ردیف همین حالا ساخته شد؛ afterCommit
+            // چون داخل تراکنش هستیم)
+            if ($product->wasRecentlyCreated
+                && Product::query()->where('shop_id', $product->shop_id)->count() === 1) {
+                Growth::trackSeller(Growth::FIRST_PRODUCT, auth('seller')->user() ?? $this->shop()->seller);
+            }
         });
 
         /* PERF: the discount-form product sheet (ip:df:products) and the
@@ -989,7 +999,15 @@ class ProductForm extends Component
         $baseSort = $product->images()->count() === 0 ? 0 : ((int) $product->images()->max('sort') + 1);
 
         foreach (array_values($photos) as $i => $photo) {
+            // v0.53.0 — free-tier storage cap: refuse BEFORE the file lands
+            if (FreeTier::storageExceedsCap($this->shop(), (int) ($photo->getSize() ?? 0))) {
+                $this->addError('photos', FreeTier::storageLimitMessage());
+
+                break;
+            }
+
             $path = $photo->store("products/{$product->id}", 'public');
+            FreeTier::forgetStorage($this->shop());
 
             ProductImage::query()->create([
                 'product_id' => $product->id,

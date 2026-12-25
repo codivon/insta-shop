@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Growth;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -55,6 +56,11 @@ class Shop extends Model
         // Legacy shops (created before the attributes migration) get their
         // default variation fields on first touch; seeded shops no-op.
         ShopAttribute::seedDefaultsFor($shop);
+
+        // v0.53.0 — funnel step 4: «چند نفر واقعاً فروشگاه می‌سازند؟»
+        if ($shop->wasRecentlyCreated) {
+            Growth::trackSeller(Growth::SHOP_CREATED, $seller);
+        }
 
         return static::$ensured[$seller->id] = $shop;
     }

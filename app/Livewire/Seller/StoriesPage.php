@@ -10,6 +10,7 @@ use App\Models\Story;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Fmt;
+use App\Support\FreeTier;
 use App\Support\ImagePayload;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -305,10 +306,21 @@ class StoriesPage extends Component
             return;
         }
 
+        // v0.53.0 — free-tier storage cap (media + icon upload together)
+        $incoming = (int) (($this->media?->getSize() ?? 0) + ($this->icon?->getSize() ?? 0));
+
+        if ($incoming > 0 && FreeTier::storageExceedsCap($this->shop(), $incoming)) {
+            $this->addError('media', FreeTier::storageLimitMessage());
+            $this->dispatch('panel-toast', message: FreeTier::storageLimitMessage(), type: 'error');
+
+            return;
+        }
+
         $story = Story::query()->create($this->payload() + [
             'shop_id' => $this->shop()->id,
             'status' => $this->moderation === 'manual' ? Story::STATUS_PENDING : Story::STATUS_APPROVED,
         ]);
+        FreeTier::forgetStorage($this->shop());
 
         ActivityLogger::log(
             'story.created',

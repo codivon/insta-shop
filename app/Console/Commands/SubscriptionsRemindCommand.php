@@ -25,8 +25,9 @@ use Illuminate\Console\Command;
  */
 class SubscriptionsRemindCommand extends Command
 {
-    /** The countdown starts this many days before the end. */
-    private const WINDOW_DAYS = 7;
+    /** The countdown starts this many days before the end (v0.53.0: 14 →
+     * the daily countdown covers the client's ۱۴/۷/۲ checkpoint specs). */
+    private const WINDOW_DAYS = 14;
 
     protected $signature = 'subscriptions:remind';
 

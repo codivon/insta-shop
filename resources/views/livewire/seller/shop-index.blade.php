@@ -154,6 +154,13 @@
                     </button>
                 @endif
             </div>
+
+            {{-- v0.53.0 — خروجی اطلاعات محصولات (CSV) --}}
+            <button type="button" wire:click="exportProductsCsv"
+                    class="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-extrabold text-slate-600 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                <x-icon name="file-text" class="size-3.5" />
+                خروجی محصولات (CSV)
+            </button>
         </div>
 
         {{-- ───────── Products — فرزند Lazy جدا: چیپ‌های دسته‌بندی +

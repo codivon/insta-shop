@@ -9,6 +9,7 @@ use App\Services\OtpService;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Captcha;
+use App\Support\Growth;
 use App\Support\Phone;
 use App\Support\Subscription\SubscriptionService;
 use Illuminate\Support\Facades\Auth;
@@ -299,20 +300,18 @@ class PhoneAuth extends Component
                 // the real write happens via forceFill below on first login.
             ]);
 
-            // v0.25.0 — «اشتراک رایگان خودکار»: when the admin enables it
-            // in «تنظیمات فروشگاه‌ها», the new seller starts with the free
-            // plan (first active price-0 plan) from the very first minute.
-            $autoFree = (bool) Setting::get('shops.auto_free_subscription', false);
+            // v0.53.0 — «دورهٔ معرفی مالونا»: precedence intro → trial →
+            // legacy auto-free toggle. See SubscriptionService::grantWelcome().
+            SubscriptionService::grantWelcome($seller);
 
-            if ($autoFree) {
-                SubscriptionService::grantAutoFree($seller);
-            }
+            // v0.53.0 — funnel step 3: ثبت‌نام واقعی (seller_registered)
+            Growth::trackSeller(Growth::SELLER_REGISTERED, $seller);
 
             ActivityLogger::log(
                 'seller.new',
                 'فروشنده جدید ثبت‌نام کرد — @'.$this->instagram
                     .($autoApproved ? ' (تایید خودکار)' : ' (در انتظار تایید)')
-                    .($autoFree ? ' + اشتراک رایگان خودکار' : ''),
+                    .' + اشتراک خوش‌آمدگویی فعال شد',
                 subject: $seller,
                 after: ['status' => $autoApproved ? 'approved' : 'pending'],
             );
@@ -321,7 +320,7 @@ class PhoneAuth extends Component
                 'seller.new',
                 'فروشنده جدید 🏪 @'.$this->instagram,
                 ($autoApproved ? 'با تایید خودکار فعال شد.' : 'در انتظار تایید شماست.')
-                    .($autoFree ? ' · اشتراک رایگان خودکار فعال شد.' : ''),
+                    .' · اشتراک خوش‌آمدگویی فعال شد.',
                 route('admin.users.sellers'),
                 'store',
                 $seller,

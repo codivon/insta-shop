@@ -4,6 +4,7 @@ namespace App\Support\Sms;
 
 use App\Models\Setting;
 use App\Models\SmsLog;
+use App\Support\FreeTier;
 use App\Support\Sms\Contracts\SmsDriver;
 use App\Support\Sms\Drivers\FarazIPPanelDriver;
 use App\Support\Sms\Drivers\FarazSmsDriver;
@@ -65,6 +66,15 @@ class SmsManager
     /** Send through the active driver + persist an sms_logs audit row. */
     public function send(SmsMessage $message, ?string $driverName = null): SmsResult
     {
+        // v0.53.0 — free-tier SMS cap: SMS to a free-tier seller's phone
+        // beyond the daily cap is diverted to the LOG driver (audit stays,
+        // cost disappears). OTP verification is never capped. The admin's
+        // explicit driver choice is honoured (test/debug sends).
+        if ($driverName === null
+            && FreeTier::smsShouldDivert((string) $message->to, (string) ($message->templateKey ?? ''))) {
+            $driverName = 'log';
+        }
+
         $driver = $this->driver($driverName);
 
         try {

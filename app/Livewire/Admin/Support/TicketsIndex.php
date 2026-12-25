@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Support;
 
 use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Models\Seller;
+use App\Models\Setting;
 use App\Models\SupportTicket;
 use App\Support\JDate;
 use Illuminate\Support\Collection;
@@ -88,6 +89,45 @@ class TicketsIndex extends Component
         $this->hasMore = $total > $this->perPage;
 
         return $rows;
+    }
+
+    /** v0.53.0 — SUPPORT PRIORITY FLAGS («پشتیبانی ۳۰ روز اول» + وفاداری):
+     * sellers in their FIRST 30 DAYS get priority answering (client: «در
+     * ۳۰ روز اول اگر مشکل دارد و پاسخ نگیرد، تمدید نمی‌کند»); multi-renewal
+     * loyal sellers get the loyalty badge. Cached 60 s per ticketable. */
+    public function priorityFlags(SupportTicket $ticket): array
+    {
+        if ($ticket->ticketable_type !== Seller::class) {
+            return [];
+        }
+
+        $sellerId = (int) $ticket->ticketable_id;
+
+        return Cache::remember(
+            'ip:tickets:flags:v1:'.$sellerId,
+            60,
+            function () use ($sellerId) {
+                $flags = [];
+
+                $seller = Seller::query()->find($sellerId, ['id', 'created_at']);
+
+                if ($seller && $seller->created_at && $seller->created_at->gt(now()->subDays(30))) {
+                    $flags[] = ['label' => 'شروع کار', 'classes' => 'bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400'];
+                }
+
+                $min = max(1, (int) Setting::get('shops.loyalty_min_renewals', 2));
+
+                if ((bool) Setting::get('shops.loyalty_enabled', false)
+                    && \App\Models\SellerSubscription::query()
+                        ->where('seller_id', $sellerId)
+                        ->where('source', SellerSubscription::SOURCE_WALLET)
+                        ->count() >= $min) {
+                    $flags[] = ['label' => 'وفادار', 'classes' => 'bg-orange-50 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400'];
+                }
+
+                return $flags;
+            },
+        );
     }
 
     /** Last activity string (Jalali). */

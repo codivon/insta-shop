@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductView;
+use App\Models\ShopVisit;
 use App\Support\Csv;
 use App\Support\Fmt;
 use App\Support\JDate;
@@ -213,6 +214,7 @@ class ReportsCharts extends Component
             'sales' => $sales,
             'views' => $views,
             'viewsDays' => $viewsDays,
+            'shopVisitStats' => $this->shopVisitStats,
             'orderStats' => $this->orderStats,
             'viewStats' => $this->viewStats,
             'topProducts' => $this->topProducts,
@@ -225,6 +227,24 @@ class ReportsCharts extends Component
      * The two charts are cached per (shop, mode, window) for 60 s
      * so flipping granularities back and forth is near-instant.
      * Only the chart the user actually switched may take time. */
+
+    /** v0.53.0 — storefront VISITS (unique sessions/day counter) —
+     * «چند نفر وارد فروشگاه شدند؟» 7-day + 30-day sums, 60 s cached. */
+    public function getShopVisitStatsProperty(): array
+    {
+        return Cache::remember(
+            'ip:reports:shop-visits:v1:'.$this->shopId,
+            60,
+            function () {
+                $sum = fn (int $days) => $this->shopId === 0 ? 0 : (int) ShopVisit::query()
+                    ->where('shop_id', $this->shopId)
+                    ->where('day', '>=', now()->subDays($days)->toDateString())
+                    ->sum('count');
+
+                return ['d7' => $sum(7), 'd30' => $sum(30)];
+            },
+        );
+    }
 
     /** Order funnel of this shop (via order_items) + revenue + buyers. */
     public function getOrderStatsProperty(): array

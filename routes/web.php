@@ -4,6 +4,8 @@ use App\Http\Controllers\Admin\BackupDownload;
 use App\Http\Controllers\Admin\BackupUpload;
 use App\Http\Controllers\Admin\PushSubscriptionController;
 use App\Http\Controllers\Auth\PanelLogout;
+use App\Http\Controllers\GrowthCtaController;
+use App\Http\Controllers\LandingController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PwaController;
 use App\Http\Controllers\Seller\ProductFileDownload;
@@ -26,6 +28,7 @@ use App\Livewire\Admin\Developer\DeveloperSettings;
 use App\Livewire\Admin\Developer\SystemLogs;
 use App\Livewire\Admin\DiscountsIndex;
 use App\Livewire\Admin\FinancePage;
+use App\Livewire\Admin\GrowthDashboard;
 use App\Livewire\Admin\IncomePage;
 use App\Livewire\Admin\LocationsPage;
 use App\Livewire\Admin\Notifications\NotificationsPage;
@@ -105,12 +108,18 @@ use Illuminate\Support\Facades\Route;
 | Landing (project introduction)
 |--------------------------------------------------------------------------
 */
-Route::view('/', 'landing')->name('landing');
+Route::get('/', LandingController::class)->name('landing'); // v0.53.0 — controller so the funnel records «landing_view»
 
 // v0.51.0 — public newsletter signup (landing footer), rate-limited + JSON.
 Route::post('/newsletter', [NewsletterController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('newsletter.store');
+
+// v0.53.0 — acquisition funnel: CTA click beacon from the landing buttons
+// (navigator.sendBeacon — fire-and-forget, no waiting before navigation).
+Route::post('/growth/cta', GrowthCtaController::class)
+    ->middleware('throttle:30,1')
+    ->name('growth.cta');
 
 /*
 |--------------------------------------------------------------------------
@@ -206,6 +215,9 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
 
     Route::middleware(['panel.auth', 'admin.permission'])->group(function () {
         Route::get('/', Dashboard::class)->name('dashboard');
+
+        // ── Growth funnel (v0.53.0 — قیف جذب فروشنده + نگهداشت) ──
+        Route::get('/growth', GrowthDashboard::class)->name('growth');
 
         // ── Activity trail (فعالیت‌های اخیر — audit log) ──
         Route::get('/activity', ActivityPage::class)->name('activity');
