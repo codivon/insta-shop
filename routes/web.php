@@ -13,6 +13,7 @@ use App\Http\Controllers\Seller\WalletDepositCallback;
 use App\Http\Controllers\Seller\WalletDepositGo;
 use App\Http\Controllers\Shop\PaymentCallback;
 use App\Http\Controllers\Shop\PaymentRedirect;
+use App\Http\Controllers\TermsController;
 use App\Livewire\Admin\Access\AdminsIndex;
 use App\Livewire\Admin\Access\RolesIndex;
 use App\Livewire\Admin\ActivityPage;
@@ -109,6 +110,10 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::get('/', LandingController::class)->name('landing'); // v0.53.0 — controller so the funnel records «landing_view»
+
+// v0.54.0 — «قوانین و مقررات مالونا»: one long-form legal page with anchor
+// deep-links used by the landing footer group «قوانین و مقررات».
+Route::get('/terms', TermsController::class)->name('terms');
 
 // v0.51.0 — public newsletter signup (landing footer), rate-limited + JSON.
 Route::post('/newsletter', [NewsletterController::class, 'store'])

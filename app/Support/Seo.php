@@ -258,6 +258,10 @@ class Seo
 
         $urls[] = ['loc' => url('/'), 'changefreq' => 'daily', 'priority' => '1.0'];
 
+        // v0.54.0 — «قوانین و مقررات» is a public, indexable legal page
+        // (crawlers expect it; trust signal for Google traffic).
+        $urls[] = ['loc' => route('terms'), 'changefreq' => 'monthly', 'priority' => '0.3'];
+
         Shop::query()
             ->publiclyVisible()
             ->orderBy('id')
