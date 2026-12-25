@@ -249,9 +249,9 @@
             </div>
         </div>
 
-        {{-- ── quick actions (real links) ── --}}
+        {{-- ── quick actions (real links) — v0.56.0: +تحلیل (seller-side funnel) ── --}}
         <h3 class="mt-6 text-sm font-extrabold">دسترسی سریع</h3>
-        <div class="mt-3 grid grid-cols-5 gap-2.5">
+        <div class="mt-3 grid grid-cols-6 gap-2">
             <a href="{{ route('seller.products.create') }}" wire:navigate class="flex flex-col items-center gap-1.5 rounded-2xl p-2 transition active:scale-95">
                 <span class="grid size-12 w-full place-items-center rounded-2xl bg-primary-600 text-white shadow-lg shadow-primary-600/30">
                     <x-icon name="plus" class="size-5" />
@@ -281,6 +281,12 @@
                     <x-icon name="zap" class="size-5" />
                 </span>
                 <span class="text-center text-[10px] font-semibold leading-3 text-slate-600 dark:text-slate-300">استوری</span>
+            </a>
+            <a href="{{ route('seller.analytics') }}" wire:navigate class="flex flex-col items-center gap-1.5 rounded-2xl p-2 transition active:scale-95">
+                <span class="grid size-12 w-full place-items-center rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-lg shadow-primary-600/30">
+                    <x-icon name="trending-up" class="size-5" />
+                </span>
+                <span class="text-center text-[10px] font-semibold leading-3 text-slate-600 dark:text-slate-300">تحلیل</span>
             </a>
         </div>
 

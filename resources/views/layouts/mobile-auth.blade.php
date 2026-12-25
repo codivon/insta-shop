@@ -55,7 +55,8 @@
         {{-- ───────── Footer ───────── --}}
         <footer class="mt-auto px-5 pb-4 pt-2 text-center text-[11px] leading-5 text-slate-400">
             ورود و ثبت‌نام شما به معنای پذیرش
-            <a href="#" class="font-semibold text-primary-600 dark:text-primary-400">قوانین {{ \App\Support\Theme::resolve()['app_name'] }}</a>
+            <a href="{{ route('terms') }}" target="_blank" rel="noopener"
+               class="font-bold text-primary-600 underline decoration-primary-300 underline-offset-2 transition hover:text-primary-700 dark:text-primary-400 dark:decoration-primary-600">قوانین {{ \App\Support\Theme::resolve()['app_name'] }}</a>
             است
         </footer>
     </div>

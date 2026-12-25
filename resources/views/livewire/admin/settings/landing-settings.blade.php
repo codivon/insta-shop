@@ -437,7 +437,10 @@
                     </button>
                 @endif
 
-                {{-- ═══════════ FAQ ═══════════ --}}
+                {{-- ═══════════ FAQ ═══════════
+                     v0.56.0 — the items moved to the dedicated DB-backed
+                     «مدیریت سوالات متداول» page; only the eyebrow/title
+                     stay here. --}}
                 @if ($sKey === 'faq')
                     <div class="grid gap-4 lg:grid-cols-2">
                         <div>
@@ -449,23 +452,12 @@
                             <input type="text" wire:model.blur="content.faq.title" class="{{ $inp }}">
                         </div>
                     </div>
-                    <div class="space-y-3">
-                        @foreach ($content['faq']['items'] as $qi => $qa)
-                            <div class="{{ $subCard }}" wire:key="faq-{{ $qi }}">
-                                <div class="mb-2 flex items-center justify-between">
-                                    <p class="text-[11px] font-black text-slate-500 dark:text-slate-400">پرسش {{ $qi + 1 }}</p>
-                                    <button type="button" class="{{ $del }}" wire:click="removeRow('faq.items.{{ $qi }}')" aria-label="حذف پرسش">
-                                        <x-icon name="trash" class="size-4" />
-                                    </button>
-                                </div>
-                                <input type="text" wire:model.blur="content.faq.items.{{ $qi }}.q" class="{{ $inp }} mb-2" placeholder="سوال">
-                                <textarea rows="2" wire:model.blur="content.faq.items.{{ $qi }}.a" class="{{ $inp }}" placeholder="پاسخ"></textarea>
-                            </div>
-                        @endforeach
+                    <div class="flex items-start gap-2.5 rounded-2xl border border-primary-200 bg-primary-50/70 p-3.5 text-[11px] font-bold leading-6 text-primary-800 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">
+                        <x-icon name="info" class="mt-0.5 size-4 shrink-0" />
+                        <span>
+                            متن سوال‌ها و پاسخ‌ها حالا از بخش «سوالات متداول» در منوی پنل مدیریت می‌آید؛ آنجا اضافه، ویرایش، حذف و جابه‌جا می‌کنید و تعیین می‌کنید کدام‌ها در صفحهٔ اصلی نمایش داده شوند. صفحهٔ کامل <a href="{{ route('faq') }}" target="_blank" class="underline" dir="ltr">/faq</a> هم از همان‌جا تغذیه می‌شود.
+                        </span>
                     </div>
-                    <button type="button" class="{{ $add }}" wire:click="addRow('faq.items')">
-                        <x-icon name="plus" class="size-3.5" /> افزودن پرسش
-                    </button>
                 @endif
 
                 {{-- ═══════════ CATEGORIES (v0.51.0) ═══════════ --}}

@@ -70,6 +70,16 @@ return [
             ],
         ],
 
+        // v0.56.0 — public content: the /terms legal document and the FAQ
+        // rows are DB-driven and editable from dedicated panel pages.
+        'content' => [
+            'label' => 'محتوای عمومی سایت',
+            'permissions' => [
+                'admin.terms' => 'مدیریت قوانین و مقررات (ویرایش هر بخش صفحهٔ /terms + اطلاعات مالک)',
+                'admin.faqs' => 'مدیریت سوالات متداول (اضافه/ویرایش/حذف/جابه‌جایی + نمایش در صفحهٔ اصلی)',
+            ],
+        ],
+
         'support' => [
             'label' => 'پشتیبانی',
             'permissions' => [

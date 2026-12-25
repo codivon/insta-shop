@@ -4,6 +4,8 @@ use App\Http\Controllers\Admin\BackupDownload;
 use App\Http\Controllers\Admin\BackupUpload;
 use App\Http\Controllers\Admin\PushSubscriptionController;
 use App\Http\Controllers\Auth\PanelLogout;
+use App\Http\Controllers\FaqController;
+use App\Http\Controllers\FeaturesController;
 use App\Http\Controllers\GrowthCtaController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\NewsletterController;
@@ -28,6 +30,7 @@ use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Developer\DeveloperSettings;
 use App\Livewire\Admin\Developer\SystemLogs;
 use App\Livewire\Admin\DiscountsIndex;
+use App\Livewire\Admin\FaqManager;
 use App\Livewire\Admin\FinancePage;
 use App\Livewire\Admin\GrowthDashboard;
 use App\Livewire\Admin\IncomePage;
@@ -51,6 +54,7 @@ use App\Livewire\Admin\StoriesPage;
 use App\Livewire\Admin\SubscriptionsPage;
 use App\Livewire\Admin\Support\TicketShow;
 use App\Livewire\Admin\Support\TicketsIndex;
+use App\Livewire\Admin\TermsManager;
 use App\Livewire\Admin\Users\CustomerShow;
 use App\Livewire\Admin\Users\CustomersIndex;
 use App\Livewire\Admin\Users\SellerShow;
@@ -71,6 +75,7 @@ use App\Livewire\Customer\ProductShow;
 use App\Livewire\Customer\ProfilePage;
 use App\Livewire\Customer\Support\TicketShowPage as CustomerTicketShowPage;
 use App\Livewire\Customer\Support\TicketsPage as CustomerTicketsPage;
+use App\Livewire\Seller\AnalyticsPage;
 use App\Livewire\Seller\AttributeManager;
 use App\Livewire\Seller\Auth\PhoneAuth;
 use App\Livewire\Seller\BankCardsPage;
@@ -113,7 +118,16 @@ Route::get('/', LandingController::class)->name('landing'); // v0.53.0 — contr
 
 // v0.54.0 — «قوانین و مقررات مالونا»: one long-form legal page with anchor
 // deep-links used by the landing footer group «قوانین و مقررات».
+// v0.56.0 — the 17 sections are DB-driven and admin-editable (admin.terms).
 Route::get('/terms', TermsController::class)->name('terms');
+
+// v0.56.0 — «سوالات متداول» full page: every active DB row + live search.
+// Homepage teaser section deep-links here.
+Route::get('/faq', FaqController::class)->name('faq');
+
+// v0.56.0 — «همهٔ امکانات مالونا»: the ONE linkable page enumerating every
+// platform capability (referenced from Instagram bios and support answers).
+Route::get('/features', FeaturesController::class)->name('features');
 
 // v0.51.0 — public newsletter signup (landing footer), rate-limited + JSON.
 Route::post('/newsletter', [NewsletterController::class, 'store'])
@@ -223,6 +237,10 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
 
         // ── Growth funnel (v0.53.0 — قیف جذب فروشنده + نگهداشت) ──
         Route::get('/growth', GrowthDashboard::class)->name('growth');
+
+        // ── Public content managers (v0.56.0): /terms sections + FAQ rows ──
+        Route::get('/terms', TermsManager::class)->name('terms');
+        Route::get('/faqs', FaqManager::class)->name('faqs');
 
         // ── Activity trail (فعالیت‌های اخیر — audit log) ──
         Route::get('/activity', ActivityPage::class)->name('activity');
@@ -413,6 +431,9 @@ Route::prefix('seller')->name('seller.')->group(function () {
         Route::get('/reports', ReportsPage::class)->name('reports');
         Route::get('/reports/product-views', ProductViewsPage::class)->name('reports.views');
         Route::get('/reports/story-views', StoryViewsPage::class)->name('reports.story-views');
+
+        // ── Shop analytics (تحلیل و رشد فروشگاه — v0.56.0, seller-side funnel) ──
+        Route::get('/analytics', AnalyticsPage::class)->name('analytics');
 
         // ── Seller notifications (فقط اعلان‌های خود فروشنده + پوش موبایل/سیستم) ──
         Route::get('/notifications', SellerNotificationsPage::class)->name('notifications');

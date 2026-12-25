@@ -117,6 +117,8 @@
                     ['route' => 'admin.locations',           'icon' => 'map-pin',     'label' => 'استان و شهر','match' => 'admin.locations',     'badge' => null],
                     ['route' => 'admin.users.sellers',       'icon' => 'users',       'label' => 'فروشندگان',  'match' => 'admin.users.sellers', 'badge' => $pendingSellers],
                     ['route' => 'admin.users.customers',     'icon' => 'user',        'label' => 'مشتریان',    'match' => 'admin.users.customers','badge' => null],
+                    ['route' => 'admin.terms',               'icon' => 'file-text',   'label' => 'قوانین',     'match' => 'admin.terms',          'badge' => null],
+                    ['route' => 'admin.faqs',                'icon' => 'info',        'label' => 'سوالات متداول','match' => 'admin.faqs',        'badge' => null],
                     ['route' => 'admin.activity',            'icon' => 'clock',       'label' => 'فعالیت‌های اخیر', 'match' => 'admin.activity',  'badge' => null],
                     ['route' => 'admin.backups',             'icon' => 'database',    'label' => 'پشتیبان‌گیری', 'match' => 'admin.backups',       'badge' => null],
                 ], fn ($item) => $can($item['route'])));

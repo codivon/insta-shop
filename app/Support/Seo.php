@@ -262,6 +262,10 @@ class Seo
         // (crawlers expect it; trust signal for Google traffic).
         $urls[] = ['loc' => route('terms'), 'changefreq' => 'monthly', 'priority' => '0.3'];
 
+        // v0.56.0 — public FAQ (search-trust page) + the all-features page.
+        $urls[] = ['loc' => route('faq'), 'changefreq' => 'weekly', 'priority' => '0.4'];
+        $urls[] = ['loc' => route('features'), 'changefreq' => 'monthly', 'priority' => '0.4'];
+
         Shop::query()
             ->publiclyVisible()
             ->orderBy('id')

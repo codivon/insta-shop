@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Setting;
+use App\Models\TermSection;
 use App\Support\JDate;
 use App\Support\LandingContent;
 use App\Support\Seo;
 use Illuminate\Http\Request;
 
 /**
- * Terms (v0.54.0) — «قوانین و مقررات مالونا».
+ * Terms (v0.54.0, DB-backed in v0.56.0) — «قوانین و مقررات مالونا».
  *
  * One long-form legal page (/terms) with a sticky table of contents and
  * anchor deep-links (#sellers / #buyers / #privacy / #prohibited …) that
@@ -16,22 +18,13 @@ use Illuminate\Http\Request;
  * seo-head, footer) is shared with the landing so the document always
  * follows the live brand settings.
  *
- * Content facts come from the ACTUAL platform behaviour (not placeholders):
- *   • commission base = goods after discount, never the shipping
- *     (WalletService settlement formula);
- *   • wallet = settlement ledger, withdrawals from 50,000 Toman with admin
- *     approval (WalletService::requestWithdrawal / approveWithdrawal);
- *   • welcome campaigns (دورهٔ معرفی / آزمایشی) are conditional on the
- *     admin toggles (SubscriptionService::grantWelcome);
- *   • expiry hides the shop from listings but NEVER deletes data — the
- *     storefront answers «پایان اشتراک» and CSV export stays available
- *     (Shop::scopePubliclyVisible + seller Home banner);
- *   • free-tier resource caps (SMS/存储) referenced generically as
- *     «سقف‌های اعلام‌شده در پنل» so the legal text never goes stale.
- *
- * Only the OWNER-ONLY fields (legal owner name, registration number,
- * postal address) remain as marked placeholders in §17 — no system data
- * can fill them.
+ * v0.56.0: the 17 sections moved INTO the database (term_sections) and
+ * every one of them is editable from the admin panel («مدیریت قوانین»,
+ * admin.terms) — the owner asked for full control («هر بخش را خودم
+ * میخواهم ویرایش کنم»). This controller just reads the ordered active
+ * rows and pre-parses the line-based bodies; §17 (slug «contact») keeps
+ * its special card layout with live footer settings + owner placeholders
+ * (settings terms.owner_*, editable in the same manager).
  */
 class TermsController extends Controller
 {
@@ -49,15 +42,40 @@ class TermsController extends Controller
 
     public function __invoke(Request $request)
     {
-        // «آخرین به‌روزرسانی» — Jalali month-name date in Persian digits
-        // («۴ دی ۱۴۰۵»); recomputed per render so a redeploy refreshes it.
-        $now = now();
-        [$jy, $jm, $jd] = JDate::toJalali((int) $now->format('Y'), (int) $now->format('n'), (int) $now->format('j'));
+        // «آخرین به‌روزرسانی» — Jalali date of the LATEST section edit, so
+        // the stamp follows the admin's live edits (not a deploy date).
+        $stamp = TermSection::updatedStamp() ?? now();
+        [$jy, $jm, $jd] = JDate::toJalali(
+            (int) $stamp->format('Y'),
+            (int) $stamp->format('n'),
+            (int) $stamp->format('j'),
+        );
         $updated = strtr($jd.' '.$this::J_MONTHS[$jm].' '.$jy, self::FA_DIGITS);
+
+        // Parsed sections (body lines → items) for the single render loop.
+        $sections = TermSection::activeOrdered()
+            ->map(fn (TermSection $s) => [
+                'id' => $s->slug,
+                'icon' => $s->icon,
+                'title' => $s->title,
+                'lead' => $s->lead,
+                'items' => $s->items(),
+                'isContact' => $s->slug === 'contact',
+                'closing' => $s->slug === 'contact' ? trim($s->body) : '',
+            ])
+            ->values();
 
         // Contact block (§17) rides the SAME footer settings the landing
         // uses — updating «تنظیمات صفحهٔ اصلی ← فوتر» updates this page too.
         $footer = LandingContent::section('footer');
+
+        // Owner-only fields (§17 amber block) — editable in the terms
+        // manager; empty value keeps the «در انتظار تکمیل» placeholder.
+        $owner = [
+            'name' => trim((string) Setting::get('terms.owner_name', '')),
+            'national_id' => trim((string) Setting::get('terms.owner_national_id', '')),
+            'address' => trim((string) Setting::get('terms.owner_address', '')),
+        ];
 
         $seo = [
             'title' => 'قوانین و مقررات — '.Seo::siteName(),
@@ -69,6 +87,8 @@ class TermsController extends Controller
         return view('legal.terms', [
             'seo' => $seo,
             'updatedJalali' => $updated,
+            'sections' => $sections,
+            'owner' => $owner,
             'contactEmail' => (string) ($footer['email'] ?? ''),
             'contactPhone' => (string) ($footer['phone'] ?? ''),
             'contactInstagram' => (string) ($footer['instagram'] ?? ''),

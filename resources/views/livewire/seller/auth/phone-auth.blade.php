@@ -93,14 +93,6 @@
                     <span wire:loading wire:target="sendOtp">در حال ارسال...</span>
                 </button>
 
-                @if ($mode === 'register')
-                    <p class="text-center text-[11px] leading-5 text-slate-400">
-                        با ادامهٔ ثبت‌نام،
-                        <a href="{{ route('terms') }}" target="_blank" rel="noopener"
-                           class="font-bold text-primary-600 underline decoration-primary-300 underline-offset-2 transition hover:text-primary-700 dark:text-primary-400 dark:decoration-primary-600">قوانین و شرایط استفاده از مالونا</a>
-                        را می‌پذیرم.
-                    </p>
-                @endif
             </form>
         </div>
     @endif
