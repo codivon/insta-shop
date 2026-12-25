@@ -80,7 +80,7 @@
                         @elseif ($instagramTaken === false && ! $errors->has('instagram'))
                             <p class="mt-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">این شناسه آزاد است و می‌توانید ثبتش کنید.</p>
                         @endif
-                        <p class="mt-1.5 text-[10px] leading-5 text-slate-400">آدرس فروشگاه شما: <span dir="ltr">instashop.ir/s/{{ $instagram ?: 'shop' }}</span></p>
+                        <p class="mt-1.5 text-[10px] leading-5 text-slate-400">آدرس فروشگاه شما: <span dir="ltr">mallona.ir/s/{{ $instagram ?: 'shop' }}</span></p>
                     </div>
                 @endif
 
@@ -92,6 +92,15 @@
                     <span wire:loading.remove wire:target="sendOtp">{{ $mode === 'login' ? 'دریافت کد ورود' : 'ادامه و دریافت کد' }}</span>
                     <span wire:loading wire:target="sendOtp">در حال ارسال...</span>
                 </button>
+
+                @if ($mode === 'register')
+                    <p class="text-center text-[11px] leading-5 text-slate-400">
+                        با ادامهٔ ثبت‌نام،
+                        <a href="{{ route('terms') }}" target="_blank" rel="noopener"
+                           class="font-bold text-primary-600 underline decoration-primary-300 underline-offset-2 transition hover:text-primary-700 dark:text-primary-400 dark:decoration-primary-600">قوانین و شرایط استفاده از مالونا</a>
+                        را می‌پذیرم.
+                    </p>
+                @endif
             </form>
         </div>
     @endif

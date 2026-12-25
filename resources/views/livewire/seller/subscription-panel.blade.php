@@ -1,10 +1,20 @@
-{{-- دادهٔ اشتراک فروشنده — رندر فرزند #[Lazy] یعنی App\Livewire\Seller\SubscriptionPanel
-     پس از لود صفحه؛ پوستهٔ صفحه (هدر + مودال تأیید خرید با همهٔ فلد‌ها)
-     لحظه‌ای رندر می‌شود — client: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها
-     جزو موارد ثابت هستند». مارک‌آپ عیناً از صفحهٔ والد منتقل شده؛ تنها
-     تغییر لازم: دکمهٔ خرید هر پلن رویداد ip-sub-open-buy را به والد
-     می‌فرستد (مودال تأیید روی والد است). --}}
-<div class="relative overflow-hidden rounded-2xl bg-gradient-to-bl from-amber-600 via-amber-500 to-amber-400 p-5 text-white shadow-xl shadow-amber-500/25">
+<div class="ip-sub-panel-flow">
+    {{-- v0.55.0 fix — کل ویو یک ریشهٔ واحد شد: پیش‌تر hero/نوار کیف پول/گرید پلن‌ها/سابقه
+         چند ریشهٔ سطح‌بالا بودند؛ Livewire در resume لزی فقط ریشهٔ اول را mount
+         می‌کرد و بقیهٔ siblingها دور ریخته می‌شدند ⇒ فروشنده صفحهٔ اشتراک را
+         بدون نوار کیف پول و بدون گرید پلن‌ها می‌دید و خرید پلن عملاً از دسترس
+         خارج شده بود. ریشهٔ واحد این را ریشه‌ای حل می‌کند. --}}
+    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-bl from-amber-600 via-amber-500 to-amber-400 p-5 text-white shadow-xl shadow-amber-500/25">
+    {{-- دادهٔ اشتراک فروشنده — رندر فرزند #[Lazy] یعنی App\Livewire\Seller\SubscriptionPanel
+         پس از لود صفحه؛ پوستهٔ صفحه (هدر + مودال تأیید خرید با همهٔ فلد‌ها)
+         لحظه‌ای رندر می‌شود — client: «هدر، عنوان ها، متن ها، دکمه ها، فلد ها
+         جزو موارد ثابت هستند». مارک‌آپ عیناً از صفحهٔ والد منتقل شده؛ تنها
+         تغییر لازم: دکمهٔ خرید هر پلن رویداد ip-sub-open-buy را به والد
+         می‌فرستد (مودال تأیید روی والد است).
+         نکتهٔ فنی: تگ ریشه باید اولین خروجی ویو باشد — کامنت پیش از تگ ریشه
+         regex تزریق اتریبیوت لایووایر را کور می‌کند (همان تلهٔ «اسکلت شبح»
+         v0.39.0: skeleton→real morph ناقص می‌ماند و پلن‌ها/کیف پول رندر
+         نمی‌شوند)؛ به همین دلیل کامنت‌ها داخل تگ ریشه منتقل شدند. --}}
     <div class="pointer-events-none absolute inset-0 opacity-20" aria-hidden="true">
         <div class="absolute -top-8 left-6 size-36 rounded-full bg-white/30 blur-2xl"></div>
         <div class="absolute -bottom-12 right-10 size-40 rounded-full bg-white/20 blur-2xl"></div>
@@ -154,3 +164,5 @@
         @endforeach
     </div>
 @endif
+</div>
+

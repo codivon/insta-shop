@@ -1,7 +1,9 @@
-{{-- اسکلت پنل اشتراک — placeholder فرزند #[Lazy] یعنی SubscriptionPanel.
-     هم‌شکل رندر واقعی: کارت هیرو + نوار کیف پول + کارت یک پلن، تا صفحه
-     هنگام جایگزینی نپرد. --}}
 <div aria-hidden="true">
+    {{-- اسکلت پنل اشتراک — placeholder فرزند #[Lazy] یعنی SubscriptionPanel.
+         هم‌شکل رندر واقعی: کارت هیرو + نوار کیف پول + کارت یک پلن، تا صفحه
+         هنگام جایگزینی نپرد.
+         تگ ریشه باید اولین خروجی ویو باشد (تلهٔ «اسکلت شبح» v0.39.0)؛ کامنت
+         به همین دلیل داخل تگ ریشه منتقل شد. --}}
     <div class="rounded-2xl bg-gradient-to-bl from-amber-600 via-amber-500 to-amber-400 p-5 shadow-xl shadow-amber-500/25">
         <span class="ip-skel block h-3.5 w-40 rounded-full bg-white/40"></span>
         <span class="ip-skel mt-2 block h-7 w-28 rounded-full bg-white/40"></span>

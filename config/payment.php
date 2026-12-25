@@ -39,13 +39,13 @@ return [
         'zarinpal' => [
             'merchantId' => env('ZARINPAL_MERCHANT_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'zibal' => [
             'merchantId' => env('ZIBAL_MERCHANT_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'behpardakht' => [
@@ -53,19 +53,19 @@ return [
             'username' => env('BEHPARDAKHT_USERNAME', ''),
             'password' => env('BEHPARDAKHT_PASSWORD', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'novinopay' => [
             'merchantId' => env('NOVINOPAY_MERCHANT_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'payping' => [
             'merchantId' => env('PAYPING_MERCHANT_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
             // v0.27.0 — پرداخت تسهیمی: the shared-payment endpoint of the
             // official v3 API (POST /v3/pay/shared); used only when the
             // admin turns the split toggle on.
@@ -90,13 +90,13 @@ return [
             'merchantId' => env('SADAD_MERCHANT_ID', ''),
             'terminalId' => env('SADAD_TERMINAL_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'parsian' => [
             'merchantId' => env('PARSIAN_MERCHANT_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'irankish' => [
@@ -105,7 +105,7 @@ return [
             'acceptorId' => env('IRANKISH_ACCEPTOR_ID', ''),
             'pubKey' => env('IRANKISH_PUBLIC_KEY', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'pasargad' => [
@@ -113,7 +113,7 @@ return [
             'password' => env('PASARGAD_PASSWORD', ''),
             'terminalCode' => env('PASARGAD_TERMINAL_CODE', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'asanpardakht' => [
@@ -121,19 +121,19 @@ return [
             'password' => env('ASANPARDAKHT_PASSWORD', ''),
             'merchantConfigID' => env('ASANPARDAKHT_MERCHANT_CONFIG_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'sepehr' => [
             'terminalId' => env('SEPEHR_TERMINAL_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         'sep' => [
             'terminalId' => env('SEP_TERMINAL_ID', ''),
             'callbackUrl' => '/shop/payment/callback',
-            'description' => 'خرید از InstaShop',
+            'description' => 'خرید از مالونا',
         ],
 
         /* ── v0.30.0 — درگاه‌های اقساطی (BNPL) ───────────────────────────

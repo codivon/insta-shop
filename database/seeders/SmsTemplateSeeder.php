@@ -21,7 +21,7 @@ use Illuminate\Database\Seeder;
 class SmsTemplateSeeder extends Seeder
 {
     /** Sample values used by the live preview. */
-    protected const APP = 'InstaShop';
+    protected const APP = 'Mallona';
 
     public function run(): void
     {
