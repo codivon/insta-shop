@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\Seller;
@@ -18,19 +19,24 @@ use Illuminate\Support\Facades\Storage;
  * مصرف منابع پرهزینه مثل پیامک و فضای ذخیره‌سازی سقف مشخص داشته باشد».
  *
  * A seller is ON THE FREE TIER while their only running subscription is a
- * welcome campaign (دورهٔ معرفی / آزمایشی) or a price-0 plan. Paid sellers
- * never hit these caps. Two caps (both admin-configurable in تنظیمات
- * فروشگاه‌ها):
+ * welcome campaign (دورهٔ معرفی / آزمایشی), a price-0 plan or a plan whose
+ * kind is intro/trial/free (v0.57.0). Two caps (admin-configurable in
+ * تنظیمات فروشگاه‌ها, and OVERRIDABLE per-plan from admin/plans):
  *
- *   free_sms_daily    — SMS sent TO a free-tier seller's phone (reminders,
- *                       nudges, order notifications) beyond the daily cap
- *                       are diverted to the LOG driver: audit stays, cost
- *                       disappears. OTP verification SMS is NEVER capped
- *                       (that would break registration itself).
- *   free_storage_mb   — the seller's owned media (product photos + stories
- *                       + shop logo/banner) counted from the public disk;
- *                       uploads beyond the cap are refused with a Persian
- *                       error BEFORE the file lands on disk.
+ *   sms_daily_limit / shops.free_sms_daily — SMS sent beyond the daily
+ *                       cap are diverted to the LOG driver: audit stays,
+ *                       cost disappears. OTP verification SMS is NEVER
+ *                       capped (that would break registration itself).
+ *   storage_mb / shops.free_storage_mb — the seller's owned media
+ *                       (product photos + stories + shop logo/banner)
+ *                       counted from the public disk; uploads beyond the
+ *                       cap are refused with a Persian error BEFORE the
+ *                       file lands on disk.
+ *
+ * v0.57.0 — per-plan caps win over the global free-tier values: a plan
+ * carrying sms_daily_limit / storage_mb imposes them on EVERY seller
+ * riding that plan (paid included — the admin priced that policy in),
+ * while plans without them keep the classic rules.
  */
 class FreeTier
 {
@@ -53,7 +59,54 @@ class FreeTier
 
         $plan = $active->plan;
 
-        return $plan !== null && (int) $plan->price === 0;
+        return $plan !== null
+            && ((int) $plan->price === 0 || in_array($plan->kind, [Plan::KIND_INTRO, Plan::KIND_TRIAL, Plan::KIND_FREE], true));
+    }
+
+    /* ─────────────── cap resolution (v0.57.0) ─────────────── */
+
+    /**
+     * Effective daily-SMS cap for a seller: the ACTIVE plan's own
+     * sms_daily_limit wins; otherwise the free-tier global cap applies
+     * (free-tier sellers only); 0 = no cap at all.
+     */
+    public static function smsCapFor(?Seller $seller): int
+    {
+        if (! $seller) {
+            return 0;
+        }
+
+        $plan = SellerSubscription::activeFor($seller->id)?->plan;
+
+        if ($plan !== null && $plan->hasSmsCap()) {
+            return max(0, (int) $plan->sms_daily_limit);
+        }
+
+        if (self::sellerIsFree($seller)) {
+            return max(0, (int) Setting::get('shops.free_sms_daily', 20));
+        }
+
+        return 0;
+    }
+
+    /**
+     * Effective storage cap (MB) for a shop: the ACTIVE plan's own
+     * storage_mb wins; otherwise the free-tier global cap (free-tier
+     * sellers only); 0 = unlimited.
+     */
+    public static function storageMbFor(Shop $shop): int
+    {
+        $plan = SellerSubscription::activeFor($shop->seller_id)?->plan;
+
+        if ($plan !== null && $plan->hasStorageCap()) {
+            return max(0, (int) $plan->storage_mb);
+        }
+
+        if (self::sellerIsFree($shop->seller)) {
+            return max(0, (int) Setting::get('shops.free_storage_mb', 200));
+        }
+
+        return 0;
     }
 
     /* ───────────────────────── SMS cap ───────────────────────── */
@@ -72,11 +125,11 @@ class FreeTier
 
         $seller = Seller::query()->where('phone', $phone)->first(['id', 'phone']);
 
-        if (! $seller || ! self::sellerIsFree($seller)) {
+        if (! $seller) {
             return false;
         }
 
-        $cap = max(0, (int) Setting::get('shops.free_sms_daily', 20));
+        $cap = self::smsCapFor($seller);
 
         if ($cap === 0) {
             return false; // 0 = cap disabled
@@ -155,24 +208,60 @@ class FreeTier
     }
 
     /**
-     * Would adding $incomingBytes exceed the free-tier cap? Always false
-     * for paid sellers and when the cap is unset/zero.
+     * Would adding $incomingBytes exceed the seller's storage cap?
+     * Always false when the resolved cap is zero (no cap at all).
      */
     public static function storageExceedsCap(Shop $shop, int $incomingBytes): bool
     {
-        $capMb = (int) Setting::get('shops.free_storage_mb', 200);
+        $capMb = self::storageMbFor($shop);
 
-        if ($capMb <= 0 || ! self::sellerIsFree($shop->seller)) {
+        if ($capMb <= 0) {
             return false;
         }
 
         return (self::storageBytes($shop) + max(0, $incomingBytes)) > $capMb * 1024 * 1024;
     }
 
-    public static function storageLimitMessage(): string
+    /** Persian refusal message with the cap that actually applies to THIS shop. */
+    public static function storageLimitMessage(Shop $shop): string
     {
-        $capMb = (int) Setting::get('shops.free_storage_mb', 200);
+        $capMb = self::storageMbFor($shop);
 
-        return 'سقف فضای ذخیره‌سازی دورهٔ رایگان ('.Fmt::fa($capMb).' مگابایت) پر شده است — چند عکس یا استوری قدیمی را حذف کنید یا اشتراک فعال کنید.';
+        return 'سقف فضای ذخیره‌سازی '.Fmt::fa($capMb).' مگابایت این پلن پر شده است — چند عکس یا استوری قدیمی را حذف کنید یا اشتراک فعال کنید.';
+    }
+
+    /**
+     * Seller-panel visibility (v0.57.0 — «اگر هم نیاز هست فروشنده داشته
+     * باشه در پنل فروشنده هم اضافه کن»): the free-tier usage numbers the
+     * seller sees on the subscription page — SMS sent today vs cap and
+     * storage used vs cap, or null when the seller is not capped.
+     */
+    public static function usageStatus(?Seller $seller, ?Shop $shop): ?array
+    {
+        if (! $seller || ! $shop) {
+            return null;
+        }
+
+        $smsCap = self::smsCapFor($seller);
+        $storageCapMb = self::storageMbFor($shop);
+
+        if ($smsCap === 0 && $storageCapMb === 0) {
+            return null; // no caps apply — nothing to show
+        }
+
+        $smsUsed = $smsCap > 0
+            ? (int) SmsLog::query()
+                ->where('phone', $seller->phone)
+                ->where('created_at', '>=', now()->startOfDay())
+                ->where('template', 'not like', 'otp%')
+                ->count()
+            : 0;
+
+        return [
+            'sms_cap' => $smsCap,
+            'sms_used' => $smsUsed,
+            'storage_cap_mb' => $storageCapMb,
+            'storage_used_mb' => round(self::storageBytes($shop) / 1048576, 1),
+        ];
     }
 }

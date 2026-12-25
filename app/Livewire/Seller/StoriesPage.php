@@ -310,8 +310,9 @@ class StoriesPage extends Component
         $incoming = (int) (($this->media?->getSize() ?? 0) + ($this->icon?->getSize() ?? 0));
 
         if ($incoming > 0 && FreeTier::storageExceedsCap($this->shop(), $incoming)) {
-            $this->addError('media', FreeTier::storageLimitMessage());
-            $this->dispatch('panel-toast', message: FreeTier::storageLimitMessage(), type: 'error');
+            $msg = FreeTier::storageLimitMessage($this->shop());
+            $this->addError('media', $msg);
+            $this->dispatch('panel-toast', message: $msg, type: 'error');
 
             return;
         }

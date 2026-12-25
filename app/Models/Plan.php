@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * commission_type = null means «طبق نرخ سراسری» — the plan sells the
  * duration itself and leaves the rate to the global setting.
  */
-#[Fillable(['title', 'tagline', 'features', 'duration_days', 'price', 'commission_type', 'commission_value', 'boost_level', 'one_time', 'is_active', 'sort'])]
+#[Fillable(['title', 'kind', 'tagline', 'features', 'duration_days', 'price', 'commission_type', 'commission_value', 'sms_daily_limit', 'storage_mb', 'boost_level', 'one_time', 'is_active', 'sort'])]
 class Plan extends Model
 {
     /** Home-page display priority tiers («اولویت نمایش در صفحهٔ اصلی»). */
@@ -30,6 +30,20 @@ class Plan extends Model
 
     public const BOOST_SPECIAL = 2;
 
+    /**
+     * v0.57.0 — plan identity («مشخص کنیم این اشتراکی که وارد کردیم
+     * چی هست»). The kind ALSO steers the welcome-campaign minting:
+     * an active plan with kind=intro is preferred as the carrier of the
+     * «دورهٔ معرفی مالونا» grant, kind=trial for the trial grant.
+     */
+    public const KIND_REGULAR = 'regular';
+
+    public const KIND_INTRO = 'intro';
+
+    public const KIND_TRIAL = 'trial';
+
+    public const KIND_FREE = 'free';
+
     protected function casts(): array
     {
         return [
@@ -37,6 +51,8 @@ class Plan extends Model
             'duration_days' => 'integer',
             'price' => 'integer',
             'commission_value' => 'integer',
+            'sms_daily_limit' => 'integer',
+            'storage_mb' => 'integer',
             'boost_level' => 'integer',
             'one_time' => 'boolean',
             'is_active' => 'boolean',
@@ -58,6 +74,64 @@ class Plan extends Model
     public function oneTimeLabel(): string
     {
         return 'خرید یک‌بار مصرف';
+    }
+
+    /* ───────── v0.57.0 — kind (plan identity) ───────── */
+
+    /** Admin-form + migration options. */
+    public static function kindOptions(): array
+    {
+        return [
+            self::KIND_REGULAR => 'اشتراک عادی (تمدیدی)',
+            self::KIND_INTRO => 'دورهٔ معرفی مالونا (رایگان اولین فروشگاه‌ها)',
+            self::KIND_TRIAL => 'دورهٔ آزمایشی (رایگان چندروزه)',
+            self::KIND_FREE => 'پلن رایگان همیشگی',
+        ];
+    }
+
+    /** Human label for admin cards — «دورهٔ معرفی مالونا» … */
+    public function kindLabel(): string
+    {
+        return self::kindOptions()[$this->kind] ?? 'اشتراک عادی (تمدیدی)';
+    }
+
+    /** The welcome campaigns mint free grants — which kind feeds which campaign. */
+    public function isWelcomeKind(): bool
+    {
+        return in_array($this->kind, [self::KIND_INTRO, self::KIND_TRIAL, self::KIND_FREE], true);
+    }
+
+    /* ───────── v0.57.0 — per-plan resource caps ───────── */
+
+    /** Does this plan carry its own daily-SMS cap (overrides the global free-tier cap)? */
+    public function hasSmsCap(): bool
+    {
+        return $this->sms_daily_limit !== null;
+    }
+
+    /** Does this plan carry its own storage cap in MB (overrides the global free-tier cap)? */
+    public function hasStorageCap(): bool
+    {
+        return $this->storage_mb !== null;
+    }
+
+    /**
+     * Caps chips for plan cards (admin + seller): only set values are
+     * listed — «پیامک روزانه: ۲۰» / «فضا: ۲۰۰ مگابایت».
+     */
+    public function capsChips(): array
+    {
+        $chips = [];
+
+        if ($this->hasSmsCap()) {
+            $chips[] = 'پیامک روزانه: '.Fmt::toFa($this->sms_daily_limit);
+        }
+
+        if ($this->hasStorageCap()) {
+            $chips[] = 'فضا: '.Fmt::toFa($this->storage_mb).' مگابایت';
+        }
+
+        return $chips;
     }
 
     /** Whether this plan defines a SPECIAL commission rate. */
@@ -114,6 +188,40 @@ class Plan extends Model
             ->orderBy('duration_days')
             ->orderBy('id')
             ->get();
+    }
+
+    /** The plan an admin designated for the «دورهٔ معرفی» campaign (falls back to price-0 elsewhere). */
+    public static function introCarrier(): ?self
+    {
+        return static::query()
+            ->where('is_active', true)
+            ->where('kind', self::KIND_INTRO)
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /** The plan an admin designated for the trial campaign (falls back to price-0 elsewhere). */
+    public static function trialCarrier(): ?self
+    {
+        return static::query()
+            ->where('is_active', true)
+            ->where('kind', self::KIND_TRIAL)
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /** The classic free grant carrier — first active price-0 plan. */
+    public static function freeCarrier(): ?self
+    {
+        return static::query()
+            ->where('is_active', true)
+            ->where('price', 0)
+            ->orderBy('sort')
+            ->orderBy('duration_days')
+            ->orderBy('id')
+            ->first();
     }
 
     public function subscriptions(): HasMany

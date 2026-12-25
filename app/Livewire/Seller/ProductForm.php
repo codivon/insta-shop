@@ -1001,7 +1001,7 @@ class ProductForm extends Component
         foreach (array_values($photos) as $i => $photo) {
             // v0.53.0 — free-tier storage cap: refuse BEFORE the file lands
             if (FreeTier::storageExceedsCap($this->shop(), (int) ($photo->getSize() ?? 0))) {
-                $this->addError('photos', FreeTier::storageLimitMessage());
+                $this->addError('photos', FreeTier::storageLimitMessage($this->shop()));
 
                 break;
             }

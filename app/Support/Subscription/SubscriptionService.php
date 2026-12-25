@@ -244,13 +244,7 @@ final class SubscriptionService
             return null;
         }
 
-        $plan = Plan::query()
-            ->where('is_active', true)
-            ->where('price', 0)
-            ->orderBy('sort')
-            ->orderBy('duration_days')
-            ->orderBy('id')
-            ->first();
+        $plan = Plan::freeCarrier();
 
         if ($plan === null) {
             return null;
@@ -281,8 +275,9 @@ final class SubscriptionService
      *   intro (enabled + slots left) → trial (days > 0) → legacy
      *   «اشتراک رایگان خودکار» toggle → nothing.
      *
-     * The FREE plan = first active price-0 plan (same rule as v0.25.0);
-     * no free plan exists → silent skip. Never replaces a running sub.
+     * The carrier plan = the admin-designated kind plan (v0.57.0) falling
+     * back to the first active price-0 plan; no carrier exists → silent
+     * skip. Never replaces a running sub.
      */
     public static function grantWelcome(Seller $seller): ?SellerSubscription
     {
@@ -290,15 +285,9 @@ final class SubscriptionService
             return null;
         }
 
-        $plan = Plan::query()
-            ->where('is_active', true)
-            ->where('price', 0)
-            ->orderBy('sort')
-            ->orderBy('duration_days')
-            ->orderBy('id')
-            ->first();
+        $freePlan = Plan::freeCarrier();
 
-        if ($plan === null) {
+        if ($freePlan === null) {
             return null;
         }
 
@@ -307,13 +296,20 @@ final class SubscriptionService
         $introDays = max(1, (int) Setting::get('shops.intro_days', 90));
         $trialDays = max(0, (int) Setting::get('shops.trial_days', 0));
 
+        // v0.57.0 — the admin can designate WHICH plan carries each welcome
+        // campaign (kind=intro / kind=trial in admin/plans); the classic
+        // first-active-price-0 plan stays the fallback so behaviour never
+        // breaks when the designation is left empty.
+        $introPlan = Plan::introCarrier() ?? $freePlan;
+        $trialPlan = Plan::trialCarrier() ?? $freePlan;
+
         if ($introEnabled) {
             $granted = SellerSubscription::query()->where('campaign', SellerSubscription::CAMPAIGN_INTRO)->count();
 
             if ($granted < $introSlots) {
                 $row = self::grant(
                     $seller,
-                    $plan,
+                    $introPlan,
                     0,
                     SellerSubscription::SOURCE_AUTO,
                     'دورهٔ معرفی مالونا ('.($granted + 1).' از '.$introSlots.')',
@@ -325,7 +321,7 @@ final class SubscriptionService
                     $seller,
                     'subscription.status',
                     'دورهٔ معرفی مالونا فعال شد 🎁 '.$introDays.' روز رایگان',
-                    'پلن «'.$plan->title.'» تا '.JDate::date($row->ends_at).' برای شما فعال است — همهٔ امکانات اصلی در دسترس.',
+                    'پلن «'.$introPlan->title.'» تا '.JDate::date($row->ends_at).' برای شما فعال است — همهٔ امکانات اصلی در دسترس.',
                     route('seller.subscription'),
                     'crown',
                     $row,
@@ -338,7 +334,7 @@ final class SubscriptionService
         if ($trialDays > 0) {
             $row = self::grant(
                 $seller,
-                $plan,
+                $trialPlan,
                 0,
                 SellerSubscription::SOURCE_AUTO,
                 'دورهٔ آزمایشی '.$trialDays.' روزه',
@@ -350,7 +346,7 @@ final class SubscriptionService
                 $seller,
                 'subscription.status',
                 'دورهٔ آزمایشی '.$trialDays.' روزه فعال شد 🎁',
-                'پلن «'.$plan->title.'» تا '.JDate::date($row->ends_at).' رایگان است — برای ادامه از صفحهٔ «اشتراک و ارتقا» تمدید کنید.',
+                'پلن «'.$trialPlan->title.'» تا '.JDate::date($row->ends_at).' رایگان است — برای ادامه از صفحهٔ «اشتراک و ارتقا» تمدید کنید.',
                 route('seller.subscription'),
                 'crown',
                 $row,

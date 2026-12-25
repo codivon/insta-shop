@@ -18,6 +18,48 @@
         </button>
     </div>
 
+    {{-- ── دورهٔ معرفی مالونا — live campaign status (v0.57.0) ── --}}
+    <div class="rounded-3xl border p-[1.5px]" style="background-image: var(--ip-gradient, linear-gradient(135deg,#6D28D9,#E83EAA,#FF873D));">
+        <div class="rounded-[calc(1.5rem-1px)] bg-white p-4 dark:bg-slate-900 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-11 shrink-0 place-items-center rounded-2xl text-white shadow-md" style="background-image: var(--ip-gradient, linear-gradient(135deg,#6D28D9,#E83EAA,#FF873D));">
+                        <x-icon name="sparkles" class="size-5" />
+                    </span>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-sm font-black">دورهٔ معرفی مالونا</h2>
+                            <span class="rounded-full px-2 py-0.5 text-[9px] font-black {{ $introStatus['enabled'] ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }}">
+                                {{ $introStatus['enabled'] ? 'فعال' : 'خاموش' }}
+                            </span>
+                        </div>
+                        <p class="mt-0.5 text-[10.5px] text-slate-400">
+                            هر فروشندهٔ تازه‌ثتّنام‌شده{{ $introStatus['enabled'] ? ' '.$introStatus['days'].' روز رایگان می‌گیرد' : ' در انتظار فعال‌سازی دورهٔ معرفی است' }}
+                            @if ($introStatus['trialDays'] > 0) — بعد از پر شدن سهمیه، آزمایشی {{ $introStatus['trialDays'] }} روزهٔ خودکار @endif
+                            @if ($introStatus['carrierTitle']) — پلن حامل: «{{ $introStatus['carrierTitle'] }}» @endif
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="rounded-2xl bg-slate-50 px-4 py-2.5 text-center dark:bg-slate-800/60">
+                        <div class="text-lg font-black leading-6 text-primary-600 dark:text-primary-400">
+                            {{ \App\Support\Fmt::toFa($introStatus['granted']) }} <span class="text-[10px] font-bold text-slate-400">از {{ \App\Support\Fmt::toFa($introStatus['slots']) }}</span>
+                        </div>
+                        <div class="text-[9px] font-bold text-slate-400">سهمیهٔ فروشگاه‌ها</div>
+                    </div>
+                    <a href="{{ route('admin.settings', ['tab' => 'shops']) }}" wire:navigate
+                       class="rounded-xl border border-slate-200 px-3.5 py-2.5 text-[10.5px] font-extrabold text-slate-500 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:text-slate-300 dark:hover:border-primary-800">
+                        تنظیم دوره در «تنظیمات فروشگاه‌ها»
+                    </a>
+                </div>
+            </div>
+            {{-- quota bar --}}
+            <div class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div class="h-full rounded-full transition-all" style="width: {{ min(100, $introStatus['slots'] > 0 ? round($introStatus['granted'] / max(1, $introStatus['slots']) * 100) : 0) }}%; background-image: var(--ip-gradient, linear-gradient(135deg,#6D28D9,#E83EAA,#FF873D));"></div>
+            </div>
+        </div>
+    </div>
+
     {{-- ── stats ── --}}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -71,6 +113,15 @@
                         </span>
                     </div>
 
+                    {{-- v0.57.0 — kind badge: این پلن چیست؟ --}}
+                    @if ($plan->kind !== 'regular')
+                        <div class="mt-2">
+                            <span class="rounded-lg bg-primary-50 px-2 py-1 text-[9px] font-black text-primary-600 dark:bg-primary-950/40 dark:text-primary-300">
+                                {{ $plan->kindLabel() }}
+                            </span>
+                        </div>
+                    @endif
+
                     @if ($plan->tagline)
                         <p class="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-[10.5px] font-semibold leading-5 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">{{ $plan->tagline }}</p>
                     @endif
@@ -95,6 +146,11 @@
                                     {{ $plan->boost_level >= 2 ? 'اولویت ویژه' : 'اولویت عادی' }}
                                 </span>
                             @endif
+                            @foreach ($plan->capsChips() as $chip)
+                                <span class="rounded-lg bg-sky-50 px-2 py-1 text-[9px] font-black text-sky-700 dark:bg-sky-950/40 dark:text-sky-300" title="سقف منابع اختصاصی این پلن">
+                                    {{ $chip }}
+                                </span>
+                            @endforeach
                         </div>
                     </div>
 
@@ -198,6 +254,18 @@
 
                 {{-- pricing + commission + boost --}}
                 <div class="space-y-3">
+                    <label class="block">
+                        <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">این پلن چیست؟ (نوع اشتراک)</span>
+                        <select wire:model="kind"
+                                class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-amber-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                            @foreach ($kindOptions as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        @error('kind') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        <p class="mt-1.5 text-[9.5px] leading-5 text-slate-400">پلنِ «دورهٔ معرفی مالونا» حامل دورهٔ رایگان اولین فروشگاه‌ها و «آزمایشی» حامل دورهٔ آزمایشی است — اگر هیچ پلنی این نوع را نداشته باشد، اولین پلن قیمت‌صفر حامل می‌شود.</p>
+                    </label>
+
                     <div class="grid grid-cols-2 gap-3">
                         <label class="block">
                             <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">مدت اعتبار (روز) *</span>
@@ -211,6 +279,28 @@
                                    class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm focus:border-amber-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800">
                             @error('price') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                         </label>
+                    </div>
+
+                    <div class="rounded-2xl border border-sky-200 bg-sky-50/50 p-3.5 dark:border-sky-900 dark:bg-sky-950/20">
+                        <div class="flex items-center gap-2 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                            <x-icon name="sliders" class="size-3.5 text-sky-500" />
+                            سقف منابع اختصاصی این پلن (اختیاری)
+                        </div>
+                        <div class="mt-2 grid grid-cols-2 gap-2">
+                            <label class="block">
+                                <span class="mb-1 block text-[10px] font-bold text-slate-400">سقف پیامک روزانه (تعداد)</span>
+                                <input type="number" min="0" max="100000" wire:model="smsLimit" placeholder="مثلاً 20"
+                                       class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs shadow-sm focus:border-sky-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                @error('smsLimit') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                            </label>
+                            <label class="block">
+                                <span class="mb-1 block text-[10px] font-bold text-slate-400">سقف فضای ذخیره‌سازی (مگابایت)</span>
+                                <input type="number" min="0" max="1024000" wire:model="storageMb" placeholder="مثلاً 200"
+                                       class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs shadow-sm focus:border-sky-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800">
+                                @error('storageMb') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                            </label>
+                        </div>
+                        <p class="mt-2 text-[9.5px] leading-5 text-slate-400">خالی = طبق قواعد سراسری (سقف دورهٔ رایگان در «تنظیمات فروشگاه‌ها» فقط برای اشتراک‌های رایگان) — مقدار مشخص، روی هر فروشنده‌ای که این پلن رویش فعال است اعمال می‌شود؛ پیامک‌های اضافه فقط ثبت می‌شوند و ارسال نمی‌گردند (کد تأیید OTP هرگز سقف ندارد).</p>
                     </div>
 
                     <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-700 dark:bg-slate-800/40">

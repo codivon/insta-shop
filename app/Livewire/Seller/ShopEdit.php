@@ -253,8 +253,9 @@ class ShopEdit extends Component
 
         // v0.53.0 — free-tier storage cap
         if (FreeTier::storageExceedsCap($shop, (int) ($file->getSize() ?? 0))) {
-            $this->addError($property, FreeTier::storageLimitMessage());
-            $this->dispatch('panel-toast', message: FreeTier::storageLimitMessage(), type: 'error');
+            $msg = FreeTier::storageLimitMessage($shop);
+            $this->addError($property, $msg);
+            $this->dispatch('panel-toast', message: $msg, type: 'error');
 
             return;
         }

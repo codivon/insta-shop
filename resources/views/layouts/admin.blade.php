@@ -95,33 +95,77 @@
                 $navItems = array_values(array_filter([
                     ['route' => 'admin.dashboard',           'icon' => 'chart',       'label' => 'داشبورد',    'match' => 'admin.dashboard',     'badge' => null],
                     ['route' => 'admin.growth',              'icon' => 'trending-up', 'label' => 'رشد و جذب',  'match' => 'admin.growth',        'badge' => null],
-                    ['route' => 'admin.orders',              'icon' => 'bag',         'label' => 'سفارش‌ها',   'match' => 'admin.orders.*',      'badge' => $pendingOrders],
-                    ['route' => 'admin.tickets',             'icon' => 'headset',     'label' => 'تیکت پشتیبانی', 'match' => 'admin.tickets.*',  'badge' => $openTickets],
-                    ['route' => 'admin.shops',               'icon' => 'store',       'label' => 'فروشگاه‌ها', 'match' => 'admin.shops',         'badge' => null],
-                    ['route' => 'admin.categories',          'icon' => 'layers',      'label' => 'دسته‌بندی‌ها', 'match' => 'admin.categories',   'badge' => null],
-                    ['route' => 'admin.products',            'icon' => 'package',     'label' => 'محصولات',    'match' => 'admin.products',      'badge' => null],
-                    ['route' => 'admin.discounts',           'icon' => 'tag',         'label' => 'کدهای تخفیف','match' => 'admin.discounts',     'badge' => null],
-                    ['route' => 'admin.stories',             'icon' => 'zap',         'label' => 'استوری‌ها',  'match' => 'admin.stories',       'badge' => $pendingStories],
-                    ['route' => 'admin.slider',              'icon' => 'image',       'label' => 'اسلایدر اصلی', 'match' => 'admin.slider',    'badge' => null],
-                    ['route' => 'admin.banners',             'icon' => 'layout-grid', 'label' => 'بنرها',      'match' => 'admin.banners',       'badge' => null],
-                    ['route' => 'admin.income',              'icon' => 'coins',       'label' => 'درآمد',      'match' => 'admin.income',        'badge' => null],
-                    ['route' => 'admin.payment.logs',        'icon' => 'list',        'label' => 'تراکنش‌های بانکی', 'match' => 'admin.payment.logs', 'badge' => null],
-                    ['route' => 'admin.bnpl.settlements',    'icon' => 'calendar-clock', 'label' => 'تسویه اقساطی', 'match' => 'admin.bnpl.settlements', 'badge' => null],
-                    ['route' => 'admin.bnpl.settings',       'icon' => 'sliders',        'label' => 'تنظیمات اقساط', 'match' => 'admin.bnpl.settings', 'badge' => null],
-                    ['route' => 'admin.plans',               'icon' => 'crown',       'label' => 'پلن‌های اشتراک', 'match' => 'admin.plans',      'badge' => null],
-                    ['route' => 'admin.bump.plans',          'icon' => 'rocket',      'label' => 'طرح‌های نردبان', 'match' => 'admin.bump.plans', 'badge' => null],
-                    ['route' => 'admin.subscriptions',       'icon' => 'timer',       'label' => 'اشتراک فروشندگان', 'match' => 'admin.subscriptions', 'badge' => null],
-                    ['route' => 'admin.finance',             'icon' => 'file-text',   'label' => 'گزارش مالی', 'match' => 'admin.finance',       'badge' => null],
-                    ['route' => 'admin.settlements',         'icon' => 'trending-up', 'label' => 'تسویه‌ها',   'match' => 'admin.settlements',   'badge' => null],
-                    ['route' => 'admin.withdrawals',         'icon' => 'wallet',      'label' => 'برداشت‌ها',  'match' => 'admin.withdrawals',   'badge' => $pendingWithdrawals],
-                    ['route' => 'admin.locations',           'icon' => 'map-pin',     'label' => 'استان و شهر','match' => 'admin.locations',     'badge' => null],
-                    ['route' => 'admin.users.sellers',       'icon' => 'users',       'label' => 'فروشندگان',  'match' => 'admin.users.sellers', 'badge' => $pendingSellers],
-                    ['route' => 'admin.users.customers',     'icon' => 'user',        'label' => 'مشتریان',    'match' => 'admin.users.customers','badge' => null],
-                    ['route' => 'admin.terms',               'icon' => 'file-text',   'label' => 'قوانین',     'match' => 'admin.terms',          'badge' => null],
-                    ['route' => 'admin.faqs',                'icon' => 'info',        'label' => 'سوالات متداول','match' => 'admin.faqs',        'badge' => null],
-                    ['route' => 'admin.activity',            'icon' => 'clock',       'label' => 'فعالیت‌های اخیر', 'match' => 'admin.activity',  'badge' => null],
-                    ['route' => 'admin.backups',             'icon' => 'database',    'label' => 'پشتیبان‌گیری', 'match' => 'admin.backups',       'badge' => null],
                 ], fn ($item) => $can($item['route'])));
+
+                // ── v0.57.0 — menu CATEGORIZATION (درخواست صاحب سایت: «منوهای
+                //    پنل مدیریت را دسته‌بندی کن و موارد مربوط به هم را در کنار
+                //    هم قرار بده») — related pages now live inside collapsible
+                //    groups; the layout script below keeps opening the parent
+                //    group of the active link on every navigation.
+                $navGroups = array_values(array_filter([
+                    [
+                        'id' => 'catalog', 'icon' => 'store', 'title' => 'فروشگاه و محصولات',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.shops',      'icon' => 'store',   'label' => 'فروشگاه‌ها',  'match' => 'admin.shops',       'badge' => null],
+                            ['route' => 'admin.categories', 'icon' => 'layers',  'label' => 'دسته‌بندی‌ها', 'match' => 'admin.categories',  'badge' => null],
+                            ['route' => 'admin.products',   'icon' => 'package', 'label' => 'محصولات',    'match' => 'admin.products',    'badge' => null],
+                            ['route' => 'admin.discounts',  'icon' => 'tag',     'label' => 'کدهای تخفیف', 'match' => 'admin.discounts',   'badge' => null],
+                            ['route' => 'admin.stories',    'icon' => 'zap',     'label' => 'استوری‌ها',   'match' => 'admin.stories',     'badge' => $pendingStories],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                    [
+                        'id' => 'orders', 'icon' => 'bag', 'title' => 'سفارش‌ها و پشتیبانی',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.orders',  'icon' => 'bag',     'label' => 'سفارش‌ها',      'match' => 'admin.orders.*',  'badge' => $pendingOrders],
+                            ['route' => 'admin.tickets', 'icon' => 'headset', 'label' => 'تیکت پشتیبانی', 'match' => 'admin.tickets.*', 'badge' => $openTickets],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                    [
+                        'id' => 'finance', 'icon' => 'coins', 'title' => 'مالی و تسویه',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.income',       'icon' => 'coins',       'label' => 'درآمد',            'match' => 'admin.income',       'badge' => null],
+                            ['route' => 'admin.finance',      'icon' => 'file-text',   'label' => 'گزارش مالی',       'match' => 'admin.finance',      'badge' => null],
+                            ['route' => 'admin.settlements',  'icon' => 'trending-up', 'label' => 'تسویه‌ها',         'match' => 'admin.settlements',  'badge' => null],
+                            ['route' => 'admin.withdrawals',  'icon' => 'wallet',      'label' => 'برداشت‌ها',        'match' => 'admin.withdrawals',  'badge' => $pendingWithdrawals],
+                            ['route' => 'admin.payment.logs', 'icon' => 'list',        'label' => 'تراکنش‌های بانکی', 'match' => 'admin.payment.logs', 'badge' => null],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                    [
+                        'id' => 'subs', 'icon' => 'crown', 'title' => 'اشتراک و ارتقا',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.plans',            'icon' => 'crown',          'label' => 'پلن‌های اشتراک',   'match' => 'admin.plans',            'badge' => null],
+                            ['route' => 'admin.bump.plans',       'icon' => 'rocket',         'label' => 'طرح‌های نردبان',   'match' => 'admin.bump.plans',       'badge' => null],
+                            ['route' => 'admin.subscriptions',    'icon' => 'timer',          'label' => 'اشتراک فروشندگان', 'match' => 'admin.subscriptions',    'badge' => null],
+                            ['route' => 'admin.bnpl.settlements', 'icon' => 'calendar-clock', 'label' => 'تسویه اقساطی',     'match' => 'admin.bnpl.settlements', 'badge' => null],
+                            ['route' => 'admin.bnpl.settings',    'icon' => 'sliders',        'label' => 'تنظیمات اقساط',    'match' => 'admin.bnpl.settings',    'badge' => null],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                    [
+                        'id' => 'content', 'icon' => 'layout-grid', 'title' => 'محتوای عمومی سایت',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.slider',   'icon' => 'image',      'label' => 'اسلایدر اصلی',  'match' => 'admin.slider',   'badge' => null],
+                            ['route' => 'admin.banners',  'icon' => 'layout-grid','label' => 'بنرها',         'match' => 'admin.banners',  'badge' => null],
+                            ['route' => 'admin.features', 'icon' => 'sparkles',   'label' => 'امکانات',       'match' => 'admin.features', 'badge' => null],
+                            ['route' => 'admin.terms',    'icon' => 'file-text',  'label' => 'قوانین',        'match' => 'admin.terms',    'badge' => null],
+                            ['route' => 'admin.faqs',     'icon' => 'info',       'label' => 'سوالات متداول', 'match' => 'admin.faqs',     'badge' => null],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                    [
+                        'id' => 'users', 'icon' => 'users', 'title' => 'کاربران',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.users.sellers',   'icon' => 'users', 'label' => 'فروشندگان',  'match' => 'admin.users.sellers',   'badge' => $pendingSellers],
+                            ['route' => 'admin.users.customers', 'icon' => 'user',  'label' => 'مشتریان',    'match' => 'admin.users.customers', 'badge' => null],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                    [
+                        'id' => 'system', 'icon' => 'database', 'title' => 'سیستم',
+                        'items' => array_values(array_filter([
+                            ['route' => 'admin.locations', 'icon' => 'map-pin',  'label' => 'استان و شهر',    'match' => 'admin.locations', 'badge' => null],
+                            ['route' => 'admin.activity',  'icon' => 'clock',    'label' => 'فعالیت‌های اخیر', 'match' => 'admin.activity',  'badge' => null],
+                            ['route' => 'admin.backups',   'icon' => 'database', 'label' => 'پشتیبان‌گیری',   'match' => 'admin.backups',   'badge' => null],
+                        ], fn ($item) => $can($item['route']))),
+                    ],
+                ], fn ($group) => $group['items'] !== []));
 
                 // ── مدیران group (لیست مدیران + نقش‌ها) ──
                 $managersItems = array_values(array_filter([
@@ -161,6 +205,46 @@
                         </span>
                     @endif
                 </a>
+            @endforeach
+
+            {{-- v0.57.0 — categorized groups: related pages share one collapsible
+                 section; the active child's group opens automatically on every
+                 navigation (syncAdminNav below handles wire:navigate + restore). --}}
+            @foreach ($navGroups as $group)
+                @php
+                    $groupOpen = collect($group['items'])->contains(fn ($i) => request()->routeIs($i['match']));
+                @endphp
+                <div x-data="{ open: {{ $groupOpen ? 'true' : 'false' }} }" class="pt-5">
+                    <button type="button" x-on:click="open = !open"
+                            data-active="{{ $groupOpen ? '1' : '0' }}"
+                            class="admin-nav-item flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm transition"
+                            :aria-expanded="open" aria-controls="admin-group-{{ $group['id'] }}-menu">
+                        <span class="flex items-center gap-2.5">
+                            <x-icon name="{{ $group['icon'] }}" class="admin-nav-icon size-4.5" />
+                            {{ $group['title'] }}
+                        </span>
+                        <x-icon name="chevron-down" class="admin-nav-icon size-3.5 transition-transform duration-300" x-bind:class="open ? 'rotate-180' : ''" />
+                    </button>
+
+                    <div id="admin-group-{{ $group['id'] }}-menu" x-show="open" x-transition:enter="transition duration-200 ease-out" x-transition:enter-start="-translate-y-1 opacity-0" x-transition:enter-end="translate-y-0 opacity-100" x-cloak class="mt-1 space-y-0.5 border-e-2 border-slate-100 pe-1 dark:border-slate-800">
+                        @foreach ($group['items'] as $item)
+                            @php $isActive = request()->routeIs($item['match']); @endphp
+                            <a href="{{ route($item['route']) }}" wire:navigate data-close-sidebar
+                               data-active="{{ $isActive ? '1' : '0' }}"
+                               class="admin-nav-sub admin-nav-sub--primary ms-4 flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[12.5px] transition">
+                                <span class="flex items-center gap-2">
+                                    <x-icon name="{{ $item['icon'] }}" class="admin-nav-icon size-3.5" />
+                                    {{ $item['label'] }}
+                                </span>
+                                @if (($item['badge'] ?? null) > 0)
+                                    <span class="admin-nav-badge rounded-md px-1.5 py-0.5 text-[10px] font-bold">
+                                        {{ \App\Support\Fmt::fa($item['badge']) }}
+                                    </span>
+                                @endif
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
             @endforeach
 
             @php

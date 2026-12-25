@@ -91,7 +91,11 @@ class ShopsSettings extends Component
         $this->commissionValue = (string) (int) Setting::get('shops.commission_value', 0);
         $this->commissionCeilingEnabled = (bool) Setting::get('shops.commission_ceiling_enabled', false);
         $this->commissionCeiling = (string) (int) Setting::get('shops.commission_ceiling', 0);
-        $this->bumpEnabled = (bool) Setting::get('shops.bump_enabled', 'shops.intro_offer_enabled', 'shops.loyalty_enabled', false);
+        // v0.57.0 fix — this line previously read Setting::get('shops.bump_enabled',
+        // 'shops.intro_offer_enabled', …) — a 4-arg call whose 2nd arg (the
+        // DEFAULT) was the literal string 'shops.intro_offer_enabled', so a
+        // missing key made bumpEnabled truthy regardless of the real toggle.
+        $this->bumpEnabled = (bool) Setting::get('shops.bump_enabled', false);
         $this->introOfferEnabled = (bool) Setting::get('shops.intro_offer_enabled', false);
         $this->introDays = (string) (int) Setting::get('shops.intro_days', 90);
         $this->introSlots = (string) (int) Setting::get('shops.intro_slots', 100);

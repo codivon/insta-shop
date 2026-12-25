@@ -6,6 +6,7 @@ use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Plan;
 use App\Models\SellerSubscription;
+use App\Models\Setting;
 use App\Support\ActivityLogger;
 use App\Support\Fmt;
 use Livewire\Attributes\Layout;
@@ -17,6 +18,15 @@ use Livewire\Component;
  * commission rate (null = «طبق نرخ سراسری»). Deactivation is the safe
  * retirement path — hard delete is refused once subscriptions exist so
  * the sellers' history always keeps its plan title.
+ *
+ * v0.57.0 — «این موارد را در پلن‌های اشتراک هم اضافه کن که مشخص کنیم
+ * این اشتراکی که وارد کردیم چی هست»: every plan now declares its KIND
+ * (عادی / دورهٔ معرفی / آزمایشی / رایگان — the kind steers which plan
+ * carries each welcome campaign) and may carry per-plan resource caps
+ * (SMS daily + storage MB) that FreeTier enforces over the global
+ * free-tier defaults. The page also shows the LIVE status of the
+ * «دورهٔ معرفی مالونا» campaign (quota counter «x از y» + fallback
+ * trial) so the owner sees exactly what new sellers receive.
  */
 #[Layout('layouts.admin-slot')]
 class PlansPage extends Component
@@ -44,6 +54,12 @@ class PlansPage extends Component
     public string $commissionType = ''; // '' | percent | fixed
 
     public string $commissionValue = '0';
+
+    public string $kind = Plan::KIND_REGULAR; // v0.57.0 — این پلن چیست؟
+
+    public string $smsLimit = ''; // v0.57.0 — '' = طبق قواعد سراسری
+
+    public string $storageMb = ''; // v0.57.0 — '' = طبق قواعد سراسری
 
     public string $boostLevel = '0'; // 0 = بدون اولویت | 1 = عادی | 2 = ویژه
 
@@ -73,6 +89,9 @@ class PlansPage extends Component
             $this->price = (string) $plan->price;
             $this->commissionType = $plan->hasCommissionOverride() ? (string) $plan->commission_type : '';
             $this->commissionValue = (string) ($plan->commission_value ?? 0);
+            $this->kind = (string) ($plan->kind ?? Plan::KIND_REGULAR);
+            $this->smsLimit = $plan->sms_daily_limit !== null ? (string) $plan->sms_daily_limit : '';
+            $this->storageMb = $plan->storage_mb !== null ? (string) $plan->storage_mb : '';
             $this->boostLevel = (string) $plan->boost_level;
             $this->oneTime = $plan->isOneTime();
             $this->isActive = $plan->is_active;
@@ -144,12 +163,15 @@ class PlansPage extends Component
 
         $payload = [
             'title' => trim($this->title),
+            'kind' => $this->kind,
             'tagline' => trim($this->tagline) !== '' ? trim($this->tagline) : null,
             'features' => $features !== [] ? $features : null,
             'duration_days' => (int) $this->durationDays,
             'price' => (int) $this->price,
             'commission_type' => $this->commissionType !== '' ? $this->commissionType : null,
             'commission_value' => $this->commissionType !== '' ? (int) $this->commissionValue : null,
+            'sms_daily_limit' => trim($this->smsLimit) !== '' ? max(0, (int) $this->smsLimit) : null,
+            'storage_mb' => trim($this->storageMb) !== '' ? max(0, (int) $this->storageMb) : null,
             'boost_level' => (int) $this->boostLevel,
             'one_time' => $this->oneTime,
             'is_active' => $this->isActive,
@@ -182,6 +204,9 @@ class PlansPage extends Component
         $this->price = '0';
         $this->commissionType = '';
         $this->commissionValue = '0';
+        $this->kind = Plan::KIND_REGULAR;
+        $this->smsLimit = '';
+        $this->storageMb = '';
         $this->boostLevel = '0';
         $this->oneTime = false;
         $this->isActive = true;
@@ -204,6 +229,9 @@ class PlansPage extends Component
                 'min:0',
                 $this->commissionType === 'percent' ? 'max:100' : 'max:999999999999',
             ],
+            'kind' => ['required', 'in:'.implode(',', array_keys(Plan::kindOptions()))],
+            'smsLimit' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'storageMb' => ['nullable', 'integer', 'min:0', 'max:1024000'],
             'boostLevel' => ['required', 'integer', 'in:0,1,2'],
             'oneTime' => ['boolean'],
             'isActive' => ['boolean'],
@@ -231,6 +259,13 @@ class PlansPage extends Component
     {
         $plans = Plan::query()->orderBy('sort')->orderBy('id')->get();
 
+        // v0.57.0 — live «دورهٔ معرفی مالونا» status for the plans page:
+        // the owner sees the quota counter (۱ از ۱۰۰), days and the
+        // automatic 14-day fallback trial exactly as new sellers get them.
+        $introGranted = SellerSubscription::query()
+            ->where('campaign', SellerSubscription::CAMPAIGN_INTRO)
+            ->count();
+
         return view('livewire.admin.plans-page', [
             'plans' => $plans,
             'subscriptionCounts' => SellerSubscription::query()
@@ -240,6 +275,15 @@ class PlansPage extends Component
             'activeSubs' => SellerSubscription::query()->where('ends_at', '>', now())->count(),
             'subsRevenue' => (int) SellerSubscription::query()->where('price_paid', '>', 0)->sum('price_paid'),
             'boostOptions' => Plan::boostOptions(),
+            'kindOptions' => Plan::kindOptions(),
+            'introStatus' => [
+                'enabled' => (bool) Setting::get('shops.intro_offer_enabled', false),
+                'days' => (int) Setting::get('shops.intro_days', 90),
+                'slots' => max(0, (int) Setting::get('shops.intro_slots', 100)),
+                'granted' => $introGranted,
+                'trialDays' => (int) Setting::get('shops.trial_days', 0),
+                'carrierTitle' => (Plan::introCarrier() ?? Plan::freeCarrier())?->title,
+            ],
             'formPlan' => $this->editingId !== null && $this->formOpen ? Plan::query()->find($this->editingId) : null,
         ])->title('پلن‌های اشتراک')
             ->layout('layouts.admin-slot', ['breadcrumb' => 'مدیریت کل — پلن‌های اشتراک']);

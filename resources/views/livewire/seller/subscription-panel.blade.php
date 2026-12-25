@@ -69,6 +69,60 @@
     <span class="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ \App\Support\Fmt::money($walletBalance) }}</span>
 </div>
 
+{{-- ───────── v0.57.0 — سقف منابع پلن شما (پیامک روزانه + فضای ذخیره‌سازی) ───────── --}}
+@if ($usage)
+    <div class="mt-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-3.5 dark:border-sky-900 dark:bg-sky-950/20">
+        <div class="flex items-center gap-2 text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
+            <x-icon name="gauge" class="size-4" />
+            سقف منابع پلن شما
+        </div>
+        <div class="mt-2 grid grid-cols-2 gap-2">
+            @if ($usage['sms_cap'] > 0)
+                <div class="rounded-xl bg-white/80 px-3 py-2 dark:bg-slate-900/60">
+                    <div class="text-[10px] font-bold text-slate-400">پیامک امروز</div>
+                    <div class="mt-0.5 text-xs font-black text-slate-700 dark:text-slate-200">{{ \App\Support\Fmt::toFa($usage['sms_used']) }} از {{ \App\Support\Fmt::toFa($usage['sms_cap']) }}</div>
+                    <div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div class="h-full rounded-full bg-sky-500" style="width: {{ min(100, round($usage['sms_used'] / max(1, $usage['sms_cap']) * 100)) }}%;"></div>
+                    </div>
+                </div>
+            @endif
+            @if ($usage['storage_cap_mb'] > 0)
+                <div class="rounded-xl bg-white/80 px-3 py-2 dark:bg-slate-900/60">
+                    <div class="text-[10px] font-bold text-slate-400">فضای ذخیره‌سازی</div>
+                    <div class="mt-0.5 text-xs font-black text-slate-700 dark:text-slate-200">{{ \App\Support\Fmt::toFa($usage['storage_used_mb']) }} از {{ \App\Support\Fmt::toFa($usage['storage_cap_mb']) }} مگابایت</div>
+                    <div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div class="h-full rounded-full bg-sky-500" style="width: {{ min(100, round($usage['storage_used_mb'] / max(1, $usage['storage_cap_mb']) * 100)) }}%;"></div>
+                    </div>
+                </div>
+            @endif
+        </div>
+        @if ($usage['sms_cap'] > 0)
+            <p class="mt-2 text-[9.5px] leading-5 text-slate-400">پیامک‌های فراتر از سقف روزانه فقط ثبت می‌شوند و ارسال نمی‌گردند؛ کد ورود (OTP) همیشه بدون سقف ارسال می‌شود.</p>
+        @endif
+    </div>
+@endif
+
+{{-- ───────── v0.57.0 — تخفیف وفاداری تمدید ───────── --}}
+@if ($loyalty)
+    <div class="mt-3 flex items-center gap-2.5 rounded-2xl border border-fuchsia-200 bg-fuchsia-50/60 px-3.5 py-3 dark:border-fuchsia-900 dark:bg-fuchsia-950/20">
+        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-950/60 dark:text-fuchsia-300">
+            <x-icon name="heart" class="size-4.5" />
+        </span>
+        <div class="min-w-0 flex-1">
+            @if ($loyalty['eligible'])
+                <div class="text-[11.5px] font-extrabold text-fuchsia-700 dark:text-fuchsia-300">تمدید بعدی شما ٪{{ \App\Support\Fmt::toFa($loyalty['percent']) }} تخفیف خودکار دارد 🎉</div>
+                <div class="mt-0.5 text-[9.5px] text-slate-400">به‌خاطر {{ \App\Support\Fmt::toFa($loyalty['past']) }} تمدید واقعی از کیف پول — وفاداری شما هدیهٔ مالوناست.</div>
+            @else
+                <div class="text-[11.5px] font-extrabold text-slate-700 dark:text-slate-200">{{ \App\Support\Fmt::toFa($loyalty['remaining']) }} تمدید دیگر تا ٪{{ \App\Support\Fmt::toFa($loyalty['percent']) }} تخفیف خودکار</div>
+                <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-full rounded-full bg-fuchsia-500" style="width: {{ min(100, round($loyalty['past'] / max(1, $loyalty['min_renewals']) * 100)) }}%;"></div>
+                </div>
+                <div class="mt-1 text-[9.5px] text-slate-400">فقط خرید از کیف پول شمرده می‌شود — {{ \App\Support\Fmt::toFa($loyalty['past']) }} از {{ \App\Support\Fmt::toFa($loyalty['min_renewals']) }} تمدید.</div>
+            @endif
+        </div>
+    </div>
+@endif
+
 {{-- ───────── plans grid ───────── --}}
 <h2 class="mt-5 mb-2 flex items-center gap-2 text-xs font-extrabold text-slate-500 dark:text-slate-400">
     <x-icon name="sparkles" class="size-4 text-amber-500" />
@@ -85,6 +139,9 @@
             <div>
                 <div class="flex items-center gap-2 text-sm font-extrabold">
                     {{ $plan->title }}
+                    @if ($plan->kind !== 'regular')
+                        <span class="rounded-full bg-primary-100 px-2 py-0.5 text-[9px] font-black text-primary-600 dark:bg-primary-950/60 dark:text-primary-300">{{ $plan->kindLabel() }}</span>
+                    @endif
                     @if ($isCurrentActive)
                         <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-black text-white">پلن فعلی شما</span>
                     @endif
@@ -106,6 +163,12 @@
                 <x-icon name="circle-check" class="size-3.5 shrink-0 text-emerald-500" />
                 {{ $plan->commissionLabel() }}
             </li>
+            @foreach ($plan->capsChips() as $chip)
+                <li class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <x-icon name="circle-check" class="size-3.5 shrink-0 text-emerald-500" />
+                    {{ $chip }}
+                </li>
+            @endforeach
             @foreach ($plan->features ?? [] as $feature)
                 <li class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     <x-icon name="circle-check" class="size-3.5 shrink-0 text-emerald-500" />

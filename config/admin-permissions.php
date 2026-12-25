@@ -72,11 +72,13 @@ return [
 
         // v0.56.0 — public content: the /terms legal document and the FAQ
         // rows are DB-driven and editable from dedicated panel pages.
+        // v0.57.0 — the /features catalog joined (groups + items CRUD).
         'content' => [
             'label' => 'محتوای عمومی سایت',
             'permissions' => [
                 'admin.terms' => 'مدیریت قوانین و مقررات (ویرایش هر بخش صفحهٔ /terms + اطلاعات مالک)',
                 'admin.faqs' => 'مدیریت سوالات متداول (اضافه/ویرایش/حذف/جابه‌جایی + نمایش در صفحهٔ اصلی)',
+                'admin.features' => 'مدیریت صفحهٔ امکانات (گروه‌ها و امکان‌های صفحهٔ /features + وضعیت نمایش)',
             ],
         ],
 

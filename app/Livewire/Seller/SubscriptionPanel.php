@@ -4,8 +4,11 @@ namespace App\Livewire\Seller;
 
 use App\Models\Plan;
 use App\Models\SellerSubscription;
+use App\Models\Setting;
+use App\Models\Shop;
 use App\Models\Wallet;
 use App\Support\Fmt;
+use App\Support\FreeTier;
 use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
@@ -84,12 +87,40 @@ class SubscriptionPanel extends Component
             ->whereNotNull('plan_id')
             ->pluck('plan_id');
 
+        // v0.57.0 — seller-visible resource caps: SMS sent today vs the cap
+        // and storage used vs the cap (null = no cap applies to this seller).
+        $shop = Shop::query()->where('seller_id', $seller->id)->first();
+        $usage = FreeTier::usageStatus($seller, $shop);
+
+        // v0.57.0 — loyalty visibility («تمدید بعدی ٪ تخفیف می‌گیرید»):
+        // progress toward the next-renewal auto-discount, wallet purchases only.
+        $loyaltyEnabled = (bool) Setting::get('shops.loyalty_enabled', false);
+        $loyalty = null;
+
+        if ($loyaltyEnabled) {
+            $minRenewals = max(1, (int) Setting::get('shops.loyalty_min_renewals', 2));
+            $percent = min(90, max(1, (int) Setting::get('shops.loyalty_percent', 10)));
+            $pastPurchases = SellerSubscription::query()
+                ->where('seller_id', $this->sellerId)
+                ->where('source', SellerSubscription::SOURCE_WALLET)
+                ->count();
+            $loyalty = [
+                'min_renewals' => $minRenewals,
+                'percent' => $percent,
+                'past' => $pastPurchases,
+                'eligible' => $pastPurchases >= $minRenewals,
+                'remaining' => max(0, $minRenewals - $pastPurchases),
+            ];
+        }
+
         return view('livewire.seller.subscription-panel', [
             'active' => $active,
             'history' => $history,
             'plans' => Plan::sellable(),
             'ownedPlanIds' => $ownedPlanIds,
             'walletBalance' => (int) $wallet->balance,
+            'usage' => $usage,
+            'loyalty' => $loyalty,
             'commissionLabel' => $commissionType === 'fixed'
                 ? Fmt::money($commissionValue).' ثابت به‌ازای هر سفارش'
                 : Fmt::toFa($commissionValue).'٪ از فروش هر سفارش',

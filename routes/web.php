@@ -31,6 +31,7 @@ use App\Livewire\Admin\Developer\DeveloperSettings;
 use App\Livewire\Admin\Developer\SystemLogs;
 use App\Livewire\Admin\DiscountsIndex;
 use App\Livewire\Admin\FaqManager;
+use App\Livewire\Admin\FeaturesManager;
 use App\Livewire\Admin\FinancePage;
 use App\Livewire\Admin\GrowthDashboard;
 use App\Livewire\Admin\IncomePage;
@@ -241,6 +242,9 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
         // ── Public content managers (v0.56.0): /terms sections + FAQ rows ──
         Route::get('/terms', TermsManager::class)->name('terms');
         Route::get('/faqs', FaqManager::class)->name('faqs');
+
+        // ── Features catalog (v0.57.0 — groups + items of the /features page) ──
+        Route::get('/features', FeaturesManager::class)->name('features');
 
         // ── Activity trail (فعالیت‌های اخیر — audit log) ──
         Route::get('/activity', ActivityPage::class)->name('activity');

@@ -12,8 +12,11 @@
 @php
     $ipAppName = \App\Support\Theme::resolve()['app_name'];
 
-    /* ── the complete capability map (v0.56.0) ── */
-    $groups = [
+    /* ── v0.57.0 — the catalog is DB-driven (managed from /admin/features);
+         this hardcoded map stays ONLY as the fallback for a database where
+         the feature_groups migration has not run (or the owner emptied it).
+         Shape is identical to FeatureGroup::publicGroups(). ── */
+    $groups = ! empty($dbGroups) ? $dbGroups : [
         [
             'icon' => 'store', 'title' => 'ساخت و مدیریت فروشگاه',
             'desc' => 'هر چیزی که برای راه‌اندازی و شناسنامهٔ برند شما لازم است.',
