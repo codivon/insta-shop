@@ -214,7 +214,7 @@
                 @php
                     $groupOpen = collect($group['items'])->contains(fn ($i) => request()->routeIs($i['match']));
                 @endphp
-                <div x-data="{ open: {{ $groupOpen ? 'true' : 'false' }} }" class="pt-5">
+                <div x-data="{ open: {{ $groupOpen ? 'true' : 'false' }} }">
                     <button type="button" x-on:click="open = !open"
                             data-active="{{ $groupOpen ? '1' : '0' }}"
                             class="admin-nav-item flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm transition"
@@ -254,7 +254,7 @@
 
             {{-- managers group (collapsible) — لیست مدیران + نقش‌ها --}}
             @if ($showManagers)
-            <div x-data="{ open: {{ $managersOpen ? 'true' : 'false' }} }" class="pt-5">
+            <div x-data="{ open: {{ $managersOpen ? 'true' : 'false' }} }">
                 <button type="button" x-on:click="open = !open"
                         data-active="{{ $managersOpen ? '1' : '0' }}"
                         class="admin-nav-item flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm transition"
@@ -291,7 +291,7 @@
             @endphp
 
             @if ($showMarket)
-            <div x-data="{ open: {{ $marketOpen ? 'true' : 'false' }} }" class="pt-5">
+            <div x-data="{ open: {{ $marketOpen ? 'true' : 'false' }} }">
                 <button type="button" x-on:click="open = !open"
                         data-active="{{ $marketOpen ? '1' : '0' }}"
                         class="admin-nav-item flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm transition"

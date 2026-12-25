@@ -40,7 +40,7 @@
                 <div>
                     <h1 class="text-base font-black">مرکز پیامک</h1>
                     <p class="mt-1 max-w-2xl text-[11px] leading-6 text-slate-500 dark:text-slate-400">
-                        متن پیامک‌های خودکار سیستم — محتوای هر رویداد از قبل آماده شده است؛ با «ویرایش» می‌توانید متن را تغییر دهید و با «تست» بدون ارسال واقعی آن را چک کنید. اگر پرووایدر شما پترن‌محور است (مثل کاوه‌نگار Verify یا پترن فراز)، در پنل پیامک قالب را با همین متغیرها بسازید و کد پترن را در ویرایش وارد کنید تا ارسال از پنل موفقیت‌آمیز شود. با غیرفعال‌کردن هر قالب، آن رویداد دیگر پیامک نمی‌فرستد.
+                        متن پیامک‌های خودکار سیستم — هر رویدادی که پیامک دارد این‌جا قالب و کد پترن مخصوص خودش را دارد و هیچ پیامکی از بیرونِ این بخش ارسال نمی‌شود. چون همهٔ پرووایدرها فقط با پترن ارسال می‌کنند («ارسال پیامک بدون پترن امکان‌پذیر نیست»)، برای هر قالب در پنل پرووایدر یک پترن با همین متغیرها بسازید و کدش را در «ویرایش» وارد کنید — بدون کد پترن، ارسال واقعی انجام نمی‌شود. اسم سایت ({app_name} — از تنظیمات عمومی) به‌طور خودکار در پایان هر متن می‌آید؛ غیرفعال‌کردن هر قالب هم ارسال آن رویداد را کامل متوقف می‌کند.
                     </p>
                 </div>
             </div>
@@ -109,14 +109,24 @@
                     </p>
                 </div>
 
-                {{-- variable chips --}}
-                @if (count($tpl->variables ?? []) > 0)
-                    <div class="mt-3 flex flex-wrap gap-1.5">
-                        @foreach ($tpl->variables as $var)
-                            <code class="rounded-md border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-[9px] font-bold text-primary-600 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300" dir="ltr">{ {{ $var }} }</code>
-                        @endforeach
-                    </div>
-                @endif
+                {{-- variable chips + pattern state --}}
+                <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                    @foreach ($tpl->variables ?? [] as $var)
+                        <code class="rounded-md border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-[9px] font-bold text-primary-600 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300" dir="ltr">{ {{ $var }} }</code>
+                    @endforeach
+
+                    @if ((string) ($tpl->pattern_code ?? '') !== '')
+                        <span class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" title="کد پترن ثبت شده است">
+                            <x-icon name="circle-check" class="size-3" />
+                            پترن: <span dir="ltr">{{ $tpl->pattern_code }}</span>
+                        </span>
+                    @else
+                        <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-600 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300" title="بدون کد پترن، پرووایدر واقعی این پیامک را ارسال نمی‌کند — از «ویرایش» وارد کنید">
+                            <x-icon name="alert" class="size-3" />
+                            بدون کد پترن
+                        </span>
+                    @endif
+                </div>
 
                 {{-- footer --}}
                 <div class="mt-4 flex items-center justify-between gap-2 border-t border-dashed border-slate-200 pt-3.5 dark:border-slate-700">
@@ -175,10 +185,13 @@
                                 <td class="max-w-72 px-3 py-3 text-[11px] text-slate-500"><span class="line-clamp-1" dir="auto">{{ $log->message }}</span></td>
                                 <td class="px-3 py-3 text-[10px] text-slate-400">{{ \App\Support\JDate::dateTime($log->created_at) }}</td>
                                 <td class="px-5 py-3">
-                                    <span class="rounded-full px-2.5 py-1 text-[10px] font-bold {{ $log->status === 'sent'
-                                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
-                                        : 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400' }}">
-                                        {{ $log->status === 'sent' ? 'ارسال شد' : 'ناموفق' }}
+                                    @php $statusMeta = match ($log->status) {
+                                        'sent' => ['ارسال شد', 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'],
+                                        'skipped' => ['متوقف شد', 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'],
+                                        default => ['ناموفق', 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'],
+                                    }; @endphp
+                                    <span class="rounded-full px-2.5 py-1 text-[10px] font-bold {{ $statusMeta[1] }}" @if ($log->status === 'skipped' && $log->error) title="{{ $log->error }}" @endif>
+                                        {{ $statusMeta[0] }}
                                     </span>
                                 </td>
                             </tr>
@@ -226,12 +239,12 @@
 
                 {{-- pattern code --}}
                 <div class="rounded-2xl border border-dashed border-primary-300 bg-primary-50/50 p-4 dark:border-primary-800 dark:bg-primary-950/30">
-                    <p class="text-[11px] font-extrabold text-primary-700 dark:text-primary-300">کد قرار گرفتن در پنل پیامک (الزامی برای پرووایدرهای پترن‌محور — پیش‌فرض خالی است)</p>
+                    <p class="text-[11px] font-extrabold text-primary-700 dark:text-primary-300">کد قرار گرفتن در پنل پیامک (الزامی — همهٔ پرووایدرها فقط با پترن ارسال می‌کنند)</p>
                     <input type="text" wire:model="editPattern" dir="ltr" placeholder="مثال: orderPaidNotify"
                            class="mt-2.5 w-full rounded-xl border border-primary-200 bg-white px-3 py-2.5 text-xs shadow-sm focus:border-primary-500 focus:outline-none dark:border-primary-800 dark:bg-slate-900">
                     @error('editPattern') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
                     <p class="mt-2 text-[10px] leading-5 text-slate-500 dark:text-slate-400">
-                        کد/نام قالب تعریف‌شده در پنل پیامک (مثل Verify Lookup کاوه‌نگار یا پترن فراز اس‌ام‌اس). متغیرهای قالب در پنل باید دقیقاً با متغیرهای پایین یکی باشد. اگر پرووایدر شما با «متن آزاد» ارسال می‌کند، این فیلد را خالی بگذارید (خروجی پیش‌فرض = خودکار).
+                        کد/نام پترنِ تعریف‌شده در پنل پرووایدر (Verify Lookup کاوه‌نگار، پترن فراز و آی‌پی‌پنل، BodyId ملی‌پیامک، TemplateId پیامک‌های فوری). متغیرهای پترن در پنل باید دقیقاً با چیپ‌های پایین یکی باشد؛ تا وقتی این فیلد خالی است، ارسال واقعی این رویداد با پرووایدر انجام نمی‌شود (فقط تستِ لاگ کار می‌کند). این قالب را در پایان متنِ پترن هم نام سایت بیاورید.
                     </p>
                 </div>
 

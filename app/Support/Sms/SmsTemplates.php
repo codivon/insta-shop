@@ -11,8 +11,9 @@ use App\Support\SchemaReady;
  *
  * Resolves a template from the DB (cached), renders its body by swapping
  * {variables}, attaches the provider pattern code for pattern-based
- * drivers (Kavenegar Verify/Lookup, IPPanel patterns) and falls back to
- * the legacy sms/ blade views when the table has not been seeded yet.
+ * providers (کاوه‌نگار Verify/Lookup، آی‌پی‌پنل/فراز pattern، sms.ir
+ * UltraFast، ملی‌پیامک BaseServiceNumber) and falls back to the legacy
+ * sms/ blade views when the table has not been seeded yet.
  *
  *   $msg  = SmsTemplates::make('otp_login', $phone, ['code' => '123456', 'minutes' => 5], 'seller');
  *   $res  = app(SmsManager::class)->send($msg);
@@ -64,7 +65,13 @@ class SmsTemplates
 
     /* ─────────────────────────── rendering ─────────────────────── */
 
-    /** Swap {placeholders} — unknown ones stay untouched. */
+    /**
+     * Swap {placeholders} — unknown ones stay untouched.
+     *
+     * v0.58.0 — {app_name} is auto-resolved from theme.app_name (Mallona)
+     * even when a caller forgets to pass it, so the site name ALWAYS
+     * closes every text (owner requirement: brand at the end of the SMS).
+     */
     public static function render(?SmsTemplate $template, array $data): string
     {
         if ($template === null) {
@@ -74,7 +81,19 @@ class SmsTemplates
         $pairs = [];
 
         foreach ($template->variables ?? [] as $var) {
-            $pairs['{'.$var.'}'] = (string) ($data[$var] ?? '{'.$var.'}');
+            if (isset($data[$var])) {
+                $pairs['{'.$var.'}'] = (string) $data[$var];
+
+                continue;
+            }
+
+            if ($var === 'app_name') {
+                $pairs['{app_name}'] = (string) Setting::get('theme.app_name', 'Mallona');
+
+                continue;
+            }
+
+            $pairs['{'.$var.'}'] = '{'.$var.'}';
         }
 
         return strtr($template->body, $pairs);
@@ -117,7 +136,18 @@ class SmsTemplates
         // Audit anchor: which template produced this message.
         $message->templateKey = $key;
 
-        if ($template !== null && $template->enabled) {
+        // v0.58.0 — a DISABLED template stops the send completely (the
+        // «غیرفعال» toggle in قالب‌های پیامک means OFF for pattern
+        // providers too). The audit row is still written by SmsManager
+        // with status=skipped so the admin sees why nothing arrived.
+        if ($template !== null && ! $template->enabled) {
+            $message->text('');
+            $message->suppressed = true;
+
+            return $message;
+        }
+
+        if ($template !== null) {
             $message->text(self::render($template, $data));
 
             // v0.18.1 FIX: always carry the variable map along with the
@@ -129,21 +159,6 @@ class SmsTemplates
             if ((string) $template->pattern_code !== '') {
                 $message->template($template->pattern_code, $data);
             }
-
-            return $message;
-        }
-
-        // Disabled or missing → legacy view fallback (pre-seed installs).
-        if ($template !== null && ! $template->enabled) {
-            // Disabled templates suppress body-text output but keep the
-            // pattern path so pattern providers keep working if configured.
-            if ((string) $template->pattern_code !== '') {
-                $message->template($template->pattern_code, $data);
-
-                return $message;
-            }
-
-            $message->text('');
 
             return $message;
         }

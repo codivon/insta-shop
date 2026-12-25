@@ -4,7 +4,7 @@ namespace App\Support;
 
 use App\Models\Admin;
 use App\Models\Setting;
-use App\Support\Sms\SmsManager;
+use App\Support\Sms\SmsTemplates;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Session;
@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\Session;
  * in Developer Settings → امنیت → 2FA:
  *   email — the admin's registered e-mail (Laravel Mail)
  *   sms   — the «شماره تلفن مدیر» from security.two_factor.admin_phone
- *           via the platform SMS provider
+ *           through the «admin.two_factor» SMS template (مرکز پیامک،
+ *           pattern-based like every other provider send — v0.58.0)
  *   both  — simultaneously
  *
  * SECURITY: the code is stored in the session ONLY as an HMAC digest
@@ -127,14 +128,18 @@ class AdminTwoFactor
         }
 
         if (in_array($channel, ['sms', 'both'], true)) {
-            $result = app(SmsManager::class)->sendText(
+            // v0.58.0 — through the «قالب‌های پیامک» center like every other
+            // send: editable body, own pattern code, audit row + skipped
+            // status when the admin disabled the template.
+            $result = SmsTemplates::send(
+                'admin.two_factor',
                 $phone,
-                'کد ورود دومرحله‌ای: '.$code.' — اعتبار ۵ دقیقه',
+                ['code' => $code, 'minutes' => (string) self::CODE_TTL_MINUTES],
                 'admin',
             );
 
             if (! $result->ok) {
-                $errors[] = 'ارسال پیامک ناموفق بود.';
+                $errors[] = 'ارسال پیامک ناموفق بود: '.($result->error ?: 'خطای ناشناخته');
             }
         }
 

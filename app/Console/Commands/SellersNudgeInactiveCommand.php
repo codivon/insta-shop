@@ -58,10 +58,11 @@ class SellersNudgeInactiveCommand extends Command
 
             if ($seller->phone) {
                 try {
+                    // v0.58.0 — {app_url} dropped: the brand ({app_name})
+                    // closes the text (see SmsTemplateDefaults).
                     SmsTemplates::send('seller.inactive', $seller->phone, [
                         'days' => Fmt::fa($windowDays),
                         'instagram' => '@'.(string) $seller->instagram_username,
-                        'app_url' => rtrim(config('app.url'), '/').'/seller',
                     ], 'seller');
                 } catch (\Throwable) {
                     // SMS is best-effort — bell notification already sent

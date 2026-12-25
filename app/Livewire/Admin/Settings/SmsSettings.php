@@ -135,11 +135,12 @@ class SmsSettings extends Component
         $manager = app(SmsManager::class);
         $label = $this->driverList()->firstWhere('name', $this->driver)['label'] ?? $this->driver;
 
-        // Pattern-based providers (کاوه‌نگار، آی‌پی‌پنل، فراز، sms.ir) can
-        // only deliver through a registered panel pattern — a raw free-text
-        // test would always fail. Instead the real otp_login template is
-        // sent (with a throwaway code) so the test exercises the exact
-        // production path: credentials + pattern code + variables.
+        // v0.58.0 — EVERY real provider is pattern-only now (کاوه‌نگار،
+        // آی‌پی‌پنل، فراز، sms.ir، ملی‌پیامک): «ارسال پیامک بدون پترن
+        // امکان‌پذیر نیست». A raw free-text test would always fail, so the
+        // real otp_login template is sent (with a throwaway code) — the
+        // test exercises the exact production path: credentials + pattern
+        // code + variables. Only the test «log» driver accepts free text.
         $isPattern = $this->driver !== 'log' && $manager->has($this->driver) && $manager->driver($this->driver)->patternBased();
 
         if ($isPattern) {

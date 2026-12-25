@@ -11,6 +11,7 @@ use App\Support\IranCalendar;
 use App\Support\JDate;
 use App\Support\Payments\PaymentService;
 use App\Support\SellerNotifier;
+use App\Support\Sms\SmsTemplates;
 use App\Support\Wallet\WalletService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -471,6 +472,22 @@ class Order extends Model
                 'circle-check',
                 $this,
             );
+
+            // v0.58.0 — customer SMS «پرداخت موفق سفارش» through the
+            // «قالب‌های پیامک» center (own pattern code per template).
+            // Best-effort: the payment flow never breaks on a gateway SMS.
+            $customerPhone = (string) ($this->customer?->phone ?? '');
+
+            if ($customerPhone !== '') {
+                try {
+                    SmsTemplates::send('order.paid', $customerPhone, [
+                        'order_number' => Fmt::toFa(WalletService::orderCode($this)),
+                        'trace' => $receiptRef !== '' ? $receiptRef : '—',
+                    ], 'landing');
+                } catch (\Throwable $e) {
+                    logger()->warning('order.paid SMS failed: '.$e->getMessage());
+                }
+            }
 
             // v0.53.0 — funnel step 6 (milestone): «چند نفر اولین سفارش
             // موفق را دریافت می‌کنند؟» — once per seller ever.
@@ -990,6 +1007,22 @@ class Order extends Model
             'circle-x',
             $this,
         );
+
+        // v0.58.0 — customer SMS «لغو سفارش» through the «قالب‌های پیامک»
+        // center (best-effort, never throws — the refund path above is
+        // already settled).
+        $customerPhone = (string) ($this->customer?->phone ?? '');
+
+        if ($customerPhone !== '') {
+            try {
+                SmsTemplates::send('order.cancelled', $customerPhone, [
+                    'order_number' => Fmt::toFa(WalletService::orderCode($this)),
+                    'reason' => mb_substr($reason, 0, 120),
+                ], 'landing');
+            } catch (\Throwable $e) {
+                logger()->warning('order.cancelled SMS failed: '.$e->getMessage());
+            }
+        }
 
         return true;
     }

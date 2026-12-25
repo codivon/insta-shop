@@ -66,6 +66,23 @@ class SmsManager
     /** Send through the active driver + persist an sms_logs audit row. */
     public function send(SmsMessage $message, ?string $driverName = null): SmsResult
     {
+        // v0.58.0 — a DISABLED template stops the send entirely: no driver
+        // call, no cost. The audit row keeps the event visible («چرا پیامک
+        // نرسید؟») with a dedicated skipped status instead of a fake failure.
+        if ($message->suppressed) {
+            SmsLog::create([
+                'panel' => $message->panel,
+                'driver' => $this->activeDriverName(),
+                'phone' => $message->to,
+                'template' => $message->templateKey ?? $message->template,
+                'message' => '',
+                'status' => 'skipped',
+                'error' => 'قالب پیامک غیرفعال است — ارسال متوقف شد.',
+            ]);
+
+            return SmsResult::failure('قالب پیامک غیرفعال است — ارسال انجام نشد. برای فعال‌سازی به «قالب‌های پیامک» بروید.');
+        }
+
         // v0.53.0 — free-tier SMS cap: SMS to a free-tier seller's phone
         // beyond the daily cap is diverted to the LOG driver (audit stays,
         // cost disappears). OTP verification is never capped. The admin's
@@ -84,14 +101,16 @@ class SmsManager
         }
 
         /*
-         * SECURITY: when a REAL provider delivers an OTP, the audit row must
-         * not contain the live code — a database/log leak would otherwise
-         * expose usable one-time passwords. The test/log driver (local dev)
-         * keeps the full body so codes stay visible where they are sent.
+         * SECURITY: when a REAL provider delivers a one-time code (OTP login
+         * or the admin 2FA code), the audit row must not contain the live
+         * code — a database/log leak would otherwise expose usable
+         * passwords. The test/log driver (local dev) keeps the full body so
+         * codes stay visible where they are sent.
          */
         $body = $message->body();
 
-        if ($message->templateKey === 'otp_login' && $driver->name() !== 'log') {
+        if ($driver->name() !== 'log'
+            && in_array($message->templateKey, ['otp_login', 'admin.two_factor'], true)) {
             $body = (string) preg_replace('/\b\d{6}\b/', '●●●●●●', $body);
         }
 

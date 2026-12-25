@@ -13,20 +13,22 @@ use Illuminate\Support\Facades\Http;
 /**
  * MelliPayamak — ملی‌پیامک.
  *
- * v0.18.1 ported from the customer's proven implementation:
- * when the message carries a pattern/bodyId (from the SMS-template
- * registry) it goes through BaseServiceNumber (sendByBaseNumber —
- * ordered segments joined with «;»), otherwise it falls back to the
- * plain free-text SendSMS API.
+ * v0.18.1 ported from the customer's proven implementation: the message
+ * goes through BaseServiceNumber (sendByBaseNumber — ordered segments
+ * joined with «;») using the pattern BodyId stored in the SMS-template
+ * registry (مرکز پیامک).
+ *
+ * v0.58.0 — PATTERN-ONLY: the free-text SendSMS fallback was removed.
+ * «ارسال پیامک بدون پترن امکان‌پذیر نیست» — the panel does not deliver
+ * promotional/transactional free text, so a message without a BodyId
+ * now fails with a clear Persian error instead of silently hitting a
+ * dead endpoint.
  *
  * REST equivalents (no SDK dependency):
  *   - POST https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber
  *     (username, password, text, to, bodyId)
- *   - POST https://rest.payamak-panel.com/api/SendSMS/SendSMS
- *     (username, password, to, from, text, isFlash)
  *
- * Settings: sms.mellipayamak.username, sms.mellipayamak.password,
- *           sms.mellipayamak.sender (free-text only)
+ * Settings: sms.mellipayamak.username, sms.mellipayamak.password
  */
 class MelliPayamakDriver implements SmsDriver
 {
@@ -37,7 +39,7 @@ class MelliPayamakDriver implements SmsDriver
 
     public function label(): string
     {
-        return 'ملی‌پیامک (پترن BaseServiceNumber + متن آزاد)';
+        return 'ملی‌پیامک (پترن BaseServiceNumber)';
     }
 
     public function settingsFields(): array
@@ -45,20 +47,18 @@ class MelliPayamakDriver implements SmsDriver
         return [
             'username' => ['نام کاربری پنل', true],
             'password' => ['رمز عبور پنل', true],
-            'sender' => ['خط ارسال (فقط برای متن آزاد)', false],
         ];
     }
 
     public function patternBased(): bool
     {
-        return false;
+        return true;
     }
 
     public function send(SmsMessage $message): SmsResult
     {
         $username = (string) Setting::get('sms.mellipayamak.username', '');
         $password = (string) Setting::get('sms.mellipayamak.password', '');
-        $sender = (string) Setting::get('sms.mellipayamak.sender', '');
         $bodyId = (string) $message->template;
         $to = Phone::toLocal($message->to);
 
@@ -66,44 +66,29 @@ class MelliPayamakDriver implements SmsDriver
             return SmsResult::failure('تنظیمات ملی‌پیامک ناقص است (نام کاربری و رمز عبور را در تنظیمات پیامک وارد کنید).');
         }
 
+        if ($bodyId === '') {
+            return SmsResult::failure('کد پترن (BodyId) برای این پیامک تنظیم نشده است — در «قالب‌های پیامک» فیلد «کد قرار گرفتن در پنل پیامک» را پر کنید؛ ارسال بدون پترن امکان‌پذیر نیست.');
+        }
+
         try {
-            if ($bodyId !== '') {
-                // Pattern mode — proven sendByBaseNumber flow: the segment
-                // values joined with «;» in template-variable order.
-                $segments = array_values($message->data);
+            // Pattern mode — proven sendByBaseNumber flow: the segment
+            // values joined with «;» in template-variable order.
+            $segments = array_values($message->data);
 
-                if ($segments === []) {
-                    return SmsResult::failure('ملی‌پیامک: پترن (BodyId='.$bodyId.') بدون مقدار متغیر رها شده است.');
-                }
-
-                $response = Http::timeout(15)->asForm()->post(
-                    'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
-                    [
-                        'username' => $username,
-                        'password' => $password,
-                        'text' => implode(';', $segments),
-                        'to' => $to,
-                        'bodyId' => $bodyId,
-                    ],
-                );
-            } else {
-                // Free-text fallback.
-                if ($sender === '') {
-                    return SmsResult::failure('ملی‌پیامک: برای ارسال متن آزاد، «خط ارسال» را در تنظیمات پیامک وارد کنید (یا کد پترن قالب را تنظیم کنید).');
-                }
-
-                $response = Http::timeout(15)->asForm()->post(
-                    'https://rest.payamak-panel.com/api/SendSMS/SendSMS',
-                    [
-                        'username' => $username,
-                        'password' => $password,
-                        'to' => $to,
-                        'from' => $sender,
-                        'text' => $message->body(),
-                        'isFlash' => 'false',
-                    ],
-                );
+            if ($segments === []) {
+                return SmsResult::failure('ملی‌پیامک: پترن (BodyId='.$bodyId.') بدون مقدار متغیر رها شده است.');
             }
+
+            $response = Http::timeout(15)->asForm()->post(
+                'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
+                [
+                    'username' => $username,
+                    'password' => $password,
+                    'text' => implode(';', $segments),
+                    'to' => $to,
+                    'bodyId' => $bodyId,
+                ],
+            );
 
             $json = $response->json() ?? [];
 

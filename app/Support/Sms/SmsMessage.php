@@ -5,13 +5,18 @@ namespace App\Support\Sms;
 /**
  * Value object describing an outgoing SMS.
  * Carries either a plain text body or a template + data pair —
- * verify/lookup providers (Kavenegar, IPPanel patterns) use templates,
- * body-text providers (MelliPayamak, RestfulSms) use text.
+ * every real provider delivers through a REGISTERED PATTERN
+ * (کاوه‌نگار Verify/Lookup، فراز/IPPanel pattern، sms.ir UltraFast،
+ * ملی‌پیامک BaseServiceNumber) so the pattern code must always ride
+ * along; the plain text body is only what the test/log driver shows.
  */
 class SmsMessage
 {
     /** Audit anchor: which SMS template produced this message (sms_templates.key). */
     public ?string $templateKey = null;
+
+    /** v0.58.0 — disabled template: the send is skipped entirely (audit row only). */
+    public bool $suppressed = false;
 
     public function __construct(
         public string $to,

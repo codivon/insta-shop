@@ -1,4 +1,6 @@
-{{-- OTP verification SMS body (body-text providers + log driver) --}}
+{{-- OTP verification SMS body (legacy fallback for body-text/test drivers —
+     the live template lives in the «قالب‌های پیامک» center) --}}
 سلام!
-کد تأیید شما در {{ \App\Support\Theme::resolve()['app_name'] }}: {{ $code }}
+کد تأیید شما: {{ $code }}
 اعتبار کد: {{ $minutes }} دقیقه
+{{ \App\Support\Theme::resolve()['app_name'] }}

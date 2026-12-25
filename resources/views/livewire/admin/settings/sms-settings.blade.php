@@ -198,10 +198,13 @@
                                 <td class="max-w-64 px-3 py-3 text-[11px] text-slate-500"><span class="line-clamp-1" dir="auto">{{ $log->message }}</span></td>
                                 <td class="px-3 py-3 text-[10px] text-slate-400">{{ \App\Support\JDate::dateTime($log->created_at) }}</td>
                                 <td class="px-5 py-3">
-                                    <span class="rounded-full px-2.5 py-1 text-[10px] font-bold {{ $log->status === 'sent'
-                                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
-                                        : 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400' }}">
-                                        {{ $log->status === 'sent' ? 'ارسال شد' : 'ناموفق' }}
+                                    @php $statusMeta = match ($log->status) {
+                                        'sent' => ['ارسال شد', 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'],
+                                        'skipped' => ['متوقف شد', 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'],
+                                        default => ['ناموفق', 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'],
+                                    }; @endphp
+                                    <span class="rounded-full px-2.5 py-1 text-[10px] font-bold {{ $statusMeta[1] }}" @if ($log->status === 'skipped' && $log->error) title="{{ $log->error }}" @endif>
+                                        {{ $statusMeta[0] }}
                                     </span>
                                 </td>
                             </tr>
