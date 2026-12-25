@@ -10,6 +10,7 @@ use App\Models\Seller;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
 use App\Support\SellerNotifier;
+use App\Support\Sms\SmsTemplates;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -80,6 +81,22 @@ class TicketShow extends Component
             );
         } elseif ($this->ticket->ticketable instanceof Customer) {
             // customers have no bell yet — keep the admin-side audit only
+        }
+
+        // v0.59.0 — «پاسخ به تیکت» SMS to the ticket author's own phone,
+        // seller or customer alike (best-effort — an SMS failure never
+        // breaks the reply).
+        $ticketAuthor = $this->ticket->ticketable;
+        $authorPhone = (string) ($ticketAuthor?->phone ?? '');
+
+        if ($authorPhone !== '') {
+            try {
+                SmsTemplates::send('ticket.replied', $authorPhone, [
+                    'subject' => mb_substr((string) $this->ticket->subject, 0, 40),
+                ], $ticketAuthor instanceof Seller ? 'seller' : 'landing');
+            } catch (\Throwable $e) {
+                logger()->warning('ticket.replied SMS failed: '.$e->getMessage());
+            }
         }
 
         $this->replyBody = '';

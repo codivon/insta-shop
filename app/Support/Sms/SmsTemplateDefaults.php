@@ -73,8 +73,92 @@ class SmsTemplateDefaults
                 'sample' => ['order_number' => '۱۰۴۲', 'reason' => 'انصراف فروشنده'],
             ],
 
+            /* v0.59.0 — ثبت سفارش موفق برای فروشنده (به شمارهٔ خودِ فروشنده) */
+
+            [
+                'key' => 'order.placed', 'title' => 'ثبت سفارش موفق (فروشنده)', 'group' => 'orders',
+                'body' => "فروشگاه {shop} — سفارش {order_number} با موفقیت ثبت و پرداخت شد.\nبرای پردازش و ارسال به پنل فروشنده سر بزنید.\n{app_name}",
+                'variables' => ['shop', 'order_number', 'app_name'],
+                'sample' => ['shop' => 'فروشگاه نمونه', 'order_number' => '۱۰۴۲'],
+            ],
+            [
+                'key' => 'order.shipped', 'title' => 'ارسال سفارش (مشتری)', 'group' => 'orders',
+                'body' => "سفارش {order_number} شما ارسال شد.\nکد رهگیری مرسوله: {tracking}\n{app_name}",
+                'variables' => ['order_number', 'tracking', 'app_name'],
+                'sample' => ['order_number' => '۱۰۴۲', 'tracking' => '۱۲۳۴۵۶۷۸۹۰۱۲۳۴۵۶۷۸۹۰'],
+            ],
+            [
+                'key' => 'order.delivered', 'title' => 'تحویل سفارش (مشتری)', 'group' => 'orders',
+                'body' => "سفارش {order_number} شما تحویل داده شد.\nاز خرید شما سپاسگزاریم — نظر شما برای ما ارزشمند است.\n{app_name}",
+                'variables' => ['order_number', 'app_name'],
+                'sample' => ['order_number' => '۱۰۴۲'],
+            ],
+
+            /* ─────────────── فروشندگان و فروشگاه‌ها (sellers) ─────────────── */
+
+            [
+                'key' => 'seller.approved', 'title' => 'تایید فروشنده', 'group' => 'sellers',
+                'body' => "{name} عزیز، درخواست فروشندگی شما تأیید شد!\nفروشگاه شما اکنون برای مشتریان فعال است — برای شروع فروش به پنل سر بزنید.\n{app_name}",
+                'variables' => ['name', 'app_name'],
+                'sample' => ['name' => '@demo_shop'],
+            ],
+            [
+                'key' => 'seller.rejected', 'title' => 'رد درخواست فروشندگی', 'group' => 'sellers',
+                'body' => "{name} عزیز، درخواست فروشندگی شما تأیید نشد.\nبرای اطلاع از جزئیات با پشتیبانی در تماس باشید.\n{app_name}",
+                'variables' => ['name', 'app_name'],
+                'sample' => ['name' => '@demo_shop'],
+            ],
+            [
+                'key' => 'shop.status', 'title' => 'فعال/توقف فروشگاه', 'group' => 'sellers',
+                'body' => "فروشگاه «{shop}» {status}.\nبرای پیگیری به پنل فروشنده سر بزنید.\n{app_name}",
+                'variables' => ['shop', 'status', 'app_name'],
+                'sample' => ['shop' => 'فروشگاه نمونه', 'status' => 'فعال شد'],
+            ],
+
+            /* ─────────────── کیف پول و مالی (wallet) ─────────────── */
+
+            [
+                'key' => 'wallet.deposit', 'title' => 'افزایش کیف پول (واریز درگاه)', 'group' => 'wallet',
+                'body' => "مبلغ {amount} تومان به کیف پول شما اضافه شد.\nموجودی فعلی: {balance} تومان\n{app_name}",
+                'variables' => ['amount', 'balance', 'app_name'],
+                'sample' => ['amount' => '۵۰۰٬۰۰۰', 'balance' => '۱٬۲۰۰٬۰۰۰'],
+            ],
+            [
+                'key' => 'wallet.withdraw_requested', 'title' => 'ثبت درخواست برداشت', 'group' => 'wallet',
+                'body' => "درخواست برداشت {amount} تومان از کیف پول شما ثبت شد.\nپس از تأیید پشتیبانی، مبلغ به کارت اعلام‌شده واریز می‌شود.\n{app_name}",
+                'variables' => ['amount', 'app_name'],
+                'sample' => ['amount' => '۳۰۰٬۰۰۰'],
+            ],
+            [
+                'key' => 'wallet.withdraw_approved', 'title' => 'تأیید برداشت و واریز', 'group' => 'wallet',
+                'body' => "درخواست برداشت {amount} تومانی شما تأیید شد.\nمبلغ به حساب/کارت اعلام‌شدهٔ شما واریز می‌شود.\n{app_name}",
+                'variables' => ['amount', 'app_name'],
+                'sample' => ['amount' => '۳۰۰٬۰۰۰'],
+            ],
+            [
+                'key' => 'wallet.withdraw_rejected', 'title' => 'رد درخواست برداشت', 'group' => 'wallet',
+                'body' => "درخواست برداشت {amount} تومانی شما تأیید نشد و مبلغ به کیف پول شما بازگشت.\nبرای اطلاعات بیشتر با پشتیبانی در تماس باشید.\n{app_name}",
+                'variables' => ['amount', 'app_name'],
+                'sample' => ['amount' => '۳۰۰٬۰۰۰'],
+            ],
+
+            /* ─────────────── پشتیبانی (support) ─────────────── */
+
+            [
+                'key' => 'ticket.replied', 'title' => 'پاسخ به تیکت', 'group' => 'support',
+                'body' => "پاسخ پشتیبانی به تیکت «{subject}» ثبت شد.\nبرای مشاهدهٔ پاسخ به پنل خود سر بزنید.\n{app_name}",
+                'variables' => ['subject', 'app_name'],
+                'sample' => ['subject' => 'مشکل در پرداخت سفارش'],
+            ],
+
             /* ─────────────── اشتراک و یادآوری (subscription) ─────────────── */
 
+            [
+                'key' => 'subscription.purchased', 'title' => 'فعال‌سازی اشتراک', 'group' => 'subscription',
+                'body' => "اشتراک «{plan}» شما فعال شد.\nاعتبار تا {date}.\n{app_name}",
+                'variables' => ['plan', 'date', 'app_name'],
+                'sample' => ['plan' => 'پلن ماهانه', 'date' => '۱۴۰۵/۰۹/۰۱'],
+            ],
             [
                 'key' => 'subscription.reminder', 'title' => 'یادآوری پایان اشتراک (روزانه)', 'group' => 'subscription',
                 'body' => "اشتراک «{plan}» شما به‌زودی تمام می‌شود — {days} روز باقی مانده (تا {date}).\nبرای تمدید و ادامهٔ فروش به پنل فروشنده سر بزنید.\n{app_name}",
@@ -171,6 +255,91 @@ class SmsTemplateDefaults
 
             $tpl->save();
             SmsTemplates::flush($t['key']);
+
+            $updated++;
+        }
+
+        return $updated;
+    }
+
+    /**
+     * v0.59.0 — FINAL brand sweep (belt-and-braces for the owner report
+     * «هنوز کلمه InstaShop در پنل وجود دارد»): EVERY sms_templates row —
+     * known key or orphan — that still carries the legacy «InstaShop» word
+     * gets cleaned:
+     *
+     *   1. a body that exactly equals a historical default → upgraded to
+     *      the current default (brand from {app_name} at the END);
+     *   2. any other body → the word is swapped to the current brand and,
+     *      if the brand ended up as a lone FIRST line (the old
+     *      brand-at-the-beginning layout the owner rejected), it is MOVED
+     *      to the last line;
+     *   3. sample_data['app_name'] = InstaShop → the current brand.
+     *
+     * Pattern codes, enable flags and titles the admin configured are
+     * NEVER touched — only the offending text.
+     *
+     * @return int number of rows updated
+     */
+    public static function sweepLegacyBrand(): int
+    {
+        $updated = 0;
+
+        $defaults = [];
+
+        foreach (self::all() as $t) {
+            $defaults[$t['key']] = $t;
+        }
+
+        foreach (SmsTemplate::query()->get() as $tpl) {
+            $body = (string) $tpl->body;
+
+            if (mb_stripos($body, 'InstaShop') === false) {
+                // still fix an InstaShop brand hidden inside the sample data
+                $sample = is_array($tpl->sample_data) ? $tpl->sample_data : [];
+
+                if (($sample['app_name'] ?? '') === 'InstaShop') {
+                    $sample['app_name'] = self::APP;
+                    $tpl->sample_data = $sample;
+                    $tpl->save();
+                    SmsTemplates::flush((string) $tpl->key);
+
+                    $updated++;
+                }
+
+                continue;
+            }
+
+            $t = $defaults[(string) $tpl->key] ?? null;
+
+            if ($t !== null && in_array(self::normalize($body), array_map([self::class, 'normalize'], self::legacyBodies((string) $tpl->key)), true)) {
+                // untouched historical default → the full current default
+                $tpl->body = $t['body'];
+                $tpl->variables = $t['variables'];
+                $tpl->sample_data = $t['sample'] + ['app_name' => self::APP];
+                $tpl->title = $t['title'];
+            } else {
+                // admin-edited body → surgical swap + brand-at-end layout
+                $cleaned = str_ireplace('InstaShop', self::APP, $body);
+                $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $cleaned));
+
+                if (count($lines) > 1 && trim($lines[0]) === self::APP) {
+                    array_shift($lines);
+                    $lines[] = self::APP;
+                }
+
+                $tpl->body = implode("\n", $lines);
+
+                $sample = is_array($tpl->sample_data) ? $tpl->sample_data : [];
+
+                if (($sample['app_name'] ?? '') === 'InstaShop') {
+                    $sample['app_name'] = self::APP;
+                    $tpl->sample_data = $sample;
+                }
+            }
+
+            $tpl->save();
+            SmsTemplates::flush((string) $tpl->key);
 
             $updated++;
         }

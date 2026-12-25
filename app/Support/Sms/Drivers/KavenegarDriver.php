@@ -61,14 +61,41 @@ class KavenegarDriver implements SmsDriver
 
         try {
             // Proven mapping: code → token; token2..token20 passthrough.
+            //
+            // v0.59.0 — semantic template data (order_number, amount, …)
+            // now maps POSITIONALLY onto Kavenegar's token slots (token →
+            // token2 → token3 → token10 → token20) in the template's
+            // declared variable order (SmsTemplates::make builds the map
+            // in that order) — the admin writes their Kavenegar pattern's
+            // %token(s) in the same order as the «متغیرها» chips of the
+            // template card. An OTP-style payload (a code/token key)
+            // keeps the proven mapping untouched.
             $data = $message->data;
-            $tokens = array_filter([
-                'token' => (string) ($data['token'] ?? $data['code'] ?? ''),
-                'token2' => isset($data['token2']) ? (string) $data['token2'] : null,
-                'token3' => isset($data['token3']) ? (string) $data['token3'] : null,
-                'token10' => isset($data['token10']) ? (string) $data['token10'] : null,
-                'token20' => isset($data['token20']) ? (string) $data['token20'] : null,
-            ], fn ($v) => $v !== null && $v !== '');
+
+            $hasTokenKeys = isset($data['token']) || isset($data['code'])
+                || isset($data['token2']) || isset($data['token3'])
+                || isset($data['token10']) || isset($data['token20']);
+
+            if ($hasTokenKeys) {
+                $tokens = array_filter([
+                    'token' => (string) ($data['token'] ?? $data['code'] ?? ''),
+                    'token2' => isset($data['token2']) ? (string) $data['token2'] : null,
+                    'token3' => isset($data['token3']) ? (string) $data['token3'] : null,
+                    'token10' => isset($data['token10']) ? (string) $data['token10'] : null,
+                    'token20' => isset($data['token20']) ? (string) $data['token20'] : null,
+                ], fn ($v) => $v !== null && $v !== '');
+            } else {
+                $slots = ['token', 'token2', 'token3', 'token10', 'token20'];
+                $tokens = [];
+
+                foreach (array_values($data) as $index => $value) {
+                    if ($index >= count($slots)) {
+                        break;
+                    }
+
+                    $tokens[$slots[$index]] = (string) $value;
+                }
+            }
 
             $query = array_merge([
                 'receptor' => Phone::toLocal($message->to),

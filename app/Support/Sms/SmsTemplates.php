@@ -28,8 +28,11 @@ class SmsTemplates
     /** Group registry: slug => [label, icon] (sidebar/filter chips). */
     public const GROUPS = [
         'orders' => ['سفارش‌ها', 'bag'],
-        'auth' => ['ورود و احراز', 'message'],
+        'sellers' => ['فروشندگان و فروشگاه‌ها', 'store'],
+        'wallet' => ['کیف پول و مالی', 'wallet'],
+        'support' => ['پشتیبانی', 'headset'],
         'subscription' => ['اشتراک و نردبان', 'crown'],
+        'auth' => ['ورود و احراز', 'message'],
     ];
 
     /** Legacy view fallback for keys that predate the templates table. */
@@ -156,8 +159,31 @@ class SmsTemplates
             // (کاوه‌نگار token، آی‌پی‌پنل variable، sms.ir ParameterArray،
             // ملی‌پیامک segments) previously received EMPTY values even
             // with everything configured — the «با تنظیم هم کار نمی‌کند» bug.
+            //
+            // v0.59.0 — the pattern values are now BUILT from the template's
+            // declared variable order (same source the body render uses),
+            // so:
+            //   1. positional providers (ملی‌پیامک «;» segments، کاوه‌نگار
+            //      positional token fallback) get a deterministic order that
+            //      matches the variables row of the template card;
+            //   2. {app_name} is ALWAYS inside the pattern values (resolved
+            //      from theme.app_name) — the brand at the end of the text
+            //      requirement applies to pattern sends too, not just the
+            //      preview body.
             if ((string) $template->pattern_code !== '') {
-                $message->template($template->pattern_code, $data);
+                $patternData = [];
+
+                foreach ($template->variables ?? [] as $var) {
+                    if (array_key_exists($var, $data)) {
+                        $patternData[$var] = (string) $data[$var];
+                    } elseif ($var === 'app_name') {
+                        $patternData[$var] = (string) Setting::get('theme.app_name', 'Mallona');
+                    } else {
+                        $patternData[$var] = '{'.$var.'}';
+                    }
+                }
+
+                $message->template($template->pattern_code, $patternData);
             }
 
             return $message;

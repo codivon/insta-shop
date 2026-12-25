@@ -13,6 +13,7 @@ use App\Support\Fmt;
 use App\Support\Payments\BnplSettlements;
 use App\Support\Payments\SplitPlan;
 use App\Support\SellerNotifier;
+use App\Support\Sms\SmsTemplates;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -308,6 +309,20 @@ final class WalletService
             $tx,
         );
 
+        // v0.59.0 — «برداشت کیف پول» SMS to the seller's own phone
+        // (best-effort — an SMS failure never breaks the payout).
+        $approvedSeller = $tx->wallet?->seller_id !== null ? Seller::query()->find($tx->wallet->seller_id) : null;
+
+        if ($approvedSeller !== null && (string) $approvedSeller->phone !== '') {
+            try {
+                SmsTemplates::send('wallet.withdraw_approved', (string) $approvedSeller->phone, [
+                    'amount' => Fmt::fa($tx->amount),
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('wallet.withdraw_approved SMS failed: '.$e->getMessage());
+            }
+        }
+
         return true;
     }
 
@@ -358,6 +373,19 @@ final class WalletService
             'wallet',
             $tx,
         );
+
+        // v0.59.0 — «رد درخواست برداشت» SMS (best-effort).
+        $rejectedSeller = $tx->wallet?->seller_id !== null ? Seller::query()->find($tx->wallet->seller_id) : null;
+
+        if ($rejectedSeller !== null && (string) $rejectedSeller->phone !== '') {
+            try {
+                SmsTemplates::send('wallet.withdraw_rejected', (string) $rejectedSeller->phone, [
+                    'amount' => Fmt::fa($tx->amount),
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('wallet.withdraw_rejected SMS failed: '.$e->getMessage());
+            }
+        }
 
         return true;
     }

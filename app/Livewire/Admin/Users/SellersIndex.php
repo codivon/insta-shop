@@ -10,6 +10,7 @@ use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Fmt;
 use App\Support\Phone;
+use App\Support\Sms\SmsTemplates;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -108,6 +109,18 @@ class SellersIndex extends Component
         ActivityLogger::log('seller.approved', 'فروشنده '.$name.' تایید شد — فروشگاهش برای مشتریان فعال است', subject: $seller, before: $before, after: ['status' => 'approved']);
         AdminNotifier::notify('seller.approved', 'فروشنده تایید شد ✅ '.$name, 'فروشگاه او اکنون برای مشتریان قابل مشاهده است.', route('admin.users.sellers'), 'check', $seller);
 
+        // v0.59.0 — «تایید فروشنده» SMS to the seller's own phone
+        // (best-effort — an SMS failure never breaks the approval).
+        if ((string) $seller->phone !== '') {
+            try {
+                SmsTemplates::send('seller.approved', (string) $seller->phone, [
+                    'name' => (string) ($seller->full_name !== '' && $seller->full_name !== null ? $seller->full_name : '@'.$seller->instagram_username),
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('seller.approved SMS failed: '.$e->getMessage());
+            }
+        }
+
         session()->flash('admin-users-flash', 'فروشنده «'.($seller->full_name ?: $name).'» تأیید شد؛ فروشگاه او اکنون برای مشتریان قابل مشاهده است.');
     }
 
@@ -125,6 +138,17 @@ class SellersIndex extends Component
         $name = '@'.$seller->instagram_username;
 
         ActivityLogger::log('seller.suspended', 'درخواست فروشنده '.$name.' رد شد', subject: $seller, before: $before, after: ['status' => 'suspended']);
+
+        // v0.59.0 — «رد درخواست فروشندگی» SMS (best-effort).
+        if ((string) $seller->phone !== '') {
+            try {
+                SmsTemplates::send('seller.rejected', (string) $seller->phone, [
+                    'name' => (string) ($seller->full_name !== '' && $seller->full_name !== null ? $seller->full_name : '@'.$seller->instagram_username),
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('seller.rejected SMS failed: '.$e->getMessage());
+            }
+        }
 
         session()->flash('admin-users-flash', 'درخواست فروشنده «'.($seller->full_name ?: $name).'» رد شد.');
     }

@@ -473,6 +473,27 @@ class Order extends Model
                 $this,
             );
 
+            // v0.59.0 — «ثبت سفارش موفق برای فروشنده» SMS: every shop's
+            // seller gets a notification SMS on their own phone
+            // (best-effort — a gateway SMS never breaks the payment flow).
+            foreach (array_unique($shopIds) as $placedShopId) {
+                $placedShop = Shop::query()->find($placedShopId);
+                $placedPhone = (string) ($placedShop?->seller?->phone ?? '');
+
+                if ($placedShop === null || $placedPhone === '') {
+                    continue;
+                }
+
+                try {
+                    SmsTemplates::send('order.placed', $placedPhone, [
+                        'shop' => (string) $placedShop->name,
+                        'order_number' => Fmt::toFa(WalletService::orderCode($this)),
+                    ], 'seller');
+                } catch (\Throwable $e) {
+                    logger()->warning('order.placed SMS failed: '.$e->getMessage());
+                }
+            }
+
             // v0.58.0 — customer SMS «پرداخت موفق سفارش» through the
             // «قالب‌های پیامک» center (own pattern code per template).
             // Best-effort: the payment flow never breaks on a gateway SMS.
@@ -843,6 +864,27 @@ class Order extends Model
         ])->save();
 
         $this->syncOverallShipment();
+
+        // v0.59.0 — customer SMS on shipment transitions («ارسال سفارش» با
+        // کد رهگیری / «تحویل سفارش») — best-effort, a gateway SMS never
+        // breaks the seller's action.
+        $customerPhone = (string) ($this->customer?->phone ?? '');
+
+        if ($customerPhone !== '' && in_array($status, ['shipped', 'delivered'], true)) {
+            try {
+                SmsTemplates::send(
+                    $status === 'shipped' ? 'order.shipped' : 'order.delivered',
+                    $customerPhone,
+                    [
+                        'order_number' => Fmt::toFa(WalletService::orderCode($this)),
+                        'tracking' => (string) ($trackingCode !== '' ? $trackingCode : ($shipment->tracking_code ?? '')),
+                    ],
+                    'landing',
+                );
+            } catch (\Throwable $e) {
+                logger()->warning('order.shipment SMS failed: '.$e->getMessage());
+            }
+        }
 
         return true;
     }

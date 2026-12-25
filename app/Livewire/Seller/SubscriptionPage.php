@@ -10,6 +10,8 @@ use App\Models\Shop;
 use App\Models\Wallet;
 use App\Support\ActivityLogger;
 use App\Support\Fmt;
+use App\Support\JDate;
+use App\Support\Sms\SmsTemplates;
 use App\Support\Subscription\SubscriptionService;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -106,6 +108,19 @@ class SubscriptionPage extends Component
             subject: $row,
             after: ['plan_id' => $plan->id, 'price' => (int) $plan->price, 'ends_at' => $row->ends_at->toDateTimeString()],
         );
+
+        // v0.59.0 — «فعال‌سازی اشتراک» SMS to the seller's own phone
+        // (best-effort — an SMS failure never breaks the purchase).
+        if ((string) $seller->phone !== '') {
+            try {
+                SmsTemplates::send('subscription.purchased', (string) $seller->phone, [
+                    'plan' => (string) $plan->title,
+                    'date' => (string) JDate::date($row->ends_at),
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('subscription.purchased SMS failed: '.$e->getMessage());
+            }
+        }
 
         $this->buyOpen = false;
         $this->buyPlanId = null;

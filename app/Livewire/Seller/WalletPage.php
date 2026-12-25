@@ -13,6 +13,7 @@ use App\Support\AdminNotifier;
 use App\Support\Banking;
 use App\Support\Fmt;
 use App\Support\Payments\PaymentService;
+use App\Support\Sms\SmsTemplates;
 use App\Support\Wallet\WalletService;
 use Carbon\CarbonImmutable;
 use Livewire\Attributes\Layout;
@@ -266,6 +267,20 @@ class WalletPage extends Component
         $this->dispatch('wallet-updated');
 
         session()->flash('wallet-flash', 'درخواست برداشت ثبت شد؛ پس از تأیید مدیر، مبلغ به کارت بانکی شما واریز می‌شود.');
+
+        // v0.59.0 — «ثبت درخواست برداشت» SMS to the seller's own phone
+        // (best-effort — an SMS failure never breaks the request).
+        $withdrawSeller = auth('seller')->user();
+
+        if ($withdrawSeller !== null && (string) $withdrawSeller->phone !== '') {
+            try {
+                SmsTemplates::send('wallet.withdraw_requested', (string) $withdrawSeller->phone, [
+                    'amount' => Fmt::fa($amount),
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('wallet.withdraw_requested SMS failed: '.$e->getMessage());
+            }
+        }
     }
 
     /* ───────────────── transaction details modal ───────────────── */

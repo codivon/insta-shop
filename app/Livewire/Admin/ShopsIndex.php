@@ -12,6 +12,7 @@ use App\Support\ActivityLogger;
 use App\Support\Fmt;
 use App\Support\Phone;
 use App\Support\SellerNotifier;
+use App\Support\Sms\SmsTemplates;
 use App\Support\Wallet\WalletService;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
@@ -93,6 +94,21 @@ class ShopsIndex extends Component
 
         session()->flash('admin-catalog-flash',
             ($shop->status === 'active' ? 'فروشگاه «' : 'فروشگاه «').$shop->name.'» '.($shop->status === 'active' ? 'فعال شد.' : 'موقتاً متوقف شد و از دید مشتریان خارج است.'));
+
+        // v0.59.0 — «فعال/توقف فروشگاه» SMS to the seller's own phone
+        // (best-effort — an SMS failure never breaks the toggle).
+        $statusSeller = $shop->seller_id !== null ? Seller::query()->find($shop->seller_id) : null;
+
+        if ($statusSeller !== null && (string) $statusSeller->phone !== '') {
+            try {
+                SmsTemplates::send('shop.status', (string) $statusSeller->phone, [
+                    'shop' => (string) $shop->name,
+                    'status' => $shop->status === 'active' ? 'فعال شد' : 'موقتاً متوقف شد',
+                ], 'seller');
+            } catch (\Throwable $e) {
+                logger()->warning('shop.status SMS failed: '.$e->getMessage());
+            }
+        }
     }
 
     // ── Wallet withdrawal requests (seller wallet approvals) ────────

@@ -8,6 +8,7 @@ use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\Fmt;
 use App\Support\Payments\WalletDepositService;
+use App\Support\Sms\SmsTemplates;
 use Illuminate\Http\Request;
 use Shetabit\Multipay\Exceptions\PreviouslyVerifiedException;
 use Throwable;
@@ -73,6 +74,19 @@ class WalletDepositCallback extends Controller
                 'wallet',
                 $fresh,
             );
+
+            // v0.59.0 — «افزایش کیف پول» SMS to the seller's own phone
+            // (best-effort — a gateway SMS never breaks the callback).
+            if ($fresh->seller !== null && (string) $fresh->seller->phone !== '') {
+                try {
+                    SmsTemplates::send('wallet.deposit', (string) $fresh->seller->phone, [
+                        'amount' => Fmt::fa($fresh->amount),
+                        'balance' => Fmt::fa((int) ($fresh->wallet?->balance ?? 0)),
+                    ], 'seller');
+                } catch (Throwable $e) {
+                    logger()->warning('wallet.deposit SMS failed: '.$e->getMessage());
+                }
+            }
 
             return redirect()->route('seller.wallet')
                 ->with('wallet-flash', 'واریز '.Fmt::money($fresh->amount).' تومان با موفقیت انجام شد و به کیف پول شما اضافه شد. ✅');
