@@ -197,7 +197,7 @@ class SmsTemplatesCenter extends Component
         // Close the dialog on the client too (Alpine state lives there).
         $this->dispatch('smstpl-close-edit');
 
-        session()->flash('admin-smstpl-flash', 'قالب «'.$tpl->title.'» ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'قالب «'.$tpl->title.'» ذخیره شد.');
     }
 
     /* ───────────────────────── test modal ───────────────────────── */
@@ -267,11 +267,11 @@ class SmsTemplatesCenter extends Component
         $this->dispatch('smstpl-close-test');
 
         if ($result->ok) {
-            session()->flash('admin-smstpl-flash', $this->testReal
+            $this->dispatch('panel-toast', type: 'success', message: $this->testReal
                 ? 'پیام تست از طریق پرووایدر فعال برای «'.$title.'» ارسال شد.'
                 : 'پیام تست «'.$title.'» فقط پشت‌نمایش شد (در لاگ پیامک‌ها ثبت شد و پیامک واقعی ارسال نشد).');
         } else {
-            session()->flash('admin-smstpl-error', 'ارسال تست ناموفق بود: '.($result->error ?: 'خطای ناشناخته'));
+            $this->dispatch('panel-toast', type: 'error', message: 'ارسال تست ناموفق بود: '.($result->error ?: 'خطای ناشناخته'));
         }
     }
 

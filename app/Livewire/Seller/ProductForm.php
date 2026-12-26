@@ -780,7 +780,7 @@ class ProductForm extends Component
             );
         }
 
-        session()->flash('shop-flash', $this->productId ? 'محصول به‌روزرسانی شد.' : 'محصول جدید اضافه شد.');
+        $this->dispatch('panel-toast', type: 'success', message: $this->productId ? 'محصول به‌روزرسانی شد.' : 'محصول جدید اضافه شد.');
 
         $this->redirect($this->afterSaveUrl(), navigate: true);
     }

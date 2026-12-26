@@ -121,7 +121,7 @@ class SellersIndex extends Component
             }
         }
 
-        session()->flash('admin-users-flash', 'فروشنده «'.($seller->full_name ?: $name).'» تأیید شد؛ فروشگاه او اکنون برای مشتریان قابل مشاهده است.');
+        $this->dispatch('panel-toast', type: 'success', message: 'فروشنده «'.($seller->full_name ?: $name).'» تأیید شد؛ فروشگاه او اکنون برای مشتریان قابل مشاهده است.');
     }
 
     public function reject(int $sellerId): void
@@ -150,7 +150,7 @@ class SellersIndex extends Component
             }
         }
 
-        session()->flash('admin-users-flash', 'درخواست فروشنده «'.($seller->full_name ?: $name).'» رد شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'درخواست فروشنده «'.($seller->full_name ?: $name).'» رد شد.');
     }
 
     public function suspend(int $sellerId): void
@@ -165,7 +165,7 @@ class SellersIndex extends Component
         ActivityLogger::log('seller.suspended', 'فروشنده '.$name.' تعلیق شد — فروشگاهش از دید مشتریان خارج شد', subject: $seller, before: $before, after: ['status' => 'suspended']);
         AdminNotifier::notify('seller.suspended', 'فروشنده تعلیق شد ⛔ '.$name, 'فروشگاه او از دید مشتریان خارج شد.', route('admin.users.sellers'), 'circle-slash', $seller);
 
-        session()->flash('admin-users-flash', 'فروشنده «'.($seller->full_name ?: $name).'» غیرفعال شد؛ فروشگاه او از دید مشتریان خارج شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'فروشنده «'.($seller->full_name ?: $name).'» غیرفعال شد؛ فروشگاه او از دید مشتریان خارج شد.');
     }
 
     /* ══════════ edit modal ══════════ */
@@ -254,7 +254,7 @@ class SellersIndex extends Component
 
         $this->closeEditModal();
 
-        session()->flash('admin-users-flash', 'اطلاعات فروشنده «'.($seller->full_name ?: '@'.$seller->instagram_username).'» ذخیره شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: 'اطلاعات فروشنده «'.($seller->full_name ?: '@'.$seller->instagram_username).'» ذخیره شد. ✅');
     }
 
     private function editRules(): array
@@ -322,7 +322,7 @@ class SellersIndex extends Component
         $seller->shop?->delete();
         $seller->delete();
 
-        session()->flash('admin-users-flash', 'فروشنده «'.$name.'» و تمام داده‌های فروشگاهش حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'فروشنده «'.$name.'» و تمام داده‌های فروشگاهش حذف شد.');
     }
 
     // ── Computed data ────────────────────────────────────────────────

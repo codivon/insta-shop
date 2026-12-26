@@ -353,7 +353,7 @@ class ShopEdit extends Component
         // NOTE: the Instagram handle is intentionally NOT editable here —
         // it doubles as the account handle and the public store link/slug.
 
-        session()->flash('shop-flash', 'اطلاعات فروشگاه ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'اطلاعات فروشگاه ذخیره شد.');
 
         $this->redirect(route('seller.shop'), navigate: true);
     }

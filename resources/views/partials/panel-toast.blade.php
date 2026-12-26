@@ -1,36 +1,54 @@
 {{-- ═══════════════════════════════════════════════════════════
-  Global panel toast — listens to the `panel-toast` window event
-  that every Livewire component dispatches when a save fails
-  validation or an action succeeds. Renders the FIRST error
-  message so the seller/admin/customer always knows WHICH part
-  of the form is the problem (task: پیغام خطا در همه پنل‌ها).
+  Notify toasts (v0.62.0) — the panel feedback layer.
+  Every submit answers back: success / error / warning / info
+  as STACKED toasts (owner: «بعد از submit پیغام یا آلرت
+  اختصاصی مثل notify»). Sources:
+    1. explicit  → $this->dispatch('panel-toast', type: 'success', message: '…')
+    2. automatic → the global Livewire commit hook in app.js turns
+       every uncaught validation error into an error toast (the
+       first message), once per new error signature per component.
+  Colors/UX: mobile = bottom-centre above the bottom bar (same
+  spot as the old single banner), desktop = bottom-left stack.
 ═════════════════════════════════════════════════════════════ --}}
-<div x-data="{ show: false, msg: '', kind: 'error', timer: null }"
-     @panel-toast.window="
-        msg = $event.detail.message ?? '';
-        kind = $event.detail.type ?? 'error';
-        show = msg !== '';
-        clearTimeout(timer);
-        timer = setTimeout(() => show = false, $event.detail.type === 'success' ? 2800 : 4200);
-     "
-     x-show="show"
-     x-transition:enter="transition duration-200 ease-out" x-transition:enter-start="opacity-0 translate-y-2" x-transition:enter-end="opacity-100 translate-y-0"
-     x-transition:leave="transition duration-150 ease-in" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
-     x-cloak
-     class="fixed bottom-24 left-1/2 z-[95] w-[min(20rem,calc(100vw-2rem))] -translate-x-1/2"
-     role="status" aria-live="polite">
-    <div class="flex items-start gap-2.5 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur"
-         :class="kind === 'success'
-            ? 'border-emerald-300/60 bg-emerald-600/95 text-white dark:border-emerald-700'
-            : 'border-rose-300/60 bg-rose-600/95 text-white dark:border-rose-700'">
-        <span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white/20">
-            <x-icon name="alert" class="size-3" x-show="kind !== 'success'" />
-            <x-icon name="check" class="size-3" x-show="kind === 'success'" x-cloak />
-        </span>
-        <p class="min-w-0 flex-1 text-[11px] font-bold leading-5" x-text="msg"></p>
-        <button type="button" @click="show = false" class="shrink-0 rounded-md p-0.5 text-white/70 transition hover:bg-white/15 hover:text-white"
-                aria-label="بستن پیام">
-            <x-icon name="x" class="size-3.5" />
-        </button>
-    </div>
+<div x-data="{
+        items: [],
+        seq: 0,
+        push(detail) {
+            const msg = String(detail?.message ?? '').trim();
+            if (msg === '') return;
+            const kind = ['success', 'error', 'warning', 'info'].includes(detail?.type) ? detail.type : 'error';
+            const id = ++this.seq;
+            this.items.push({ id, kind, msg });
+            if (this.items.length > 4) this.items.shift(); // never flood the screen
+            setTimeout(() => this.drop(id), kind === 'success' ? 3200 : 4800);
+        },
+        drop(id) { this.items = this.items.filter((t) => t.id !== id); },
+    }"
+     @panel-toast.window="push($event.detail)"
+     class="pointer-events-none fixed inset-x-0 bottom-24 z-[95] flex flex-col items-center gap-2 px-4 sm:inset-x-auto sm:bottom-6 sm:left-6 sm:w-[22rem] sm:items-start"
+     role="region" aria-label="پیام‌های سامانه" aria-live="polite">
+    <template x-for="t in items" :key="t.id">
+        <div class="ip-fade-up pointer-events-auto flex w-full max-w-[22rem] items-start gap-2.5 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur sm:max-w-none"
+             x-bind:class="{
+                'border-emerald-300/60 bg-emerald-600/95 text-white dark:border-emerald-700': t.kind === 'success',
+                'border-rose-300/60 bg-rose-600/95 text-white dark:border-rose-700': t.kind === 'error',
+                'border-amber-300/60 bg-amber-500/95 text-white dark:border-amber-700': t.kind === 'warning',
+                'border-slate-300/60 bg-slate-800/95 text-white dark:border-slate-700': t.kind === 'info',
+             }"
+             role="status">
+            <span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white/20"
+                  x-bind:aria-hidden="'true'">
+                <x-icon name="circle-check" class="size-3" x-show="t.kind === 'success'" x-cloak />
+                <x-icon name="circle-x" class="size-3" x-show="t.kind === 'error'" x-cloak />
+                <x-icon name="alert" class="size-3" x-show="t.kind === 'warning'" x-cloak />
+                <x-icon name="info" class="size-3" x-show="t.kind === 'info'" x-cloak />
+            </span>
+            <p class="min-w-0 flex-1 text-right text-[11px] font-bold leading-5" x-text="t.msg"></p>
+            <button type="button" @click="drop(t.id)"
+                    class="shrink-0 rounded-md p-0.5 text-white/70 transition hover:bg-white/15 hover:text-white"
+                    aria-label="بستن پیام">
+                <x-icon name="x" class="size-3.5" />
+            </button>
+        </div>
+    </template>
 </div>

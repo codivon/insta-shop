@@ -31,13 +31,6 @@
     </div>
 
     <div class="px-4 pt-4">
-        {{-- flash toast --}}
-        @if (session('shop-flash'))
-            <div class="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 3500)">
-                <x-icon name="circle-check" class="size-4" />
-                {{ session('shop-flash') }}
-            </div>
-        @endif
 
         {{-- ───────── Shop summary card ───────── --}}
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">

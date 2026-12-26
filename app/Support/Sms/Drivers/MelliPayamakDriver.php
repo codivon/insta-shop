@@ -128,8 +128,14 @@ class MelliPayamakDriver implements SmsDriver
 
         try {
             // Pattern mode — proven sendByBaseNumber flow: the segment
-            // values joined with «;» in template-variable order.
-            $segments = array_values($message->data);
+            // values joined with «;» — v0.62.0 in the template BODY's
+            // occurrence order (a repeated variable like the WebOTP line
+            // «@mallona.ir #{code}» repeats its value in the same place),
+            // falling back to the declared-variable order for messages
+            // built without a body (legacy paths).
+            $segments = $message->patternSegments !== []
+                ? $message->patternSegments
+                : array_values($message->data);
 
             if ($segments === []) {
                 return SmsResult::failure('ملی‌پیامک: پترن (BodyId='.$bodyId.') بدون مقدار متغیر رها شده است.');

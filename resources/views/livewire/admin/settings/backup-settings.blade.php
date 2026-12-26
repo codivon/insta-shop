@@ -11,13 +11,6 @@
         </div>
     </div>
 
-    {{-- ── flash ── --}}
-    @if (session('admin-backups-flash'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-            <x-icon name="circle-check" class="size-4.5 shrink-0" />
-            {{ session('admin-backups-flash') }}
-        </div>
-    @endif
 
     <form wire:submit="save" class="space-y-5">
 

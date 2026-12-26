@@ -16,19 +16,6 @@
      x-on:smstpl-close-edit.window="editOpen = false"
      x-on:smstpl-close-test.window="testOpen = false">
 
-    {{-- ── flash ── --}}
-    @if (session('admin-smstpl-flash'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4500)">
-            <x-icon name="circle-check" class="size-4.5 shrink-0" />
-            {{ session('admin-smstpl-flash') }}
-        </div>
-    @endif
-    @if (session('admin-smstpl-error'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" x-data x-init="setTimeout(() => $el.remove(), 6000)">
-            <x-icon name="alert" class="size-4.5 shrink-0" />
-            {{ session('admin-smstpl-error') }}
-        </div>
-    @endif
 
     {{-- ── header ── --}}
     <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -244,7 +231,7 @@
                            class="mt-2.5 w-full rounded-xl border border-primary-200 bg-white px-3 py-2.5 text-xs shadow-sm focus:border-primary-500 focus:outline-none dark:border-primary-800 dark:bg-slate-900">
                     @error('editPattern') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
                     <p class="mt-2 text-[10px] leading-5 text-slate-500 dark:text-slate-400">
-                        کد/نام پترنِ تعریف‌شده در پنل پرووایدر (Verify Lookup کاوه‌نگار، پترن فراز و آی‌پی‌پنل، BodyId ملی‌پیامک، TemplateId پیامک‌های فوری). متغیرهای پترن در پنل باید دقیقاً با چیپ‌های پایین یکی باشد؛ تا وقتی این فیلد خالی است، ارسال واقعی این رویداد با پرووایدر انجام نمی‌شود (فقط تستِ لاگ کار می‌کند). این قالب را در پایان متنِ پترن هم نام سایت بیاورید. ترتیب متغیرها = ترتیب چیپ‌های «متغیرهای قابل استفاده» است: در ملی‌پیامک مقادیر با «;» به همان ترتیب می‌نشینند و در کاوه‌نگار به‌ترتیب در token/token2/token3/… — پس پترن پرووایدر را هم با همان ترتیب بسازید.
+                        کد/نام پترنِ تعریف‌شده در پنل پرووایدر (Verify Lookup کاوه‌نگار، پترن فراز و آی‌پی‌پنل، BodyId ملی‌پیامک، TemplateId پیامک‌های فوری). متغیرهای پترن در پنل باید دقیقاً با چیپ‌های پایین یکی باشد؛ تا وقتی این فیلد خالی است، ارسال واقعی این رویداد با پرووایدر انجام نمی‌شود (فقط تستِ لاگ کار می‌کند). این قالب را در پایان متنِ پترن هم نام سایت بیاورید. ترتیب متغیرها = ترتیبِ ظاهرشدنِ متغیرها داخل متن (v0.62.0): در ملی‌پیامک مقادیر با «;» به همان ترتیبِ متن می‌نشینند و در کاوه‌نگار به‌ترتیب در token/token2/token3/… — پس پترن پرووایدر را هم با همان ترتیب بسازید. اگر متغیری در متن دوبار بیاید (مثل خط ماشینی «@mallona.ir #{code}» قالب کد ورود که خواندن خودکار کد روی گوشی را فعال می‌کند)، همان مقدار دقیقاً همان‌جا دوباره ارسال می‌شود — در پترن پنل پرووایدر هم متغیر را در همان جای دوم تکرار کنید.
                     </p>
                 </div>
 

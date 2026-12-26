@@ -208,7 +208,7 @@ class SeoSettings extends Component
             'seo.sitemap.enabled' => $this->sitemapEnabled,
         ]);
 
-        session()->flash('admin-seo-flash', 'تنظیمات سئو با موفقیت ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات سئو با موفقیت ذخیره شد.');
     }
 
     /** Live links for the operator. */

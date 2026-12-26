@@ -111,7 +111,7 @@ class SmsSettings extends Component
             $pairs,
         );
 
-        session()->flash('admin-sms-flash', 'تنظیمات پیامک ذخیره شد؛ پروایدر فعال اکنون «'.($drivers->firstWhere('name', $this->driver)['label'] ?? $this->driver).'» است.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پیامک ذخیره شد؛ پروایدر فعال اکنون «'.($drivers->firstWhere('name', $this->driver)['label'] ?? $this->driver).'» است.');
     }
 
     public function sendTest(): void
@@ -161,12 +161,12 @@ class SmsSettings extends Component
         $result = $manager->send($message, $this->driver);
 
         if ($result->ok) {
-            session()->flash('admin-sms-flash', $isPattern
+            $this->dispatch('panel-toast', type: 'success', message: $isPattern
                 ? 'پیام تست پترنی (قالب ورود OTP) با موفقیت از طریق «'.$label.'» ارسال شد.'
                 : 'پیام تست با موفقیت از طریق «'.$label.'» ارسال شد.');
             $this->reset('testText');
         } else {
-            session()->flash('admin-sms-error', 'ارسال تست ناموفق بود: '.($result->error ?: 'خطای ناشناخته'));
+            $this->dispatch('panel-toast', type: 'error', message: 'ارسال تست ناموفق بود: '.($result->error ?: 'خطای ناشناخته'));
         }
     }
 

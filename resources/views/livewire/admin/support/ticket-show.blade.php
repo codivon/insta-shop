@@ -68,9 +68,6 @@
                     بستن
                 </button>
 
-                @if (session('admin-ticket-flash'))
-                    <span class="text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">{{ session('admin-ticket-flash') }}</span>
-                @endif
             </div>
         @else
             <div class="flex items-center gap-2">

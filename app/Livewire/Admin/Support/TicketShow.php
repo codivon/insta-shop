@@ -105,7 +105,7 @@ class TicketShow extends Component
             Seller::class => ['shop'],
         ]);
 
-        session()->flash('admin-ticket-flash', 'پاسخ ارسال شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'پاسخ ارسال شد.');
     }
 
     public function closeTicket(): void

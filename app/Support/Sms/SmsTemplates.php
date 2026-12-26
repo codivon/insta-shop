@@ -35,6 +35,23 @@ class SmsTemplates
         'auth' => ['ورود و احراز', 'message'],
     ];
 
+    /**
+     * v0.62.0 — the template body's {variable} occurrences in EXACT text
+     * order (a variable appearing twice yields two entries). This is the
+     * positional contract for ملی‌پیامک BaseServiceNumber: the panel
+     * pattern's variables are filled left-to-right from the «;»-joined
+     * segments, so the values must repeat wherever the body repeats them
+     * (the WebOTP line «@mallona.ir #{code}»).
+     *
+     * @return list<string>
+     */
+    public static function variableOccurrences(string $body): array
+    {
+        preg_match_all('/\{([a-zA-Z0-9_.]+)\}/', $body, $matches);
+
+        return $matches[1] ?? [];
+    }
+
     /** Legacy view fallback for keys that predate the templates table. */
     protected const VIEW_FALLBACKS = ['otp_login' => 'otp'];
 
@@ -184,6 +201,28 @@ class SmsTemplates
                 }
 
                 $message->template($template->pattern_code, $patternData);
+
+                // v0.62.0 — WebOTP (خواندن خودکار کد روی گوشی): the OTP body
+                // repeats {code} inside the machine line «@mallona.ir
+                // #{code}». Positional providers (ملی‌پیامک BaseServiceNumber
+                // «;» segments) map values ONTO THE PANEL PATTERN'S VARIABLE
+                // POSITIONS, so the values must follow the body's occurrence
+                // order — the repeated code is sent twice, exactly where the
+                // panel pattern repeats its variable. Semantic providers keep
+                // the distinct $patternData map above.
+                $segments = [];
+
+                foreach (self::variableOccurrences((string) $template->body) as $var) {
+                    if (array_key_exists($var, $data)) {
+                        $segments[] = (string) $data[$var];
+                    } elseif ($var === 'app_name') {
+                        $segments[] = (string) Setting::get('theme.app_name', 'Mallona');
+                    } else {
+                        $segments[] = '{'.$var.'}';
+                    }
+                }
+
+                $message->patternSegments = $segments;
             }
 
             return $message;

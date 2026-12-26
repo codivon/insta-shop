@@ -17,19 +17,6 @@
     </div>
 
     <div class="px-4 pt-4 pb-8">
-        {{-- flash toast --}}
-        @if (session('wallet-flash'))
-            <div class="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-                <x-icon name="circle-check" class="size-4" />
-                {{ session('wallet-flash') }}
-            </div>
-        @endif
-        @if (session('wallet-deposit-error'))
-            <div class="mb-3 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300" x-data x-init="setTimeout(() => $el.remove(), 5000)">
-                <x-icon name="triangle-alert" class="size-4 shrink-0" />
-                {{ session('wallet-deposit-error') }}
-            </div>
-        @endif
 
         {{-- ───────── Balance hero card ───────── --}}
         <div class="relative overflow-hidden rounded-2xl bg-gradient-to-bl from-primary-700 via-primary-600 to-primary-500 p-5 text-white shadow-xl shadow-primary-600/25">

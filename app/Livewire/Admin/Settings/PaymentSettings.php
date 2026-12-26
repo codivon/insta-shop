@@ -126,7 +126,7 @@ class PaymentSettings extends Component
 
         $this->selected = [];
 
-        session()->flash('admin-payment-flash', $on
+        $this->dispatch('panel-toast', type: 'success', message: $on
             ? 'درگاه‌های انتخاب‌شده روشن شدند — برای ثبت نهایی، «ذخیره تنظیمات» را بزنید.'
             : 'درگاه‌های انتخاب‌شده خاموش شدند — برای ثبت نهایی، «ذخیره تنظیمات» را بزنید.');
     }
@@ -206,7 +206,7 @@ class PaymentSettings extends Component
 
         $this->gateway = $default;
 
-        session()->flash('admin-payment-flash', $enabledLabels !== ''
+        $this->dispatch('panel-toast', type: 'success', message: $enabledLabels !== ''
             ? 'تنظیمات ذخیره شد؛ درگاه پیش‌فرض «'.PaymentService::GATEWAYS[$default].'» است و '
             .Fmt::fa($this->enabledCount).' درگاه فعال، مشتری در صفحه پرداخت انتخاب می‌کند.'
             : 'تنظیمات ذخیره شد؛ اما هیچ درگاه فعالی وجود ندارد — مشتری نمی‌تواند آنلاین پرداخت کند.');
@@ -239,7 +239,7 @@ class PaymentSettings extends Component
             ),
         );
 
-        session()->flash('admin-payment-flash', 'اعتبارنامه‌های ذخیره‌شدهٔ «'.(PaymentService::GATEWAYS[$name] ?? $name).'» پاک شد (مقادیر فایل env همچنان معتبرند).');
+        $this->dispatch('panel-toast', type: 'success', message: 'اعتبارنامه‌های ذخیره‌شدهٔ «'.(PaymentService::GATEWAYS[$name] ?? $name).'» پاک شد (مقادیر فایل env همچنان معتبرند).');
     }
 
     public function render()

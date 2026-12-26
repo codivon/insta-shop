@@ -24,12 +24,6 @@ trait InteractsWithGatewayIcons
      */
     public array $iconFiles = [];
 
-    /** The session flash key of the host component (each page has its own). */
-    protected function iconFlashKey(): string
-    {
-        return 'admin-payment-flash';
-    }
-
     /** A file was picked for an icon upload → validate + persist right away. */
     public function updated(string $property, mixed $value): void
     {
@@ -78,7 +72,7 @@ trait InteractsWithGatewayIcons
 
         unset($this->iconFiles[$gateway]); // clear the picker for the next upload
 
-        session()->flash($this->iconFlashKey(), 'آیکون «'.(PaymentService::GATEWAYS[$gateway] ?? PaymentService::BNPL_GATEWAYS[$gateway] ?? $gateway).'» به‌روزرسانی شد — در پنل مدیریت و صفحهٔ پرداخت نمایش داده می‌شود.');
+        $this->dispatch('panel-toast', type: 'success', message: 'آیکون «'.(PaymentService::GATEWAYS[$gateway] ?? PaymentService::BNPL_GATEWAYS[$gateway] ?? $gateway).'» به‌روزرسانی شد — در پنل مدیریت و صفحهٔ پرداخت نمایش داده می‌شود.');
     }
 
     /** Delete a gateway's CUSTOM icon → falls back to its bundled brand tile. */
@@ -100,6 +94,6 @@ trait InteractsWithGatewayIcons
 
         unset($this->iconFiles[$gateway]);
 
-        session()->flash($this->iconFlashKey(), 'آیکون سفارشی «'.(PaymentService::GATEWAYS[$gateway] ?? PaymentService::BNPL_GATEWAYS[$gateway] ?? $gateway).'» حذف شد — آیکون پیش‌فرض درگاه بازگشت.');
+        $this->dispatch('panel-toast', type: 'success', message: 'آیکون سفارشی «'.(PaymentService::GATEWAYS[$gateway] ?? PaymentService::BNPL_GATEWAYS[$gateway] ?? $gateway).'» حذف شد — آیکون پیش‌فرض درگاه بازگشت.');
     }
 }

@@ -3,19 +3,6 @@
      x-on:keydown.escape.window="open = false; $wire.closeModal()"
      x-on:roles-close-modal.window="open = false">
 
-    {{-- ── flash ── --}}
-    @if (session('admin-roles-flash'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-            <x-icon name="circle-check" class="size-4.5 shrink-0" />
-            {{ session('admin-roles-flash') }}
-        </div>
-    @endif
-    @if (session('admin-roles-error'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" x-data x-init="setTimeout(() => $el.remove(), 6000)">
-            <x-icon name="alert" class="size-4.5 shrink-0" />
-            {{ session('admin-roles-error') }}
-        </div>
-    @endif
 
     {{-- ── header ── --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

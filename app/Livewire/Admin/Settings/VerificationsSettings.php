@@ -206,7 +206,7 @@ class VerificationsSettings extends Component
         $this->showModal = false;
         $this->resetForm();
 
-        session()->flash('admin-verifications-flash', $isNew ? 'مجوز جدید اضافه شد.' : 'مجوز ویرایش شد.');
+        $this->dispatch('panel-toast', type: 'success', message: $isNew ? 'مجوز جدید اضافه شد.' : 'مجوز ویرایش شد.');
     }
 
     public function toggle(int $id): void
@@ -216,7 +216,7 @@ class VerificationsSettings extends Component
 
         TrustBadges::forget(); // FIX A8: activation state is cached forever
 
-        session()->flash('admin-verifications-flash', $entry->is_active ? 'مجوز فعال شد.' : 'مجوز غیرفعال شد.');
+        $this->dispatch('panel-toast', type: 'success', message: $entry->is_active ? 'مجوز فعال شد.' : 'مجوز غیرفعال شد.');
     }
 
     public function delete(int $id): void
@@ -233,7 +233,7 @@ class VerificationsSettings extends Component
 
         TrustBadges::forget(); // FIX A8: the public footer re-reads it at once
 
-        session()->flash('admin-verifications-flash', 'مجوز حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'مجوز حذف شد.');
     }
 
     protected function resetForm(): void

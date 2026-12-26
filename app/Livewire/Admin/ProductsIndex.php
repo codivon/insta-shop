@@ -234,7 +234,7 @@ class ProductsIndex extends Component
 
         $this->closeModal();
 
-        session()->flash('admin-catalog-flash', ($wasEditing ? 'محصول «' : 'محصول جدید «').$product->name.'» ذخیره شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: ($wasEditing ? 'محصول «' : 'محصول جدید «').$product->name.'» ذخیره شد. ✅');
     }
 
     public function togglePublish(int $productId): void
@@ -258,7 +258,7 @@ class ProductsIndex extends Component
             $product,
         );
 
-        session()->flash('admin-catalog-flash', 'وضعیت «'.$product->name.'» تغییر کرد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'وضعیت «'.$product->name.'» تغییر کرد.');
     }
 
     public function deleteProduct(int $productId): void
@@ -281,7 +281,7 @@ class ProductsIndex extends Component
         Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
         Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
 
-        session()->flash('admin-catalog-flash', 'محصول «'.$name.'» حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'محصول «'.$name.'» حذف شد.');
     }
 
     /* ══════════ rules ══════════ */

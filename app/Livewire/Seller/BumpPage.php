@@ -117,7 +117,7 @@ class BumpPage extends Component
         // it to re-query (the old single-render covered it)
         $this->dispatch('ip-bump-changed');
 
-        session()->flash('bump-flash', 'نردبان فروشگاه «'.$shop->name.'» فعال شد 🚀 مبلغ از کیف پول شما کسر شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'نردبان فروشگاه «'.$shop->name.'» فعال شد 🚀 مبلغ از کیف پول شما کسر شد.');
     }
 
     /* ── bumped list (search + lazy load) → moved to BumpPanel (row data

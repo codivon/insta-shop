@@ -61,6 +61,7 @@
         </footer>
     </div>
 
+    @include('partials.panel-toast')
     @include('partials.pwa-sheets')
 
 

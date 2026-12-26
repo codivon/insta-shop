@@ -64,12 +64,6 @@
             </div>
         </div>
 
-        @if (session('admin-bnpl-flash'))
-            <div class="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-                <x-icon name="check" class="size-4 shrink-0" />
-                {{ session('admin-bnpl-flash') }}
-            </div>
-        @endif
     </div>
 
     {{-- ── one rich card per BNPL gateway ── --}}

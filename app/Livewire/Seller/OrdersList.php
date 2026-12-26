@@ -247,7 +247,7 @@ class OrdersList extends Component
 
         $this->closeShipment();
 
-        session()->flash('seller-orders-flash', 'وضعیت ارسال با موفقیت ثبت شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'وضعیت ارسال با موفقیت ثبت شد.');
     }
 
     /** This shop's slice of the order currently opened in the shipment modal. */
@@ -338,7 +338,7 @@ class OrdersList extends Component
 
         $this->closeCancel();
 
-        session()->flash('seller-orders-flash', 'سهم فروشگاه شما از سفارش لغو شد و مبلغ به مشتری بازگردانده می‌شود.');
+        $this->dispatch('panel-toast', type: 'success', message: 'سهم فروشگاه شما از سفارش لغو شد و مبلغ به مشتری بازگردانده می‌شود.');
     }
 
     /* ── Computed data ──────────────────────────────────────────────── */

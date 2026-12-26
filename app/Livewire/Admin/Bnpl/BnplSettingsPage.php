@@ -68,11 +68,6 @@ class BnplSettingsPage extends Component
     /** @var array<string, bool> شبیه‌ساز محلی (فقط محیط توسعه اثر دارد) */
     public array $mock = [];
 
-    protected function iconFlashKey(): string
-    {
-        return 'admin-bnpl-flash';
-    }
-
     public function mount(): void
     {
         foreach (PaymentService::BNPL_GATEWAYS as $name => $label) {
@@ -153,7 +148,7 @@ class BnplSettingsPage extends Component
             $pairs,
         );
 
-        session()->flash('admin-bnpl-flash', 'تنظیمات پرداخت اقساطی ذخیره شد — سیاست تسویه از خرید بعدیِ هر درگاه اعمال می‌شود.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پرداخت اقساطی ذخیره شد — سیاست تسویه از خرید بعدیِ هر درگاه اعمال می‌شود.');
     }
 
     /** Trash a BNPL gateway's saved credentials (env stays). */
@@ -183,7 +178,7 @@ class BnplSettingsPage extends Component
             ),
         );
 
-        session()->flash('admin-bnpl-flash', 'اعتبارنامه‌های ذخیره‌شدهٔ «'.(PaymentService::BNPL_GATEWAYS[$name] ?? $name).'» پاک شد (مقادیر فایل env همچنان معتبرند).');
+        $this->dispatch('panel-toast', type: 'success', message: 'اعتبارنامه‌های ذخیره‌شدهٔ «'.(PaymentService::BNPL_GATEWAYS[$name] ?? $name).'» پاک شد (مقادیر فایل env همچنان معتبرند).');
     }
 
     /** The ledger stats (same scope as the تسویه اقساطی page chips). */

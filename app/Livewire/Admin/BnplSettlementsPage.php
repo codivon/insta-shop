@@ -81,11 +81,11 @@ class BnplSettlementsPage extends Component
         }
 
         if (BnplSettlements::deposit($settlement, manual: true, note: 'واریز دستی توسط مدیر')) {
-            session()->flash('bnpl-admin-flash', 'مبلغ '.Fmt::money($settlement->amount)
+            $this->dispatch('panel-toast', type: 'success', message: 'مبلغ '.Fmt::money($settlement->amount)
                 .' به کیف پول «'.($settlement->seller?->full_name ?? $settlement->seller?->instagram_username ?? '#'.$settlement->seller_id)
                 .'» واریز شد.');
         } else {
-            session()->flash('bnpl-admin-flash', 'این تسویه قبلاً واریز شده یا دیگر در انتظار نیست.');
+            $this->dispatch('panel-toast', type: 'warning', message: 'این تسویه قبلاً واریز شده یا دیگر در انتظار نیست.');
         }
     }
 
@@ -113,7 +113,7 @@ class BnplSettlementsPage extends Component
                 }
             });
 
-        session()->flash('bnpl-admin-flash', $deposited > 0
+        $this->dispatch('panel-toast', type: $deposited > 0 ? 'success' : 'warning', message: $deposited > 0
             ? Fmt::fa($deposited).' تسویهٔ سررسیدشده واریز شد — مجموع '.Fmt::money($amount).' به کیف پول فروشندگان.'
             : 'هیچ تسویهٔ سررسیدشده‌ای برای واریز گروهی وجود ندارد.');
     }
@@ -129,7 +129,7 @@ class BnplSettlementsPage extends Component
                 'note' => mb_substr(trim($note) !== '' ? trim($note) : 'لغو توسط مدیر', 0, 190),
             ]);
 
-        session()->flash('bnpl-admin-flash', $claimed > 0
+        $this->dispatch('panel-toast', type: $claimed > 0 ? 'success' : 'warning', message: $claimed > 0
             ? 'تسویه لغو شد و دیگر واریز نمی‌شود.'
             : 'این تسویه دیگر در انتظار نیست.');
     }

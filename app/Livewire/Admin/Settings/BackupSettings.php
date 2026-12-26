@@ -186,7 +186,7 @@ class BackupSettings extends Component
 
         ActivityLogger::logSettingsChanged('تنظیمات پشتیبان‌گیری ذخیره شد', $before, $this->settingPairs());
 
-        session()->flash('admin-backups-flash', 'تنظیمات پشتیبان‌گیری ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پشتیبان‌گیری ذخیره شد.');
     }
 
     public function sendTestEmail(): void

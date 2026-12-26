@@ -76,6 +76,19 @@ class WalletPage extends Component
     /* ── transaction details modal ── */
     public ?int $detailId = null;
 
+    public function mount(): void
+    {
+        // «واریز از درگاه» lives OUTSIDE Livewire (full-page redirect to the
+        // gateway + back): the Http controllers (WalletDepositGo / Callback)
+        // flash these keys on the way back to this page. The old blade
+        // banners are gone → surface them as panel toasts on first render.
+        if ($error = session('wallet-deposit-error')) {
+            $this->dispatch('panel-toast', type: 'error', message: (string) $error);
+        } elseif ($notice = session('wallet-flash')) {
+            $this->dispatch('panel-toast', type: 'success', message: (string) $notice);
+        }
+    }
+
     public function setChartMode(string $mode): void
     {
         $this->chartMode = $this->normalizeMode($mode);
@@ -266,7 +279,7 @@ class WalletPage extends Component
         // را با هم به‌روز می‌کرد؛ الان داده در فرزندهاست.
         $this->dispatch('wallet-updated');
 
-        session()->flash('wallet-flash', 'درخواست برداشت ثبت شد؛ پس از تأیید مدیر، مبلغ به کارت بانکی شما واریز می‌شود.');
+        $this->dispatch('panel-toast', type: 'success', message: 'درخواست برداشت ثبت شد؛ پس از تأیید مدیر، مبلغ به کارت بانکی شما واریز می‌شود.');
 
         // v0.59.0 — «ثبت درخواست برداشت» SMS to the seller's own phone
         // (best-effort — an SMS failure never breaks the request).

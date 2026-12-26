@@ -52,6 +52,7 @@
     </footer>
 
 
+    @include('partials.panel-toast')
     @include('partials.seller-return-fab')
 
     @stack('scripts')

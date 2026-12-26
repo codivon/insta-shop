@@ -65,7 +65,7 @@ class AdminsIndex extends Component
         $me = auth('admin')->user();
 
         if ($admin->isSuper() && ! $me?->isSuper()) {
-            session()->flash('admin-admins-error', 'فقط مدیر اصلی می‌تواند حساب مدیر اصلی را ویرایش کند.');
+            $this->dispatch('panel-toast', type: 'error', message: 'فقط مدیر اصلی می‌تواند حساب مدیر اصلی را ویرایش کند.');
 
             return;
         }
@@ -130,7 +130,7 @@ class AdminsIndex extends Component
         $me = auth('admin')->user();
 
         if ($creating && ! $me?->isSuper()) {
-            session()->flash('admin-admins-error', 'افزودن مدیر جدید فقط توسط مدیر اصلی مجاز است.');
+            $this->dispatch('panel-toast', type: 'error', message: 'افزودن مدیر جدید فقط توسط مدیر اصلی مجاز است.');
 
             return;
         }
@@ -138,7 +138,7 @@ class AdminsIndex extends Component
         $admin = $creating ? new Admin : Admin::query()->findOrFail($this->editingId);
 
         if (! $creating && $admin->isSuper() && ! $me?->isSuper()) {
-            session()->flash('admin-admins-error', 'فقط مدیر اصلی می‌تواند حساب مدیر اصلی را ویرایش کند.');
+            $this->dispatch('panel-toast', type: 'error', message: 'فقط مدیر اصلی می‌تواند حساب مدیر اصلی را ویرایش کند.');
 
             return;
         }
@@ -164,7 +164,7 @@ class AdminsIndex extends Component
         // Close the dialog on the client too (Alpine state lives there).
         $this->dispatch('admins-close-modal');
 
-        session()->flash('admin-admins-flash', $creating
+        $this->dispatch('panel-toast', type: 'success', message: $creating
             ? 'مدیر جدید با موفقیت اضافه شد.'
             : 'اطلاعات مدیر بروزرسانی شد.');
     }
@@ -197,19 +197,19 @@ class AdminsIndex extends Component
         }
 
         if (! $me?->isSuper()) {
-            session()->flash('admin-admins-error', 'حذف مدیر فقط توسط مدیر اصلی مجاز است.');
+            $this->dispatch('panel-toast', type: 'error', message: 'حذف مدیر فقط توسط مدیر اصلی مجاز است.');
 
             return;
         }
 
         if ($admin->id === $me->id) {
-            session()->flash('admin-admins-error', 'نمی‌توانید حساب خودتان را حذف کنید.');
+            $this->dispatch('panel-toast', type: 'error', message: 'نمی‌توانید حساب خودتان را حذف کنید.');
 
             return;
         }
 
         if ($admin->isSuper()) {
-            session()->flash('admin-admins-error', 'حساب مدیر اصلی قابل حذف نیست.');
+            $this->dispatch('panel-toast', type: 'error', message: 'حساب مدیر اصلی قابل حذف نیست.');
 
             return;
         }
@@ -217,7 +217,7 @@ class AdminsIndex extends Component
         $admin->roles()->detach();
         $admin->delete();
 
-        session()->flash('admin-admins-flash', 'مدیر حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'مدیر حذف شد.');
     }
 
     /* ── data for view ── */

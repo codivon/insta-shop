@@ -78,7 +78,7 @@ class AttributeManager extends Component
         $this->name = '';
         $this->type = 'select';
 
-        session()->flash('attr-flash', 'ویژگی جدید اضافه شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'ویژگی جدید اضافه شد.');
 
         // فرزند Lazy ایزوله است — فهرست ویژگی‌ها را با ایونت تازه کن
         $this->dispatch('attr-added');

@@ -321,7 +321,7 @@ class DiscountForm extends Component
         ]);
         $discount->save();
 
-        session()->flash('discount-flash', $this->discountId ? 'کد تخفیف به‌روزرسانی شد. ✅' : 'کد تخفیف جدید ساخته شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: $this->discountId ? 'کد تخفیف به‌روزرسانی شد. ✅' : 'کد تخفیف جدید ساخته شد. ✅');
 
         $this->redirect(route('seller.discounts'), navigate: true);
     }

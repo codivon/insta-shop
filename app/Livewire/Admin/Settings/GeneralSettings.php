@@ -125,21 +125,21 @@ class GeneralSettings extends Component
             $this->reset('favicon');
         }
 
-        session()->flash('admin-general-flash', 'تنظیمات عمومی با موفقیت ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات عمومی با موفقیت ذخیره شد.');
     }
 
     public function removeLogo(): void
     {
         Branding::delete('logo');
         $this->reset('logo');
-        session()->flash('admin-general-flash', 'لوگو حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'لوگو حذف شد.');
     }
 
     public function removeFavicon(): void
     {
         Branding::delete('favicon');
         $this->reset('favicon');
-        session()->flash('admin-general-flash', 'فاوآیکون حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'فاوآیکون حذف شد.');
     }
 
     public function render()

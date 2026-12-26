@@ -1,12 +1,5 @@
 <div class="ip-fade-up space-y-4">
 
-    {{-- ── flash ── --}}
-    @if (session('admin-verifications-flash'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-            <x-icon name="circle-check" class="size-4.5 shrink-0" />
-            {{ session('admin-verifications-flash') }}
-        </div>
-    @endif
 
     {{-- ── header ── --}}
     <div class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">

@@ -219,7 +219,7 @@ class DiscountsIndex extends Component
 
         $this->closeModal();
 
-        session()->flash('admin-catalog-flash', ($wasEditing ? 'کد تخفیف «' : 'کد تخفیف جدید «').$discount->code.'» ذخیره شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: ($wasEditing ? 'کد تخفیف «' : 'کد تخفیف جدید «').$discount->code.'» ذخیره شد. ✅');
     }
 
     public function togglePublished(int $discountId): void
@@ -242,7 +242,7 @@ class DiscountsIndex extends Component
         $code = $discount->code;
         $discount->delete();
 
-        session()->flash('admin-catalog-flash', 'کد تخفیف «'.$code.'» حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'کد تخفیف «'.$code.'» حذف شد.');
     }
 
     /* ══════════ rules ══════════ */

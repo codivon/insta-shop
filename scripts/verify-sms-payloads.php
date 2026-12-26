@@ -15,6 +15,11 @@
  * http_build_query): the JSON body of v0.60.0 was rejected at transport
  * level on the owner's host with IIS «Bad Request» HTML. A plain-HTML
  * response now gets an actionable Persian hint (check 5d).
+ *
+ * v0.62.0 — WebOTP: the otp_login body carries the machine line
+ * «@mallona.ir #{code}» (Android/iOS auto-read). The MelliPayamak
+ * segments now follow the BODY's variable occurrence order — the
+ * repeated {code} is sent twice (checks 0b + 4).
  */
 
 use App\Livewire\Admin\Settings\SmsSettings;
@@ -97,6 +102,22 @@ check('SmsTemplates::make keeps pattern', $msg->template === 'PATTERN-123', "got
 check('SmsTemplates::make keeps data (code)', ($msg->data['code'] ?? '') === '654321', 'data lost: '.json_encode($msg->data, JSON_UNESCAPED_UNICODE));
 check('SmsTemplates::make keeps data (minutes)', ((string) ($msg->data['minutes'] ?? '')) === '5', 'data lost');
 
+// ── 0b. v0.62.0 — occurrence-ordered segments (WebOTP repeated code) ───────
+check('otp body has WebOTP machine line', str_contains((string) $tpl->body, '@mallona.ir #{code}'), (string) $tpl->body);
+check('patternSegments = body occurrence order (code repeated)',
+    $msg->patternSegments === ['654321', '5', '654321', 'Mallona'],
+    json_encode($msg->patternSegments, JSON_UNESCAPED_UNICODE));
+
+// no repeated variable → segments equal the declared-variable order (no regression)
+$paidTpl = SmsTemplate::query()->where('key', 'order.paid')->first();
+$paidHadPattern = $paidTpl?->pattern_code;
+$paidTpl?->update(['pattern_code' => 'PAID-PATTERN']);
+SmsTemplates::flush('order.paid');
+$paid = SmsTemplates::make('order.paid', '989121112233', ['order_number' => '1042', 'trace' => 'TR-889'], 'customer');
+check('patternSegments single-occurrence template unchanged',
+    $paid->patternSegments === ['1042', 'TR-889', 'Mallona'],
+    json_encode($paid->patternSegments, JSON_UNESCAPED_UNICODE));
+
 // ── 1. Kavenegar: verify/lookup with token=code ────────────────────────────
 fakePattern('api.kavenegar.com/*', ['return' => ['status' => 200, 'message' => 'تایید شد'], 'entries' => [['messageid' => 777]]]);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'kavenegar');
@@ -145,9 +166,16 @@ check('mellipayamak form content-type (official SDK shape)', str_contains((strin
 check('mellipayamak username', ($melliPayload['username'] ?? '') === 'melli-user', (string) $req->body());
 check('mellipayamak password = ApiKey', ($melliPayload['password'] ?? '') === 'MELI-API-KEY', (string) $req->body());
 check('mellipayamak bodyId', ($melliPayload['bodyId'] ?? '') === 'PATTERN-123', (string) $req->body());
-check('mellipayamak segments (+ trailing app_name brand)', ($melliPayload['text'] ?? '') === '654321;5;Mallona', $melliPayload['text'] ?? '—');
+check('mellipayamak segments (WebOTP code twice + brand last)', ($melliPayload['text'] ?? '') === '654321;5;654321;Mallona', $melliPayload['text'] ?? '—');
 check('mellipayamak to', ($melliPayload['to'] ?? '') === '09121112233', '—');
 check('mellipayamak ok', $res->ok, (string) $res->error);
+
+// non-repeated template still sends one value per variable
+fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9001b']);
+$manager->send(SmsTemplates::make('order.paid', '989121112233', ['order_number' => '1042', 'trace' => 'TR-889'], 'customer'), 'mellipayamak');
+check('mellipayamak single-occurrence segments', (req()->data()['text'] ?? '') === '1042;TR-889;Mallona', (string) req()->data()['text']);
+$paidTpl?->update(['pattern_code' => $paidHadPattern]);
+SmsTemplates::flush('order.paid');
 
 // ── 5. MelliPayamak free text: pattern-only — fails with BodyId guidance ───
 $free = SmsMessage::make('989121112233')->text('پیام تست')->panel('admin');

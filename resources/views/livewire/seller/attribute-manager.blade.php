@@ -19,12 +19,6 @@
     </div>
 
     <div class="px-4 pt-4 pb-8">
-        @if (session('attr-flash'))
-            <div class="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[11px] font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" x-data x-show="true">
-                <x-icon name="circle-check" class="size-4 shrink-0" />
-                {{ session('attr-flash') }}
-            </div>
-        @endif
 
         {{-- ───────── Attribute cards — ناحیهٔ داده، فرزند #[Lazy] جدای صفحه:
              پوستهٔ صفحه (هدر + فرم «افزودن ویژگی جدید») لحظه‌ای رندر می‌شود

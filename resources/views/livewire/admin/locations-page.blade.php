@@ -1,6 +1,4 @@
-<div class="ip-fade-up space-y-4"
-     x-data="{ toast: '' }"
-     @locations-toast.window="toast = $event.detail.message; setTimeout(() => toast = '', 2800)">
+<div class="ip-fade-up space-y-4">
 
     {{-- ── page head ── --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -277,10 +275,4 @@
             </div>
         </div>
     </x-modal-panel>
-
-    {{-- toast --}}
-    <div x-show="toast" x-transition.opacity x-cloak
-         class="fixed bottom-8 left-1/2 z-[60] w-72 -translate-x-1/2 rounded-2xl bg-slate-900/95 px-4 py-3 text-center text-xs font-bold text-white shadow-2xl dark:bg-slate-800/95">
-        <span x-text="toast"></span>
-    </div>
 </div>

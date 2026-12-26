@@ -129,7 +129,7 @@ class SubscriptionPage extends Component
         // now — tell it to re-query (the old single-render covered it)
         $this->dispatch('ip-sub-changed');
 
-        session()->flash('subscription-flash', 'اشتراک «'.$plan->title.'» فعال شد 🎉 مبلغ از کیف پول شما کسر شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'اشتراک «'.$plan->title.'» فعال شد 🎉 مبلغ از کیف پول شما کسر شد.');
     }
 
     /* ───────────────────────── data ─────────────────────────

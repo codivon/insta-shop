@@ -119,7 +119,7 @@ class CategoriesPage extends Component
         $this->reset(['newName', 'newSlug', 'newImage']);
         $this->newParentId = 0;
 
-        $this->dispatch('toast', message: 'دسته‌بندی اضافه شد.');
+        $this->dispatch('panel-toast', message: 'دسته‌بندی اضافه شد.', type: 'success');
     }
 
     /* ══════════ rename ══════════ */
@@ -168,7 +168,7 @@ class CategoriesPage extends Component
 
         $this->cancelEdit();
 
-        $this->dispatch('toast', message: 'دسته‌بندی به‌روزرسانی شد.');
+        $this->dispatch('panel-toast', message: 'دسته‌بندی به‌روزرسانی شد.', type: 'success');
     }
 
     public function cancelEdit(): void
@@ -190,7 +190,7 @@ class CategoriesPage extends Component
         }
 
         if ($category->children()->exists()) {
-            $this->dispatch('toast', message: 'اول زیر‌دسته‌های این دسته را حذف کنید.', type: 'error');
+            $this->dispatch('panel-toast', message: 'اول زیر‌دسته‌های این دسته را حذف کنید.', type: 'warning');
 
             return;
         }
@@ -202,7 +202,7 @@ class CategoriesPage extends Component
 
         CategoryTree::forget();
 
-        $this->dispatch('toast', message: 'دسته‌بندی حذف شد.');
+        $this->dispatch('panel-toast', message: 'دسته‌بندی حذف شد.', type: 'success');
     }
 
     /* ══════════ drag & drop + arrows ══════════ */
@@ -229,7 +229,7 @@ class CategoriesPage extends Component
 
         while ($ancestor !== null) {
             if ($ancestor->id === $drag->id) {
-                $this->dispatch('toast', message: 'نمی‌توان دسته را داخل زیر‌شاخهٔ خودش برد.', type: 'error');
+                $this->dispatch('panel-toast', message: 'نمی‌توان دسته را داخل زیر‌شاخهٔ خودش برد.', type: 'warning');
 
                 return;
             }

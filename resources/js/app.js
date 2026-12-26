@@ -43,6 +43,47 @@ document.addEventListener('livewire:init', () => {
     });
 });
 
+// ── Notify: failed submits ALWAYS talk (v0.62.0) ─────────────────────
+// Owner request: «بعد از submit خطاها، اخطارها و پیغام‌های موفق باید
+// پیغام اختصاصی مثل notify نشون بدن». Success/warning toasts are
+// dispatched explicitly by the components; this global hook covers the
+// SILENT case — a submit whose validation failed without an explicit
+// panel-toast dispatch. The first error message becomes an error toast.
+// Dedupe: once per NEW error signature per component (a lingering error
+// bag must not re-toast on every subsequent live-update commit), and
+// skipped entirely when the commit already carries its own panel-toast
+// dispatch (components using validateWithToast or explicit feedback).
+const __toastSeenErrors = new WeakMap();
+
+document.addEventListener('livewire:init', () => {
+    Livewire.hook('commit', ({ component, succeed }) => {
+        succeed(({ snapshot, effects }) => {
+            if ((effects?.dispatches ?? []).some((d) => d?.name === 'panel-toast')) return;
+
+            const messages = Object.values(snapshot?.memo?.errors ?? {})
+                .flat()
+                .filter((m) => String(m ?? '').trim() !== '');
+
+            if (messages.length === 0) {
+                __toastSeenErrors.delete(component);
+
+                return;
+            }
+
+            const signature = messages.join('|');
+            const seen = __toastSeenErrors.get(component);
+
+            __toastSeenErrors.set(component, signature);
+
+            if (signature !== seen) {
+                window.dispatchEvent(new CustomEvent('panel-toast', {
+                    detail: { type: 'error', message: String(messages[0]) },
+                }));
+            }
+        });
+    });
+});
+
 // ── Theme mode persistence across wire:navigate ──────────────────────
 // Livewire navigate swaps the <html> attributes from the fetched page,
 // which is server-rendered without the .dark class — so the mode reset to

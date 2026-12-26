@@ -92,8 +92,7 @@ class ShopsIndex extends Component
             $shop,
         );
 
-        session()->flash('admin-catalog-flash',
-            ($shop->status === 'active' ? 'فروشگاه «' : 'فروشگاه «').$shop->name.'» '.($shop->status === 'active' ? 'فعال شد.' : 'موقتاً متوقف شد و از دید مشتریان خارج است.'));
+        $this->dispatch('panel-toast', type: 'success', message: ($shop->status === 'active' ? 'فروشگاه «' : 'فروشگاه «').$shop->name.'» '.($shop->status === 'active' ? 'فعال شد.' : 'موقتاً متوقف شد و از دید مشتریان خارج است.'));
 
         // v0.59.0 — «فعال/توقف فروشگاه» SMS to the seller's own phone
         // (best-effort — an SMS failure never breaks the toggle).
@@ -123,7 +122,7 @@ class ShopsIndex extends Component
 
         WalletService::approveWithdrawal($tx);
 
-        session()->flash('admin-catalog-flash', 'درخواست برداشت تأیید شد؛ مبلغ به شبا فروشنده واریز شده در نظر گرفته می‌شود.');
+        $this->dispatch('panel-toast', type: 'success', message: 'درخواست برداشت تأیید شد؛ مبلغ به شبا فروشنده واریز شده در نظر گرفته می‌شود.');
     }
 
     public function rejectWithdrawal(int $txId): void
@@ -136,7 +135,7 @@ class ShopsIndex extends Component
 
         WalletService::rejectWithdrawal($tx);
 
-        session()->flash('admin-catalog-flash', 'درخواست برداشت رد شد؛ مبلغ به کیف پول فروشنده بازگشت.');
+        $this->dispatch('panel-toast', type: 'success', message: 'درخواست برداشت رد شد؛ مبلغ به کیف پول فروشنده بازگشت.');
     }
 
     // ── Full shop CRUD for the admin ─────────────────────────────────
@@ -250,7 +249,7 @@ class ShopsIndex extends Component
 
         $this->closeShopEdit();
 
-        session()->flash('admin-catalog-flash', 'فروشگاه «'.$shop->name.'» ذخیره شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: 'فروشگاه «'.$shop->name.'» ذخیره شد. ✅');
     }
 
     public function openShopCreate(): void
@@ -314,7 +313,7 @@ class ShopsIndex extends Component
 
         $this->closeShopCreate();
 
-        session()->flash('admin-catalog-flash', 'فروشگاه «'.$shop->name.'» ایجاد شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: 'فروشگاه «'.$shop->name.'» ایجاد شد. ✅');
     }
 
     public function askShopDelete(int $id): void
@@ -350,7 +349,7 @@ class ShopsIndex extends Component
 
         ActivityLogger::log('shop.deleted', 'فروشگاه «'.$name.'» توسط مدیر حذف شد', after: ['shop_id' => $id, 'name' => $name]);
 
-        session()->flash('admin-catalog-flash', 'فروشگاه «'.$name.'» حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'فروشگاه «'.$name.'» حذف شد.');
     }
 
     // ── Computed data ────────────────────────────────────────────────

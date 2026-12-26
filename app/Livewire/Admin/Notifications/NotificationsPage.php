@@ -57,11 +57,15 @@ class NotificationsPage extends Component
     public function markAllRead(): void
     {
         AdminNotification::query()->unread()->update(['is_read' => true, 'read_at' => now()]);
+
+        $this->dispatch('panel-toast', message: 'همهٔ اعلان‌ها خوانده شد.', type: 'success');
     }
 
     public function clearRead(): void
     {
         AdminNotification::query()->where('is_read', true)->delete();
+
+        $this->dispatch('panel-toast', message: 'اعلان‌های خوانده‌شده پاک شد.', type: 'success');
     }
 
     public function render()

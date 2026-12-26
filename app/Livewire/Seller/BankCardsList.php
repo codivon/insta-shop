@@ -75,7 +75,7 @@ class BankCardsList extends Component
 
         $this->confirmDeleteId = null;
 
-        session()->flash('cards-flash', 'کارت حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'کارت حذف شد.');
 
         // the shell's «X از ۵» counter + empty-state warning live on the
         // parent — let it re-render (flash is readable in the same request)
@@ -95,7 +95,7 @@ class BankCardsList extends Component
 
         unset($this->cards);
 
-        session()->flash('cards-flash', 'کارت پیش‌فرض برداشت تغییر کرد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: 'کارت پیش‌فرض برداشت تغییر کرد. ✅');
 
         $this->dispatch('ip-cards-count-changed');
     }

@@ -106,6 +106,8 @@
                 const wait   = document.querySelector('.otp-wait');
                 const resend = document.querySelector('.otp-resend');
                 const num    = document.querySelector('.otp-cd');
+
+                startWebOtp(); // v0.62.0 — listen for the arriving OTP SMS
                 if (!wait || !resend) return;
 
                 const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
@@ -163,6 +165,40 @@
                 if (el.value.replace(/\D/g, '').length < 6) return;
                 autoSubmitOtp(el);
             });
+
+            /* v0.62.0 — WebOTP (خواندن خودکار کد از پیامک، درخواست صاحب سایت:
+               «کد را خودکار وقتی پیام میاد بخونه و وارد کنه و خودکار سابمیت بشه»).
+               The OTP SMS ends with the machine line «@mallona.ir #{code}»
+               (template otp_login + the ملی‌پیامک panel pattern). Android
+               Chrome binds it to this origin through the WebOTP API and
+               iOS Safari 16+ offers it natively via autocomplete="one-time-code"
+               — the code lands in the box and the existing 6-digit
+               auto-submit above fires (wire:model syncs through the
+               dispatched input event). Needs HTTPS on mallona.ir; on
+               unsupported browsers everything stays manual and silent. */
+            let webOtpAbort = null;
+
+            function startWebOtp() {
+                if (! ('OTPCredential' in window)) return;
+
+                webOtpAbort?.abort(); // a resend supersedes the old listener
+                webOtpAbort = new AbortController();
+                const stop = () => webOtpAbort?.abort();
+
+                window.addEventListener('pagehide', stop, { once: true });
+                document.addEventListener('livewire:navigate', stop, { once: true });
+
+                navigator.credentials.get({
+                    otp: { transport: ['sms'] },
+                    signal: webOtpAbort.signal,
+                }).then((credential) => {
+                    const code = (credential?.code ?? '').replace(/\D/g, '');
+                    const box  = document.getElementById('code');
+                    if (! code || ! box) return;
+                    box.value = code;
+                    box.dispatchEvent(new Event('input', { bubbles: true }));
+                }).catch(() => { /* aborted / unsupported — manual entry stays */ });
+            }
         </script>
     @endpush
 @endonce

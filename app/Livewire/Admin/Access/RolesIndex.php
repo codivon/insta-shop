@@ -123,7 +123,7 @@ class RolesIndex extends Component
         // Close the dialog on the client too (Alpine state lives there).
         $this->dispatch('roles-close-modal');
 
-        session()->flash('admin-roles-flash', $this->roleId
+        $this->dispatch('panel-toast', type: 'success', message: $this->roleId
             ? 'نقش با موفقیت بروزرسانی شد.'
             : 'نقش جدید ایجاد شد.');
     }
@@ -133,7 +133,7 @@ class RolesIndex extends Component
         $role = AdminRole::query()->findOrFail($id);
 
         if ($role->is_system) {
-            session()->flash('admin-roles-error', 'نقش سیستمی قابل حذف نیست.');
+            $this->dispatch('panel-toast', type: 'error', message: 'نقش سیستمی قابل حذف نیست.');
 
             return;
         }
@@ -141,7 +141,7 @@ class RolesIndex extends Component
         $role->admins()->detach();
         $role->delete();
 
-        session()->flash('admin-roles-flash', 'نقش حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'نقش حذف شد.');
     }
 
     protected function resetForm(): void

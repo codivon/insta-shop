@@ -5,16 +5,8 @@
      باشه». اسکلت placeholder هم‌اندازه:
      livewire/partials/orders-list-skeleton.blade.php --}}
 <div class="ip-fade-up" x-data="{ shipStatus: '' }" x-effect="shipStatus = $wire.shipStatus">
-    {{-- پیام فلش اکشن‌ها (ثبت وضعیت ارسال / لغو) — در همان والد قبلی بالای
-         چیپ‌ها بود؛ چون این اکشن‌ها حالا فرزند را دوباره رندر می‌کنند
-         (والد بعد از اکشن فرزند دوباره رندر نمی‌شود) باید داخل فرزند بماند
-         تا درست بعد از اکشن نمایش داده شود. --}}
-    @if (session('seller-orders-flash'))
-        <div class="mb-3 flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-            <x-icon name="circle-check" class="size-4.5 shrink-0" />
-            {{ session('seller-orders-flash') }}
-        </div>
-    @endif
+    {{-- پیام اکشن‌ها (ثبت وضعیت ارسال / لغو) با dispatch('panel-toast')
+         از فرزند به توست گلوبال می‌رسد — اینجا فقط بنر ثابت قدیمی حذف شده. --}}
 
     @if ($orders->isEmpty())
         {{-- ── empty state ── --}}

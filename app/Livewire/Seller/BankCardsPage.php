@@ -51,7 +51,7 @@ class BankCardsPage extends Component
     public function openAdd(): void
     {
         if ($this->cardsCount() >= self::MAX_CARDS) {
-            session()->flash('cards-flash', 'حداکثر '.self::MAX_CARDS.' کارت می‌توانید اضافه کنید.');
+            $this->dispatch('panel-toast', type: 'warning', message: 'حداکثر '.self::MAX_CARDS.' کارت می‌توانید اضافه کنید.');
 
             return;
         }
@@ -167,7 +167,7 @@ class BankCardsPage extends Component
         // (was: unset($this->cards) on the single component)
         $this->dispatch('ip-cards-changed');
 
-        session()->flash('cards-flash', 'کارت بانکی ثبت شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: 'کارت بانکی ثبت شد. ✅');
     }
 
     /** Child deleted / re-defaulted a card → re-render the shell so the

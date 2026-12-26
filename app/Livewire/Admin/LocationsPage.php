@@ -179,6 +179,7 @@ class LocationsPage extends Component
     public function save(): void
     {
         $isCity = $this->kind === 'city';
+        $wasEdit = $this->editingId !== null;
 
         $this->validateWithToast(fn () => $this->validate([
             'name' => ['required', 'string', 'min:2', 'max:80'],
@@ -232,7 +233,12 @@ class LocationsPage extends Component
 
         $this->closeModal();
 
-        $this->dispatch('locations-toast', message: $this->editingId ? 'به‌روزرسانی شد. ✅' : 'با موفقیت اضافه شد. ✅');
+        // v0.62.0 — notify toast (the old inline «locations-toast» banner
+        // is gone; also the message read $this->editingId AFTER closeModal
+        // had reset it, so an edit always reported «اضافه شد»).
+        $this->dispatch('panel-toast', message: $wasEdit
+            ? 'به‌روزرسانی شد. ✅'
+            : 'با موفقیت اضافه شد. ✅', type: 'success');
     }
 
     public function deleteLocation(string $kind, int $id): void
@@ -240,12 +246,16 @@ class LocationsPage extends Component
         if ($kind === 'city') {
             City::query()->find($id)?->delete();
 
+            $this->dispatch('panel-toast', message: 'شهر حذف شد.', type: 'success');
+
             return;
         }
 
         // deleting a province cascades its cities (FK) — sellers may have
         // carriers pointing at them; nullOnDelete keeps those rows intact.
         Province::query()->find($id)?->delete();
+
+        $this->dispatch('panel-toast', message: 'استان و همهٔ شهرهای آن حذف شد.', type: 'warning');
     }
 
     /* ─────────────── computed ─────────────── */

@@ -91,7 +91,7 @@ class AppearanceSettings extends Component
 
         $this->save();
 
-        session()->flash('appearance-saved', 'میزان گرمی و سردی پالت به حالت پیش‌فرض بازگشت.');
+        $this->dispatch('panel-toast', type: 'success', message: 'میزان گرمی و سردی پالت به حالت پیش‌فرض بازگشت.');
     }
 
     public function save(): void
@@ -128,7 +128,7 @@ class AppearanceSettings extends Component
         // keep the form in sync with what was stored
         $this->primary = Color::normalize($this->effectivePrimary());
 
-        session()->flash('appearance-saved', 'تنظیمات ظاهر با موفقیت ذخیره شد و روی همه پنل‌ها اعمال گردید.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات ظاهر با موفقیت ذخیره شد و روی همه پنل‌ها اعمال گردید.');
     }
 
     public function resetTheme(): void
@@ -145,7 +145,7 @@ class AppearanceSettings extends Component
             'theme.default_mode' => $this->defaultMode,
         ]);
 
-        session()->flash('appearance-saved', 'تم به حالت پیش‌فرض (گرادیان اینستاگرامی) بازگشت.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تم به حالت پیش‌فرض (گرادیان اینستاگرامی) بازگشت.');
     }
 
     public function render()

@@ -1,12 +1,5 @@
 <div class="ip-fade-up space-y-4">
 
-    {{-- ── flash ── --}}
-    @if (session('admin-payment-flash'))
-        <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4500)">
-            <x-icon name="circle-check" class="size-4.5 shrink-0" />
-            {{ session('admin-payment-flash') }}
-        </div>
-    @endif
     @error('gateway') <p class="text-xs font-bold text-rose-500">{{ $message }}</p> @enderror
 
     {{-- ── header ── --}}

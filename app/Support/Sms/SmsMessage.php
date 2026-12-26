@@ -18,6 +18,16 @@ class SmsMessage
     /** v0.58.0 — disabled template: the send is skipped entirely (audit row only). */
     public bool $suppressed = false;
 
+    /**
+     * v0.62.0 — pattern values in BODY-OCCURRENCE order (positional
+     * providers). A variable repeated in the body (the WebOTP line
+     * «@mallona.ir #{code}» repeats the code) must be sent REPEATED too —
+     * ملی‌پیامک BaseServiceNumber maps the «;» segments positionally onto
+     * the panel pattern's variables. Built by SmsTemplates::make() from
+     * the template body; empty = fall back to the distinct data map.
+     */
+    public array $patternSegments = [];
+
     public function __construct(
         public string $to,
         public ?string $text = null,

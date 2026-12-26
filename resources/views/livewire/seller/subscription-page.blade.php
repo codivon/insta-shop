@@ -17,13 +17,6 @@
     </div>
 
     <div class="px-4 pt-4 pb-8">
-        {{-- flash toast --}}
-        @if (session('subscription-flash'))
-            <div class="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-                <x-icon name="circle-check" class="size-4" />
-                {{ session('subscription-flash') }}
-            </div>
-        @endif
 
         {{-- ───────── status hero / wallet / plans / history — data lives in
              the #[Lazy] child SubscriptionPanel (الگوی صفحهٔ پروفایل:

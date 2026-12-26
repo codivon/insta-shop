@@ -63,10 +63,10 @@ class CustomersIndex extends Component
 
         if ($customer->status === 'blocked') {
             $customer->forceFill(['status' => 'active'])->save();
-            session()->flash('admin-users-flash', 'مشتری «'.($customer->full_name ?: Fmt::toFa($customer->phone)).'» رفع مسدودی شد.');
+            $this->dispatch('panel-toast', type: 'success', message: 'مشتری «'.($customer->full_name ?: Fmt::toFa($customer->phone)).'» رفع مسدودی شد.');
         } else {
             $customer->forceFill(['status' => 'blocked'])->save();
-            session()->flash('admin-users-flash', 'مشتری «'.($customer->full_name ?: Fmt::toFa($customer->phone)).'» مسدود شد و دیگر نمی‌تواند وارد شود.');
+            $this->dispatch('panel-toast', type: 'warning', message: 'مشتری «'.($customer->full_name ?: Fmt::toFa($customer->phone)).'» مسدود شد و دیگر نمی‌تواند وارد شود.');
         }
     }
 
@@ -147,7 +147,7 @@ class CustomersIndex extends Component
 
         $this->closeEditModal();
 
-        session()->flash('admin-users-flash', 'اطلاعات مشتری «'.($customer->full_name ?: Fmt::toFa($customer->phone)).'» ذخیره شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: 'اطلاعات مشتری «'.($customer->full_name ?: Fmt::toFa($customer->phone)).'» ذخیره شد. ✅');
     }
 
     /* ══════════ delete (75) ══════════ */
@@ -178,7 +178,7 @@ class CustomersIndex extends Component
         // orders cascade with the customer (FK cascadeOnDelete)
         $customer->delete();
 
-        session()->flash('admin-users-flash', 'مشتری «'.$name.'» و تمام سفارش‌هایش حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'مشتری «'.$name.'» و تمام سفارش‌هایش حذف شد.');
     }
 
     // ── Computed data ────────────────────────────────────────────────

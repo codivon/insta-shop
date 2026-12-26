@@ -42,9 +42,14 @@ class SmsTemplateDefaults
 
             /* ─────────────── ورود و احراز (auth) ─────────────── */
 
+            /* v0.62.0 — WebOTP: the machine line «@mallona.ir #{code}» lets
+               Android Chrome / iOS Safari auto-read the code and the OTP
+               screens auto-fill + auto-submit it (see the auth views). The
+               pattern code in the ملی‌پیامک panel gains one more variable
+               (the code repeats) — segments follow this body's order. */
             [
                 'key' => 'otp_login', 'title' => 'کد ورود (OTP)', 'group' => 'auth',
-                'body' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n{app_name}",
+                'body' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n@mallona.ir #{code}\n{app_name}",
                 'variables' => ['code', 'minutes', 'app_name'],
                 'sample' => ['code' => '384612', 'minutes' => '5'],
             ],
@@ -183,6 +188,9 @@ class SmsTemplateDefaults
      */
     protected static function legacyBodies(string $key): array
     {
+        $bodies = [];
+
+        // InstaShop-era (pre-v0.55) and brand-at-the-beginning (v0.55–v0.57)
         foreach (['InstaShop', 'Mallona'] as $app) {
             $bodies[$key][] = match ($key) {
                 'otp_login' => "کد ورود شما به {$app}: {code}\nاعتبار: {minutes} دقیقه",
@@ -193,6 +201,13 @@ class SmsTemplateDefaults
                 default => null,
             };
         }
+
+        // v0.58–v0.61 default (brand-at-the-end, no WebOTP line yet) —
+        // untouched rows upgrade to the v0.62 body with «@mallona.ir #{code}»
+        $bodies[$key][] = match ($key) {
+            'otp_login' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n{app_name}",
+            default => null,
+        };
 
         return array_values(array_filter($bodies[$key] ?? [], fn ($b) => $b !== null));
     }

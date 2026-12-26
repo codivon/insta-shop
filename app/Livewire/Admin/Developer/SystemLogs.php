@@ -272,9 +272,9 @@ class SystemLogs extends Component
 
         if (@file_put_contents($path, '') !== false) {
             $this->shown = self::PAGE_SIZE;
-            session()->flash('admin-devlog-flash', 'فایل «'.$this->file.'» پاک‌سازی شد.');
+            $this->dispatch('panel-toast', type: 'success', message: 'فایل «'.$this->file.'» پاک‌سازی شد.');
         } else {
-            session()->flash('admin-devlog-error', 'پاک‌سازی فایل ناموفق بود (مجوز نوشتن).');
+            $this->dispatch('panel-toast', type: 'error', message: 'پاک‌سازی فایل ناموفق بود (مجوز نوشتن).');
         }
     }
 
@@ -296,7 +296,7 @@ class SystemLogs extends Component
             }
         }
 
-        session()->flash('admin-devlog-flash', Fmt::fa($n).' فایل لاگ قدیمی حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: Fmt::fa($n).' فایل لاگ قدیمی حذف شد.');
     }
 
     public function render()

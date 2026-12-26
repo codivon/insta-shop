@@ -305,7 +305,7 @@ class DeveloperSettings extends Component
             after: ['developer.queue_shared_hosting' => $this->sharedHostingCronEnabled],
         );
 
-        session()->flash('admin-developer-flash', 'تنظیمات کرون جاب ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات کرون جاب ذخیره شد.');
     }
 
     /* ═══════════════════════ MAINTENANCE ═══════════════════════ */
@@ -339,7 +339,7 @@ class DeveloperSettings extends Component
 
         ActivityLogger::log('system.maintenance', 'حالت بروزرسانی سایت فعال شد — سایت برای بازدیدکنندگان بسته است', after: ['developer.maintenance.enabled' => true]);
 
-        session()->flash('admin-developer-flash', 'حالت بروزرسانی فعال شد — سایت برای بازدیدکنندگان بسته است.');
+        $this->dispatch('panel-toast', type: 'success', message: 'حالت بروزرسانی فعال شد — سایت برای بازدیدکنندگان بسته است.');
     }
 
     public function disableMaintenance(): void
@@ -351,7 +351,7 @@ class DeveloperSettings extends Component
 
         ActivityLogger::log('system.maintenance', 'حالت بروزرسانی سایت غیرفعال شد — سایت دوباره در دسترس است', after: ['developer.maintenance.enabled' => false]);
 
-        session()->flash('admin-developer-flash', 'حالت بروزرسانی غیرفعال شد — سایت دوباره در دسترس است.');
+        $this->dispatch('panel-toast', type: 'success', message: 'حالت بروزرسانی غیرفعال شد — سایت دوباره در دسترس است.');
     }
 
     /* ═════════════════════════ UPDATER ═════════════════════════ */
@@ -449,7 +449,7 @@ class DeveloperSettings extends Component
         // the config caches, so the very next request sees the new value.
 
         if (! $ok) {
-            session()->flash('admin-developer-error', 'حالت توسعه‌ای در تنظیمات ذخیره شد اما نوشتن APP_DEBUG در فایل .env ناموفق بود: '.$error);
+            $this->dispatch('panel-toast', type: 'error', message: 'حالت توسعه‌ای در تنظیمات ذخیره شد اما نوشتن APP_DEBUG در فایل .env ناموفق بود: '.$error);
 
             return;
         }
@@ -461,7 +461,7 @@ class DeveloperSettings extends Component
             after: ['developer.dev_mode' => $this->devMode, 'APP_DEBUG' => $this->devMode ? 'true' : 'false'],
         );
 
-        session()->flash('admin-developer-flash', $this->devMode
+        $this->dispatch('panel-toast', type: 'success', message: $this->devMode
             ? 'حالت توسعه‌ای فعال شد — از این پس جزئیات کامل خطاها نمایش داده می‌شود. پس از رفع مشکل آن را خاموش کنید.'
             : 'حالت توسعه‌ای غیرفعال شد — خطاها به‌صورت کلی نمایش داده می‌شوند.');
     }
@@ -488,7 +488,7 @@ class DeveloperSettings extends Component
         $this->savingAppEnv = false;
 
         if (! $ok) {
-            session()->flash('admin-developer-error', 'نوشتن محیط برنامه در فایل .env ناموفق بود: '.$error);
+            $this->dispatch('panel-toast', type: 'error', message: 'نوشتن محیط برنامه در فایل .env ناموفق بود: '.$error);
 
             return;
         }
@@ -509,7 +509,7 @@ class DeveloperSettings extends Component
             after: ['APP_ENV' => $env, 'APP_DEBUG' => $env === 'local' ? 'true' : 'false'],
         );
 
-        session()->flash('admin-developer-flash', $env === 'production'
+        $this->dispatch('panel-toast', type: 'success', message: $env === 'production'
             ? 'محیط برنامه روی production تنظیم شد — کش‌ها فعال و خطاها مخفی می‌شوند.'
             : 'محیط برنامه روی '.$env.' تنظیم شد'.($env === 'local' ? ' — جزئیات خطاها نمایش داده می‌شود.' : '.'));
     }
@@ -552,7 +552,7 @@ class DeveloperSettings extends Component
             ],
         );
 
-        session()->flash('admin-developer-flash', $token !== ''
+        $this->dispatch('panel-toast', type: 'success', message: $token !== ''
             ? 'کلیدهای بازار پکیج‌ها ذخیره شد — بازار از این پس با این اعتبارنامه‌ها کار می‌کند.'
             : 'کلیدهای بازار پکیج‌ها پاک شد (در صورت تنظیم، مقدار .env به‌عنوان جایگزین استفاده می‌شود).');
     }
@@ -661,7 +661,7 @@ class DeveloperSettings extends Component
         } catch (\Throwable $e) {
             $this->clearingCache = false;
 
-            session()->flash('admin-developer-error', 'پاک‌سازی کش ناموفق بود: '.$e->getMessage());
+            $this->dispatch('panel-toast', type: 'error', message: 'پاک‌سازی کش ناموفق بود: '.$e->getMessage());
 
             return;
         }
@@ -673,7 +673,7 @@ class DeveloperSettings extends Component
 
         ActivityLogger::log('cache.cleared', 'کش‌های سرور پاک‌سازی شد: '.implode('، ', $done));
 
-        session()->flash('admin-developer-flash', 'پاک‌سازی انجام شد: '.implode('، ', $done).'.');
+        $this->dispatch('panel-toast', type: 'success', message: 'پاک‌سازی انجام شد: '.implode('، ', $done).'.');
     }
 
     /**
@@ -709,7 +709,7 @@ class DeveloperSettings extends Component
         } catch (\Throwable $e) {
             $this->clearingCache = false;
 
-            session()->flash('admin-developer-error', 'بهینه‌سازی ناموفق بود: '.$e->getMessage());
+            $this->dispatch('panel-toast', type: 'error', message: 'بهینه‌سازی ناموفق بود: '.$e->getMessage());
 
             return;
         }
@@ -718,7 +718,7 @@ class DeveloperSettings extends Component
 
         ActivityLogger::log('cache.optimized', 'بهینه‌سازی سرعت اجرا شد — '.implode('، ', $done).' ساخته شد');
 
-        session()->flash('admin-developer-flash', 'بهینه‌سازی انجام شد ✅ ('.implode('، ', $done).' ساخته شد) — سایت حالا سریع‌تر بارگذاری می‌شود. پس از هر استقرار جدید یک‌بار اجرا کنید.');
+        $this->dispatch('panel-toast', type: 'success', message: 'بهینه‌سازی انجام شد ✅ ('.implode('، ', $done).' ساخته شد) — سایت حالا سریع‌تر بارگذاری می‌شود. پس از هر استقرار جدید یک‌بار اجرا کنید.');
     }
 
     /**
@@ -792,9 +792,9 @@ class DeveloperSettings extends Component
                 // best effort
             }
 
-            session()->flash('admin-developer-flash', 'مایگریشن‌ها و سیدرهای جدید با موفقیت اجرا شدند.');
+            $this->dispatch('panel-toast', type: 'success', message: 'مایگریشن‌ها و سیدرهای جدید با موفقیت اجرا شدند.');
         } else {
-            session()->flash('admin-developer-error', 'اجرای مایگریشن‌ها ناموفق بود: '.$output);
+            $this->dispatch('panel-toast', type: 'error', message: 'اجرای مایگریشن‌ها ناموفق بود: '.$output);
         }
     }
 
@@ -865,7 +865,7 @@ class DeveloperSettings extends Component
             $myIp = $this->currentIp();
 
             if ($myIp !== '' && ! $allowed->contains(fn ($pattern) => $pattern === $myIp || Str::is($pattern, $myIp))) {
-                session()->flash('admin-developer-error', 'ذخیره نشد! آی‌پی فعلی شما ('.$myIp.') در لیست مجاز نیست — ابتدا آن را با دکمه «افزودن IP من» اضافه کنید وگرنه خودتان از پنل قفل می‌شوید.');
+                $this->dispatch('panel-toast', type: 'error', message: 'ذخیره نشد! آی‌پی فعلی شما ('.$myIp.') در لیست مجاز نیست — ابتدا آن را با دکمه «افزودن IP من» اضافه کنید وگرنه خودتان از پنل قفل می‌شوید.');
 
                 return;
             }
@@ -958,7 +958,7 @@ class DeveloperSettings extends Component
             ],
         );
 
-        session()->flash('admin-developer-flash', 'تنظیمات امنیت ذخیره و اعمال شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات امنیت ذخیره و اعمال شد.');
     }
 
     /** Blocked IPs of the bot trap (fresh view — cache-free). */
@@ -972,7 +972,7 @@ class DeveloperSettings extends Component
     {
         BotTrap::unblock($ip);
 
-        session()->flash('admin-developer-flash', 'مسدودی آی‌پی '.$ip.' برداشته شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'مسدودی آی‌پی '.$ip.' برداشته شد.');
     }
 
     public function render()

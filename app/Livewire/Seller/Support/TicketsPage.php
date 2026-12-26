@@ -128,7 +128,7 @@ class TicketsPage extends Component
         // to re-query (the old single-render covered it)
         $this->dispatch('ip-tickets-changed');
 
-        session()->flash('seller-support-flash', 'تیکت شما ثبت شد؛ پاسخ پشتیبانی در همین صفحه نمایش داده می‌شود.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تیکت شما ثبت شد؛ پاسخ پشتیبانی در همین صفحه نمایش داده می‌شود.');
     }
 
     private function shop(): ?object
