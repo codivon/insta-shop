@@ -6,9 +6,15 @@
  * network). Run: php scripts/verify-sms-payloads.php
  *
  * v0.60.0 — MelliPayamak ApiKey migration: the credential moved to
- * sms.mellipayamak.api_key, the BaseServiceNumber call is JSON now (docs:
- * Content-Type application/json; charset=utf-8, password = API key) and the
- * free-text fallback is gone (pattern-only since v0.58.0).
+ * sms.mellipayamak.api_key (the REST «password» parameter carries the
+ * web-service ApiKey) and the free-text fallback is gone (pattern-only
+ * since v0.58.0).
+ *
+ * v0.61.0 — MelliPayamak transport reverted to FORM-URLENCODED, verbatim
+ * from the official SDK (melipayamak/php 2.0.5 SmsRest::execute →
+ * http_build_query): the JSON body of v0.60.0 was rejected at transport
+ * level on the owner's host with IIS «Bad Request» HTML. A plain-HTML
+ * response now gets an actionable Persian hint (check 5d).
  */
 
 use App\Livewire\Admin\Settings\SmsSettings;
@@ -31,7 +37,7 @@ $CAP = null; // captured request
 $CURRENT_RESPONSES = []; // pattern => response payload (mutable at request time)
 $REGISTERED_PATTERNS = []; // Http::fake() is first-wins per pattern → register once
 
-function fakePattern(string $pattern, array $response): void
+function fakePattern(string $pattern, array|string $response): void
 {
     global $CAP, $CURRENT_RESPONSES, $REGISTERED_PATTERNS;
 
@@ -129,13 +135,13 @@ check('farazsms number_format=english', ($payload['number_format'] ?? '') === 'e
 check('farazsms ok', $res->ok, (string) $res->error);
 check('farazsms message id', $res->providerMessageId === '888', $res->providerMessageId ?? '—');
 
-// ── 4. MelliPayamak pattern mode: JSON BaseServiceNumber with ApiKey ───────
+// ── 4. MelliPayamak pattern mode: FORM BaseServiceNumber with ApiKey ───────
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9001']);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 $req = req();
-$melliPayload = json_decode((string) $req->body(), true);
+$melliPayload = $req->data();
 check('mellipayamak pattern endpoint', str_contains((string) $req->url(), 'BaseServiceNumber'), (string) $req->url());
-check('mellipayamak JSON content-type', str_contains((string) ($req->header('Content-Type')[0] ?? ''), 'application/json'), (string) json_encode($req->header('Content-Type')));
+check('mellipayamak form content-type (official SDK shape)', str_contains((string) ($req->header('Content-Type')[0] ?? ''), 'application/x-www-form-urlencoded'), (string) json_encode($req->header('Content-Type')));
 check('mellipayamak username', ($melliPayload['username'] ?? '') === 'melli-user', (string) $req->body());
 check('mellipayamak password = ApiKey', ($melliPayload['password'] ?? '') === 'MELI-API-KEY', (string) $req->body());
 check('mellipayamak bodyId', ($melliPayload['bodyId'] ?? '') === 'PATTERN-123', (string) $req->body());
@@ -149,14 +155,14 @@ $res = $manager->send($free, 'mellipayamak');
 check('mellipayamak free fails', ! $res->ok, '(unexpected success)');
 check('mellipayamak free BodyId guidance', str_contains((string) $res->error, 'BodyId') && str_contains((string) $res->error, 'قالب‌های پیامک'), (string) $res->error);
 
-// ── 5b. MelliPayamak numeric BodyId goes out as JSON integer (docs type) ───
+// ── 5b. MelliPayamak numeric BodyId goes out verbatim (form contract) ──────
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9002']);
 $tpl->update(['pattern_code' => '13579']);
 SmsTemplates::flush('otp_login');
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 $req = req();
-$melliPayload = json_decode((string) $req->body(), true);
-check('mellipayamak numeric bodyId int', ($melliPayload['bodyId'] ?? null) === 13579, (string) $req->body());
+$melliPayload = $req->data();
+check('mellipayamak numeric bodyId verbatim', ($melliPayload['bodyId'] ?? null) === '13579', (string) $req->body());
 check('mellipayamak numeric ok', $res->ok, (string) $res->error);
 
 // ── 5c. MelliPayamak failure mapping: RetStatus=35 → ApiKey guidance ───────
@@ -166,6 +172,12 @@ check('mellipayamak RetStatus=35 guidance', ! $res->ok && str_contains((string) 
 fakePattern('rest.payamak-panel.com/*', ['Value' => '-110', 'RetStatus' => 0, 'StrRetStatus' => 'Failed']);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 check('mellipayamak Value=-110 ApiKey guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey') && str_contains((string) $res->error, 'رمز ورود پنل'), (string) $res->error);
+
+// ── 5d. MelliPayamak plain-HTML response (owner's «Bad Request» page) ──────
+// → explicit transport hint instead of a bare body excerpt.
+fakePattern('rest.payamak-panel.com/*', '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN""http://www.w3.org/TR/html4/strict.dtd"> <HTML><HEAD><TITLE>Bad Request</TITLE>');
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak HTML response hint', ! $res->ok && str_contains((string) $res->error, 'HTML') && str_contains((string) $res->error, 'فایروال'), (string) $res->error);
 
 // ── 6. sms.ir (RestfulSms): UltraFastSend/direct with UserApiKey+SecretKey ─
 fakePattern('restfulsms.com/*', ['IsSuccessful' => true, 'Message' => 'عملیات با موفقیت انجام شد', 'Data' => ['PackId' => 4032]]);

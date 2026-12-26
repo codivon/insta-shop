@@ -23,21 +23,31 @@ use Illuminate\Support\Facades\Http;
  *
  * v0.60.0 — API-KEY AUTH (owner report: panel RetStatus=35 + «الزام
  * استفاده از ApiKey به جای رمز عبور در استفاده از API»): MeliPayamak now
- * MANDATES ApiKey authentication. Per the official REST docs
- * (docs.melipayamak.com), the request shape stays
- * POST https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber
- * with {username, password, text, to, bodyId} — but «password» must now
- * carry the WEB-SERVICE API KEY generated in the panel (تنظیمات وب‌سرویس),
- * no longer the panel login password. The body is sent as JSON
- * (Content-Type: application/json; charset=utf-8) exactly as the current
- * docs' cURL samples do. The stored settings key moved from
- * sms.mellipayamak.password to sms.mellipayamak.api_key so the field label
- * in the admin panel matches what MeliPayamak actually expects; the legacy
- * password value (which now only ever yields RetStatus=35) is ignored.
- * Known failure codes from the docs are mapped to actionable Persian
- * messages (-112…-108 IP/web-service ACLs, -110 ApiKey mandatory, -4 bad
- * BodyId, -5 pattern-variable mismatch, 0 bad credentials, 2 no credit,
- * 19 daily API cap, RetStatus=35 invalid data…).
+ * MANDATES ApiKey authentication. The REST «password» parameter must
+ * carry the WEB-SERVICE API KEY generated in the panel (تنظیمات
+ * وب‌سرویس), no longer the panel login password. The stored settings key
+ * moved from sms.mellipayamak.password to sms.mellipayamak.api_key so the
+ * field label in the admin panel matches what MeliPayamak actually
+ * expects; the legacy password value (which now only ever yields
+ * RetStatus=35) is ignored. Known failure codes are mapped to actionable
+ * Persian messages (-112…-108 IP/web-service ACLs, -110 ApiKey mandatory,
+ * -4 bad BodyId, -5 pattern-variable mismatch, 0 bad credentials, 2 no
+ * credit, 19 daily API cap, RetStatus=35 invalid data…).
+ *
+ * v0.61.0 — TRANSPORT FIX (owner report after v0.60.0: «پاسخ نامعتبر از
+ * سرور — <!DOCTYPE … <TITLE>Bad Request»): the JSON body v0.60.0 introduced
+ * never reached MeliPayamak's application on the owner's host — the POST
+ * was rejected at the transport level with the IIS http.sys HTML «Bad
+ * Request» page. The official SDK the owner pointed at (melipayamak/php
+ * 2.0.5, wrapped by melipayamak-laravel) sends BaseServiceNumber as
+ * FORM-URLENCODED (SmsRest::execute → http_build_query →
+ * application/x-www-form-urlencoded) — exactly the shape that previously
+ * delivered app-level JSON (RetStatus=35) from the owner's own server.
+ * The request is back to application/x-www-form-urlencoded, verbatim from
+ * the official SDK contract {username, password, text, to, bodyId}, with
+ * «password» = ApiKey. bodyId goes out verbatim (form values are strings,
+ * like the SDK). A plain-HTML response (rejected by a WAF/proxy/host
+ * firewall before the API) now carries its own actionable Persian hint.
  *
  * Settings: sms.mellipayamak.username, sms.mellipayamak.api_key
  */
@@ -125,14 +135,14 @@ class MelliPayamakDriver implements SmsDriver
                 return SmsResult::failure('ملی‌پیامک: پترن (BodyId='.$bodyId.') بدون مقدار متغیر رها شده است.');
             }
 
-            // v0.60.0 — JSON body per the current official docs (the old
-            // form-encoded SDK shape predates the ApiKey migration).
-            // «password» carries the API key; bodyId stays an integer when
-            // the stored pattern code is numeric (docs type) and keeps its
-            // raw form otherwise.
+            // v0.61.0 — FORM-URLENCODED body verbatim from the official SDK
+            // (melipayamak/php 2.0.5, SmsRest::execute → http_build_query).
+            // The JSON body of v0.60.0 was rejected at transport level on
+            // the owner's host with IIS «Bad Request» HTML before reaching
+            // the API. «password» carries the web-service ApiKey (panel
+            // mandate); bodyId goes out verbatim like the SDK.
             $response = Http::timeout(15)
-                ->asJson()
-                ->withHeaders(['Content-Type' => 'application/json; charset=utf-8'])
+                ->asForm()
                 ->post(
                     'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
                     [
@@ -140,7 +150,7 @@ class MelliPayamakDriver implements SmsDriver
                         'password' => $apiKey,
                         'text' => implode(';', $segments),
                         'to' => $to,
-                        'bodyId' => ctype_digit($bodyId) ? (int) $bodyId : $bodyId,
+                        'bodyId' => $bodyId,
                     ],
                 );
 
@@ -148,10 +158,19 @@ class MelliPayamakDriver implements SmsDriver
 
             // Non-JSON / empty body (network-level failure surfaced as a
             // failed response instead of an exception) — keep it explicit
-            // instead of a cryptic «خطای ناشناخته».
+            // instead of a cryptic «خطای ناشناخته». An HTML body means the
+            // request was rejected BEFORE the API (WAF/proxy/host firewall
+            // — e.g. the IIS «Bad Request» page the owner's host showed).
             if ($json === [] || ! array_key_exists('RetStatus', $json)) {
+                $body = trim((string) $response->body());
+                $hint = '';
+
+                if (str_starts_with(strtoupper($body), '<!DOCTYPE') || str_starts_with(strtoupper($body), '<HTML')) {
+                    $hint = ' — سرور به‌جای پاسخ API یک صفحهٔ HTML برگرداند؛ یعنی درخواست پیش از رسیدن به سامانهٔ ملی‌پیامک در مسیر شبکه یا فایروال رد شده است. چند دقیقه بعد دوباره تلاش کنید و در صورت تکرار، با پشتیبانی هاست دسترسی خروجی HTTPS سرور به rest.payamak-panel.com را بررسی کنید.';
+                }
+
                 return SmsResult::failure(
-                    'ملی‌پیامک: پاسخ نامعتبر از سرور (خطای اتصال یا شبکه) — '.substr(trim((string) $response->body()), 0, 120),
+                    'ملی‌پیامک: پاسخ نامعتبر از سرور (خطای اتصال یا شبکه) — '.substr($body, 0, 120).$hint,
                     $json,
                 );
             }
