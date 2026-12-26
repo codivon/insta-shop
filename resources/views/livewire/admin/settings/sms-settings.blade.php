@@ -70,7 +70,7 @@
                     <div class="mt-3 grid gap-3 sm:grid-cols-2">
                         @foreach ($active['fields'] as $fieldKey => $meta)
                             @php
-                                [$fieldLabel, $required] = $meta;
+                                [$fieldLabel, $required, $fieldHint] = array_pad($meta, 3, null);
                                 $isSecret = (bool) preg_match('/password|token|key/i', $fieldKey);
                             @endphp
                             <label class="block">
@@ -83,6 +83,9 @@
                                        dir="ltr" autocomplete="{{ $isSecret ? 'new-password' : 'off' }}"
                                        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
                                        placeholder="{{ $isSecret ? (isset($this->storedSecrets[$driver.'.'.$fieldKey]) ? '• ذخیره شده — برای تغییر، مقدار جدید را وارد کنید' : '••••••••') : '' }}">
+                                @if ($fieldHint)
+                                    <span class="mt-1.5 block text-[10px] leading-5 text-slate-500 dark:text-slate-400">{{ $fieldHint }}</span>
+                                @endif
                                 @error("fields.{$driver}.{$fieldKey}") <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
                             </label>
                         @endforeach

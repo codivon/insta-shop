@@ -1,11 +1,17 @@
 <?php
 
 /**
- * v0.18.1 payload assertions — verifies every SMS driver builds the exact
- * request shape of the customer's proven implementations (Http::fake, no
- * real network). Run: php scripts/verify-sms-payloads.php
+ * Payload assertions — verifies every SMS driver builds the exact request
+ * shape of the customer's proven implementations (Http::fake, no real
+ * network). Run: php scripts/verify-sms-payloads.php
+ *
+ * v0.60.0 — MelliPayamak ApiKey migration: the credential moved to
+ * sms.mellipayamak.api_key, the BaseServiceNumber call is JSON now (docs:
+ * Content-Type application/json; charset=utf-8, password = API key) and the
+ * free-text fallback is gone (pattern-only since v0.58.0).
  */
 
+use App\Livewire\Admin\Settings\SmsSettings;
 use App\Models\Setting;
 use App\Models\SmsTemplate;
 use App\Support\Sms\SmsManager;
@@ -22,15 +28,25 @@ $app->make(Kernel::class)->bootstrap();
 
 $failures = [];
 $CAP = null; // captured request
+$CURRENT_RESPONSES = []; // pattern => response payload (mutable at request time)
+$REGISTERED_PATTERNS = []; // Http::fake() is first-wins per pattern → register once
 
-function capture(string $pattern, $response): void
+function fakePattern(string $pattern, array $response): void
 {
-    global $CAP;
-    Http::fake([$pattern => function ($request) use ($response, &$CAP) {
-        $CAP = $request;
+    global $CAP, $CURRENT_RESPONSES, $REGISTERED_PATTERNS;
 
-        return $response;
-    }]);
+    $CURRENT_RESPONSES[$pattern] = $response;
+
+    if (! isset($REGISTERED_PATTERNS[$pattern])) {
+        $REGISTERED_PATTERNS[$pattern] = true;
+
+        Http::fake([$pattern => function ($request) use ($pattern) {
+            global $CAP, $CURRENT_RESPONSES;
+            $CAP = $request;
+
+            return Http::response($CURRENT_RESPONSES[$pattern]);
+        }]);
+    }
 }
 
 function req(): Request
@@ -58,8 +74,7 @@ Setting::setMany([
     'sms.farazsms.api_key' => 'FZ-API-KEY',
     'sms.farazsms.from' => '+981000505',
     'sms.mellipayamak.username' => 'melli-user',
-    'sms.mellipayamak.password' => 'melli-pass',
-    'sms.mellipayamak.sender' => '30001234',
+    'sms.mellipayamak.api_key' => 'MELI-API-KEY',
     'sms.restfulsms.api_key' => 'SMSIR-USER-KEY',
     'sms.restfulsms.secret_key' => 'SMSIR-SECRET',
 ]);
@@ -77,7 +92,7 @@ check('SmsTemplates::make keeps data (code)', ($msg->data['code'] ?? '') === '65
 check('SmsTemplates::make keeps data (minutes)', ((string) ($msg->data['minutes'] ?? '')) === '5', 'data lost');
 
 // ── 1. Kavenegar: verify/lookup with token=code ────────────────────────────
-capture('api.kavenegar.com/*', Http::response(['return' => ['status' => 200, 'message' => 'تایید شد'], 'entries' => [['messageid' => 777]]]));
+fakePattern('api.kavenegar.com/*', ['return' => ['status' => 200, 'message' => 'تایید شد'], 'entries' => [['messageid' => 777]]]);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'kavenegar');
 $req = req();
 check('kavenegar endpoint', str_contains((string) $req->url(), '/v1/KN-KEY-1/verify/lookup.json'), (string) $req->url());
@@ -86,7 +101,7 @@ check('kavenegar template', ($req->data()['template'] ?? '') === 'PATTERN-123', 
 check('kavenegar ok', $res->ok, (string) $res->error);
 
 // ── 2. IPPanel: legacy patterns endpoint with username/password ────────────
-capture('ippanel.com/*', Http::response(['code' => 'ok', 'data' => ['package_id' => 555]]));
+fakePattern('ippanel.com/*', ['code' => 'ok', 'data' => ['package_id' => 555]]);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'ippanel');
 $req = req();
 $url = (string) $req->url();
@@ -100,7 +115,7 @@ check('ippanel ok', $res->ok, (string) $res->error);
 check('ippanel package id', $res->providerMessageId === '555', $res->providerMessageId ?? '—');
 
 // ── 3. FarazSms (iranpayamak): pattern with Api-Key header ─────────────────
-capture('api.iranpayamak.com/*', Http::response(['code' => 200, 'data' => ['message_id' => 888]]));
+fakePattern('api.iranpayamak.com/*', ['code' => 200, 'data' => ['message_id' => 888]]);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'farazsms');
 $req = req();
 $payload = json_decode((string) $req->body(), true);
@@ -114,26 +129,46 @@ check('farazsms number_format=english', ($payload['number_format'] ?? '') === 'e
 check('farazsms ok', $res->ok, (string) $res->error);
 check('farazsms message id', $res->providerMessageId === '888', $res->providerMessageId ?? '—');
 
-// ── 4. MelliPayamak pattern mode: BaseServiceNumber with «;» segments ──────
-capture('rest.payamak-panel.com/*', Http::response(['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9001']));
+// ── 4. MelliPayamak pattern mode: JSON BaseServiceNumber with ApiKey ───────
+fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9001']);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 $req = req();
+$melliPayload = json_decode((string) $req->body(), true);
 check('mellipayamak pattern endpoint', str_contains((string) $req->url(), 'BaseServiceNumber'), (string) $req->url());
-check('mellipayamak bodyId', ($req->data()['bodyId'] ?? '') === 'PATTERN-123', json_encode($req->data(), JSON_UNESCAPED_UNICODE));
-check('mellipayamak segments', ($req->data()['text'] ?? '') === '654321;5', $req->data()['text'] ?? '—');
-check('mellipayamak to', ($req->data()['to'] ?? '') === '09121112233', '—');
+check('mellipayamak JSON content-type', str_contains((string) ($req->header('Content-Type')[0] ?? ''), 'application/json'), (string) json_encode($req->header('Content-Type')));
+check('mellipayamak username', ($melliPayload['username'] ?? '') === 'melli-user', (string) $req->body());
+check('mellipayamak password = ApiKey', ($melliPayload['password'] ?? '') === 'MELI-API-KEY', (string) $req->body());
+check('mellipayamak bodyId', ($melliPayload['bodyId'] ?? '') === 'PATTERN-123', (string) $req->body());
+check('mellipayamak segments (+ trailing app_name brand)', ($melliPayload['text'] ?? '') === '654321;5;Mallona', $melliPayload['text'] ?? '—');
+check('mellipayamak to', ($melliPayload['to'] ?? '') === '09121112233', '—');
 check('mellipayamak ok', $res->ok, (string) $res->error);
 
-// ── 5. MelliPayamak free-text fallback (no pattern) ────────────────────────
+// ── 5. MelliPayamak free text: pattern-only — fails with BodyId guidance ───
 $free = SmsMessage::make('989121112233')->text('پیام تست')->panel('admin');
 $res = $manager->send($free, 'mellipayamak');
+check('mellipayamak free fails', ! $res->ok, '(unexpected success)');
+check('mellipayamak free BodyId guidance', str_contains((string) $res->error, 'BodyId') && str_contains((string) $res->error, 'قالب‌های پیامک'), (string) $res->error);
+
+// ── 5b. MelliPayamak numeric BodyId goes out as JSON integer (docs type) ───
+fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9002']);
+$tpl->update(['pattern_code' => '13579']);
+SmsTemplates::flush('otp_login');
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 $req = req();
-check('mellipayamak free endpoint', str_contains((string) $req->url(), 'SendSMS/SendSMS'), (string) $req->url());
-check('mellipayamak free from', ($req->data()['from'] ?? '') === '30001234', json_encode($req->data(), JSON_UNESCAPED_UNICODE));
-check('mellipayamak free ok', $res->ok, (string) $res->error);
+$melliPayload = json_decode((string) $req->body(), true);
+check('mellipayamak numeric bodyId int', ($melliPayload['bodyId'] ?? null) === 13579, (string) $req->body());
+check('mellipayamak numeric ok', $res->ok, (string) $res->error);
+
+// ── 5c. MelliPayamak failure mapping: RetStatus=35 → ApiKey guidance ───────
+fakePattern('rest.payamak-panel.com/*', ['Value' => '-1', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak RetStatus=35 guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey'), (string) $res->error);
+fakePattern('rest.payamak-panel.com/*', ['Value' => '-110', 'RetStatus' => 0, 'StrRetStatus' => 'Failed']);
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak Value=-110 ApiKey guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey') && str_contains((string) $res->error, 'رمز ورود پنل'), (string) $res->error);
 
 // ── 6. sms.ir (RestfulSms): UltraFastSend/direct with UserApiKey+SecretKey ─
-capture('restfulsms.com/*', Http::response(['IsSuccessful' => true, 'Message' => 'عملیات با موفقیت انجام شد', 'Data' => ['PackId' => 4032]]));
+fakePattern('restfulsms.com/*', ['IsSuccessful' => true, 'Message' => 'عملیات با موفقیت انجام شد', 'Data' => ['PackId' => 4032]]);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'restfulsms');
 $req = req();
 $payload = json_decode((string) $req->body(), true);
@@ -141,7 +176,7 @@ check('smsir endpoint', str_contains(strtolower((string) $req->url()), 'restfuls
 check('smsir UserApiKey', ($payload['UserApiKey'] ?? '') === 'SMSIR-USER-KEY', (string) $req->body());
 check('smsir SecretKey', ($payload['SecretKey'] ?? '') === 'SMSIR-SECRET', '—');
 check('smsir mobile local', ($payload['mobile'] ?? '') === '09121112233', (string) $req->body());
-check('smsir TemplateId', ($payload['TemplateId'] ?? '') === 'PATTERN-123', '—');
+check('smsir TemplateId', ($payload['TemplateId'] ?? '') === '13579', '—');
 check('smsir ParameterArray code', ($payload['ParameterArray'][0]['Parameter'] ?? '') === 'code' && ($payload['ParameterArray'][0]['ParameterValue'] ?? '') === '654321', (string) $req->body());
 check('smsir ok', $res->ok, (string) $res->error);
 check('smsir pack id', $res->providerMessageId === '4032', $res->providerMessageId ?? '—');
@@ -156,10 +191,16 @@ SmsTemplates::flush('otp_login');
 
 // ── 8. patternBased flags ──────────────────────────────────────────────────
 check('log not patternBased', ! $manager->driver('log')->patternBased());
-check('mellipayamak not patternBased', ! $manager->driver('mellipayamak')->patternBased());
-foreach (['kavenegar', 'ippanel', 'farazsms', 'restfulsms'] as $d) {
+foreach (['kavenegar', 'ippanel', 'farazsms', 'restfulsms', 'mellipayamak'] as $d) {
     check("$d patternBased", $manager->driver($d)->patternBased());
 }
+
+// ── 8b. MelliPayamak settings contract (v0.60.0 ApiKey rename + hint) ──────
+$melliFields = $manager->driver('mellipayamak')->settingsFields();
+check('mellipayamak has api_key field', array_key_exists('api_key', $melliFields), json_encode(array_keys($melliFields), JSON_UNESCAPED_UNICODE));
+check('mellipayamak password field removed', ! array_key_exists('password', $melliFields), json_encode(array_keys($melliFields), JSON_UNESCAPED_UNICODE));
+check('mellipayamak api_key hint present', count($melliFields['api_key'] ?? []) >= 3 && str_contains((string) $melliFields['api_key'][0].(string) $melliFields['api_key'][2], 'ApiKey'), (string) json_encode($melliFields['api_key'] ?? [], JSON_UNESCAPED_UNICODE));
+check('mellipayamak api_key treated as secret', SmsSettings::isSecretField('api_key'), 'api_key must stay write-only');
 
 // ── 9. Labels ──────────────────────────────────────────────────────────────
 check('restfulsms label = sms.ir', $manager->driver('restfulsms')->label() === 'sms.ir', $manager->driver('restfulsms')->label());

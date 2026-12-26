@@ -19,7 +19,11 @@ interface SmsDriver
     /** Persian label shown in the admin panel */
     public function label(): string;
 
-    /** Settings fields this driver needs: name => [label, required] */
+    /**
+     * Settings fields this driver needs: name => [label, required, hint?].
+     * The optional third slot renders a small Persian hint under the input
+     * in the admin SMS settings (e.g. MeliPayamak's ApiKey guidance).
+     */
     public function settingsFields(): array;
 
     /**
