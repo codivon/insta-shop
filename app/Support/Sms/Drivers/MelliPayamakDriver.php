@@ -128,9 +128,10 @@ class MelliPayamakDriver implements SmsDriver
 
         try {
             // Pattern mode — proven sendByBaseNumber flow: the segment
-            // values joined with «;» — v0.62.0 in the template BODY's
-            // occurrence order (a repeated variable like the WebOTP line
-            // «@mallona.ir #{code}» repeats its value in the same place),
+            // values joined with «;» — v0.64.0 one value per DISTINCT
+            // variable in first-occurrence order (the owner's panel
+            // patterns repeat the same variable — e.g. the WebOTP line
+            // «@mallona.ir #{1}» — and the panel substitutes it itself),
             // falling back to the declared-variable order for messages
             // built without a body (legacy paths).
             $segments = $message->patternSegments !== []

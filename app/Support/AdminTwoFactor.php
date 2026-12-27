@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Admin;
 use App\Models\Setting;
+use App\Services\OtpService;
 use App\Support\Sms\SmsTemplates;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -36,7 +37,16 @@ class AdminTwoFactor
 
     public const SESSION_EMAIL_SENT = 'two_factor_email_ok';
 
-    public const CODE_TTL_MINUTES = 5;
+    /**
+     * v0.64.0 — the code validity follows the same admin knob as the login
+     * OTP (تنظیمات پیامک → «اعتبار کد ورود (OTP) — دقیقه»): the number in
+     * the SMS («اعتبار: {minutes} دقیقه») is ALWAYS the number the verify
+     * window actually enforces (fallback = OtpService::EXPIRY_MINUTES = 5).
+     */
+    public static function codeTtlMinutes(): int
+    {
+        return OtpService::expiryMinutes();
+    }
 
     public const MAX_ATTEMPTS = 5;
 
@@ -105,6 +115,7 @@ class AdminTwoFactor
         }
 
         $code = (string) random_int(100000, 999999);
+        $minutes = self::codeTtlMinutes();
 
         Session::put(self::SESSION_PENDING, $admin->id);
         Session::put(self::SESSION_CODE, hash_hmac('sha256', $code, (string) config('app.key')));
@@ -134,7 +145,7 @@ class AdminTwoFactor
             $result = SmsTemplates::send(
                 'admin.two_factor',
                 $phone,
-                ['code' => $code, 'minutes' => (string) self::CODE_TTL_MINUTES],
+                ['code' => $code, 'minutes' => (string) $minutes],
                 'admin',
             );
 
@@ -186,7 +197,7 @@ class AdminTwoFactor
             return false;
         }
 
-        if ((now()->timestamp - $issuedAt) > self::CODE_TTL_MINUTES * 60) {
+        if ((now()->timestamp - $issuedAt) > self::codeTtlMinutes() * 60) {
             self::reset();
 
             return false;
@@ -195,7 +206,7 @@ class AdminTwoFactor
         $typed = hash_hmac('sha256', Captcha::normalizeDigits($code), (string) config('app.key'));
 
         if (! hash_equals($digest, $typed)) {
-            RateLimiter::hit($limiterKey, self::CODE_TTL_MINUTES * 60);
+            RateLimiter::hit($limiterKey, self::codeTtlMinutes() * 60);
 
             return false;
         }
@@ -228,6 +239,6 @@ class AdminTwoFactor
 
     protected static function emailBody(string $code): string
     {
-        return "کد ورود دومرحله‌ای شما:\n\n".$code."\n\nاین کد تا ۵ دقیقه اعتبار دارد و فقط یک‌بار قابل استفاده است.\nاگر شما درخواست این کد نداده‌اید، رمز عبور خود را فوراً تغییر دهید.";
+        return "کد ورود دومرحله‌ای شما:\n\n".$code."\n\nاین کد تا ".self::codeTtlMinutes()." دقیقه اعتبار دارد و فقط یک‌بار قابل استفاده است.\nاگر شما درخواست این کد نداده‌اید، رمز عبور خود را فوراً تغییر دهید.";
     }
 }

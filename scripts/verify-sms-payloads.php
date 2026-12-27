@@ -17,14 +17,21 @@
  * response now gets an actionable Persian hint (check 5d).
  *
  * v0.62.0 — WebOTP: the otp_login body carries the machine line
- * «@mallona.ir #{code}» (Android/iOS auto-read). The MelliPayamak
- * segments now follow the BODY's variable occurrence order — the
- * repeated {code} is sent twice (checks 0b + 4).
+ * «@mallona.ir #{code}» (Android/iOS auto-read).
+ *
+ * v0.64.0 — the owner's ملی‌پیامک panel patterns REPEAT the same variable
+ * (…↵mallona.ir↵@mallona.ir #{1}) instead of a separate third placeholder,
+ * so the segments contract became ONE value per DISTINCT variable in
+ * first-occurrence order (code;minutes — checks 0b + 4). The
+ * admin.two_factor template mirrors the owner's exact 2FA pattern and the
+ * OTP validity is configurable (otp.expiry_minutes, 1–30 — check 10).
  */
 
 use App\Livewire\Admin\Settings\SmsSettings;
 use App\Models\Setting;
 use App\Models\SmsTemplate;
+use App\Services\OtpService;
+use App\Support\AdminTwoFactor;
 use App\Support\Sms\SmsManager;
 use App\Support\Sms\SmsMessage;
 use App\Support\Sms\SmsTemplates;
@@ -102,10 +109,11 @@ check('SmsTemplates::make keeps pattern', $msg->template === 'PATTERN-123', "got
 check('SmsTemplates::make keeps data (code)', ($msg->data['code'] ?? '') === '654321', 'data lost: '.json_encode($msg->data, JSON_UNESCAPED_UNICODE));
 check('SmsTemplates::make keeps data (minutes)', ((string) ($msg->data['minutes'] ?? '')) === '5', 'data lost');
 
-// ── 0b. v0.62.0 — occurrence-ordered segments (WebOTP repeated code) ───────
+// ── 0b. v0.64.0 — first-occurrence UNIQUE segments (panel repeats {1}) ─────
 check('otp body has WebOTP machine line', str_contains((string) $tpl->body, '@mallona.ir #{code}'), (string) $tpl->body);
-check('patternSegments = body occurrence order (code repeated)',
-    $msg->patternSegments === ['654321', '5', '654321', 'Mallona'],
+check('otp machine line is the LAST line', str_ends_with(trim((string) $tpl->body), '@mallona.ir #{code}'), (string) $tpl->body);
+check('patternSegments = first-occurrence UNIQUE order (code once)',
+    $msg->patternSegments === ['654321', '5'],
     json_encode($msg->patternSegments, JSON_UNESCAPED_UNICODE));
 
 // no repeated variable → segments equal the declared-variable order (no regression)
@@ -166,7 +174,7 @@ check('mellipayamak form content-type (official SDK shape)', str_contains((strin
 check('mellipayamak username', ($melliPayload['username'] ?? '') === 'melli-user', (string) $req->body());
 check('mellipayamak password = ApiKey', ($melliPayload['password'] ?? '') === 'MELI-API-KEY', (string) $req->body());
 check('mellipayamak bodyId', ($melliPayload['bodyId'] ?? '') === 'PATTERN-123', (string) $req->body());
-check('mellipayamak segments (WebOTP code twice + brand last)', ($melliPayload['text'] ?? '') === '654321;5;654321;Mallona', $melliPayload['text'] ?? '—');
+check('mellipayamak segments (unique variables: code;minutes)', ($melliPayload['text'] ?? '') === '654321;5', $melliPayload['text'] ?? '—');
 check('mellipayamak to', ($melliPayload['to'] ?? '') === '09121112233', '—');
 check('mellipayamak ok', $res->ok, (string) $res->error);
 
@@ -235,7 +243,7 @@ foreach (['kavenegar', 'ippanel', 'farazsms', 'restfulsms', 'mellipayamak'] as $
     check("$d patternBased", $manager->driver($d)->patternBased());
 }
 
-// ── 8b. MelliPayamak settings contract (v0.60.0 ApiKey rename + hint) ──────
+// ── 8b. MelliPayamak settings contract (v0.60.0 ApiKey rename + hint) ───────
 $melliFields = $manager->driver('mellipayamak')->settingsFields();
 check('mellipayamak has api_key field', array_key_exists('api_key', $melliFields), json_encode(array_keys($melliFields), JSON_UNESCAPED_UNICODE));
 check('mellipayamak password field removed', ! array_key_exists('password', $melliFields), json_encode(array_keys($melliFields), JSON_UNESCAPED_UNICODE));
@@ -247,6 +255,37 @@ check('restfulsms label = sms.ir', $manager->driver('restfulsms')->label() === '
 check('no OTP field on kavenegar', ! array_key_exists('template_otp', $manager->driver('kavenegar')->settingsFields()));
 check('no OTP field on ippanel', ! array_key_exists('pattern_otp', $manager->driver('ippanel')->settingsFields()));
 check('farazsms registered', $manager->has('farazsms'));
+
+// ── 10. v0.64.0 — admin.two_factor mirrors the owner's panel pattern ─────
+// «کد ورود دومرحله‌ای پنل مدیریت: {1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}»
+$twoTpl = SmsTemplate::query()->where('key', 'admin.two_factor')->firstOrFail();
+$twoHadPattern = $twoTpl->pattern_code;
+$twoTpl->update(['pattern_code' => '2FA-BODY', 'enabled' => true]);
+SmsTemplates::flush('admin.two_factor');
+
+check('2FA body has WebOTP machine line', str_contains((string) $twoTpl->body, '@mallona.ir #{code}'), (string) $twoTpl->body);
+check('2FA machine line is the LAST line', str_ends_with(trim((string) $twoTpl->body), '@mallona.ir #{code}'), (string) $twoTpl->body);
+check('2FA body has no {app_name} (brand = mallona.ir line)', ! str_contains((string) $twoTpl->body, '{app_name}'), (string) $twoTpl->body);
+
+fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9101']);
+$manager->send(SmsTemplates::make('admin.two_factor', '989121112233', ['code' => '771204', 'minutes' => 7], 'admin'), 'mellipayamak');
+check('2FA segments (code;minutes)', (req()->data()['text'] ?? '') === '771204;7', (string) req()->data()['text']);
+$twoTpl->update(['pattern_code' => $twoHadPattern]);
+SmsTemplates::flush('admin.two_factor');
+
+// ── 10b. v0.64.0 — OTP validity knob (otp.expiry_minutes, 1–30) ──────────
+Setting::setMany(['otp.expiry_minutes' => '7']);
+check('expiryMinutes reads the setting', OtpService::expiryMinutes() === 7, (string) OtpService::expiryMinutes());
+check('AdminTwoFactor follows the same knob', AdminTwoFactor::codeTtlMinutes() === 7, (string) AdminTwoFactor::codeTtlMinutes());
+
+Setting::setMany(['otp.expiry_minutes' => '99']);
+check('expiryMinutes clamps high to 30', OtpService::expiryMinutes() === 30, (string) OtpService::expiryMinutes());
+
+Setting::setMany(['otp.expiry_minutes' => '0']);
+check('expiryMinutes clamps low to 1', OtpService::expiryMinutes() === 1, (string) OtpService::expiryMinutes());
+
+Setting::setMany(['otp.expiry_minutes' => '5']);
+check('expiryMinutes back to default 5', OtpService::expiryMinutes() === 5, (string) OtpService::expiryMinutes());
 
 echo PHP_EOL.(count($failures) === 0 ? 'ALL CHECKS PASSED' : count($failures).' FAILURES: '.implode(', ', $failures)).PHP_EOL;
 exit(count($failures) === 0 ? 0 : 1);

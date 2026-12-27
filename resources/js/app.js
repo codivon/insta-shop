@@ -15,6 +15,11 @@ import './product-gallery';
 // Chrome-style pull-to-refresh on the mobile shells (drag down at the top)
 import './pull-refresh';
 
+// Offline watch (v0.64.0) — internet check for open pages: slim banner on
+// disconnect + panel-toast on real reconnect (the SW offline screen covers
+// failed navigations)
+import './offline-watch';
+
 // ── Theme mode toggle (dark / light) ─────────────────────────────────
 document.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-theme-toggle]');

@@ -39,3 +39,4 @@ db/
 # packages modules system (v0.34.0)
 /Modules/
 modules_statuses.json
+.env.testing

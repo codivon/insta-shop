@@ -36,12 +36,16 @@ class SmsTemplates
     ];
 
     /**
-     * v0.62.0 — the template body's {variable} occurrences in EXACT text
-     * order (a variable appearing twice yields two entries). This is the
-     * positional contract for ملی‌پیامک BaseServiceNumber: the panel
-     * pattern's variables are filled left-to-right from the «;»-joined
-     * segments, so the values must repeat wherever the body repeats them
-     * (the WebOTP line «@mallona.ir #{code}»).
+     * v0.64.0 — the template body's {variable}s in first-occurrence order,
+     * UNIQUE (a variable repeated in the body — the WebOTP machine line
+     * «@mallona.ir #{code}» — yields ONE entry). This is the positional
+     * contract for ملی‌پیامک BaseServiceNumber: the owner's panel patterns
+     * repeat the SAME variable (their «کد ورود» pattern is
+     * «…↵mallona.ir↵@mallona.ir #{1}» with {1} twice), so exactly ONE value
+     * per distinct variable goes out («کد؛دقیقه») and the PANEL repeats it
+     * in every position the pattern places it. Providers with named
+     * placeholders (کاوه‌نگار token، آی‌پی‌پنل variable، sms.ir
+     * ParameterArray) keep the distinct $patternData map.
      *
      * @return list<string>
      */
@@ -49,7 +53,13 @@ class SmsTemplates
     {
         preg_match_all('/\{([a-zA-Z0-9_.]+)\}/', $body, $matches);
 
-        return $matches[1] ?? [];
+        $seen = [];
+
+        foreach ($matches[1] ?? [] as $var) {
+            $seen[$var] = true;
+        }
+
+        return array_keys($seen);
     }
 
     /** Legacy view fallback for keys that predate the templates table. */
@@ -202,14 +212,15 @@ class SmsTemplates
 
                 $message->template($template->pattern_code, $patternData);
 
-                // v0.62.0 — WebOTP (خواندن خودکار کد روی گوشی): the OTP body
+                // v0.64.0 — WebOTP (خواندن خودکار کد روی گوشی): the OTP body
                 // repeats {code} inside the machine line «@mallona.ir
-                // #{code}». Positional providers (ملی‌پیامک BaseServiceNumber
-                // «;» segments) map values ONTO THE PANEL PATTERN'S VARIABLE
-                // POSITIONS, so the values must follow the body's occurrence
-                // order — the repeated code is sent twice, exactly where the
-                // panel pattern repeats its variable. Semantic providers keep
-                // the distinct $patternData map above.
+                // #{code}». The owner's ملی‌پیامک panel patterns repeat the
+                // SAME variable (…↵mallona.ir↵@mallona.ir #{1}) instead of a
+                // separate third placeholder — so the «;» segments carry
+                // every DISTINCT variable once, in first-occurrence order
+                // (code;minutes), and the panel substitutes the repeated
+                // variable itself. Templates without repeats behave exactly
+                // like before (occurrence order == first-occurrence order).
                 $segments = [];
 
                 foreach (self::variableOccurrences((string) $template->body) as $var) {

@@ -19,12 +19,13 @@ class SmsMessage
     public bool $suppressed = false;
 
     /**
-     * v0.62.0 — pattern values in BODY-OCCURRENCE order (positional
-     * providers). A variable repeated in the body (the WebOTP line
-     * «@mallona.ir #{code}» repeats the code) must be sent REPEATED too —
-     * ملی‌پیامک BaseServiceNumber maps the «;» segments positionally onto
-     * the panel pattern's variables. Built by SmsTemplates::make() from
-     * the template body; empty = fall back to the distinct data map.
+     * v0.64.0 — pattern values for DISTINCT variables in first-occurrence
+     * order (positional providers). A variable repeated in the body (the
+     * WebOTP machine line «@mallona.ir #{code}») is sent ONCE — the owner's
+     * ملی‌پیامک panel patterns repeat the same variable (…↵@mallona.ir
+     * #{1}) and the panel substitutes it in every position. Built by
+     * SmsTemplates::make() from the template body; empty = fall back to the
+     * distinct data map.
      */
     public array $patternSegments = [];
 

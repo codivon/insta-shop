@@ -84,6 +84,23 @@
                 </div>
             @endif
 
+            {{-- ── v0.64.0 — OTP validity (owner: «این اعتبار رو بتونیم تعیین کنیم») ── --}}
+            <div class="mt-5 rounded-2xl border border-dashed border-slate-300 p-4 dark:border-slate-700">
+                <h3 class="text-xs font-extrabold">اعتبار کد ورود (OTP)</h3>
+                <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <label class="block w-full sm:w-40">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">مدت اعتبار (دقیقه)</span>
+                        <input type="number" min="1" max="30" step="1" dir="ltr" wire:model="otpTtl"
+                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-black shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                               placeholder="5">
+                        @error('otpTtl') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </label>
+                    <p class="flex-1 text-[10px] leading-5 text-slate-500 dark:text-slate-400">
+                        همین عدد داخل متن پیامک کد ورود می‌نشیند («اعتبار: … دقیقه» — هم در قالب ورود مشتری/فروشنده و هم کد دومرحله‌ای مدیر) و انقضای واقعی کد هم دقیقاً همان است. بازهٔ مجاز: ۱ تا ۳۰ دقیقه.
+                    </p>
+                </div>
+            </div>
+
             <div class="mt-5 flex items-center gap-3">
                 <button type="button" wire:click="save" wire:loading.attr="disabled"
                         class="inline-flex items-center gap-2 rounded-2xl bg-primary-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-primary-600/25 transition hover:bg-primary-700 disabled:opacity-60">

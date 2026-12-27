@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
+<title>اتصال اینترنت قطع است — مالونا</title>
+<!--
+  Mallona offline screen (v0.64.0) — owner request: «در نسخه نصب شده (یا
+  pwa) روی گوشی، اینترنت را هم بررسی کنه». Fully SELF-CONTAINED (zero
+  external requests) so the service worker can serve it for any failed
+  navigation. The SW injects the requested URL into __OFFLINE_FROM__; the
+  page pings /offline-ping.txt (cache:no-store) until the internet is
+  really back, then continues exactly where the user was.
+-->
+<script>window.__OFFLINE_FROM__ = /*FROM*/null;</script>
+<style>
+    :root { color-scheme: dark; }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; }
+    body {
+        font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Vazirmatn, Arial, sans-serif;
+        background:
+            radial-gradient(1100px 520px at 50% -12%, rgba(124, 58, 237, .28), transparent 62%),
+            radial-gradient(760px 420px at 88% 110%, rgba(124, 58, 237, .14), transparent 60%),
+            linear-gradient(180deg, #020617 0%, #060b1a 55%, #04070f 100%);
+        color: #e2e8f0;
+        display: flex; align-items: center; justify-content: center;
+        padding: 20px;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
+    .card {
+        width: 100%; max-width: 420px;
+        background: rgba(13, 20, 38, .82);
+        border: 1px solid rgba(148, 163, 184, .14);
+        border-radius: 28px;
+        box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .75);
+        padding: 44px 28px 30px;
+        text-align: center;
+        backdrop-filter: blur(14px);
+    }
+    .icon {
+        width: 116px; height: 116px; margin: 0 auto;
+        display: grid; place-items: center;
+        border-radius: 32px;
+        background: linear-gradient(150deg, rgba(124, 58, 237, .30), rgba(124, 58, 237, .06));
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 18px 45px -18px rgba(124, 58, 237, .55);
+    }
+    .icon svg { width: 62px; height: 62px; }
+    h1 { font-size: 21px; font-weight: 800; margin-top: 26px; color: #f8fafc; }
+    p.desc { margin-top: 12px; font-size: 13.5px; line-height: 2.1; color: #94a3b8; padding: 0 8px; }
+    .chip {
+        display: inline-flex; align-items: center; gap: 8px;
+        margin-top: 20px;
+        padding: 8px 18px;
+        border-radius: 999px;
+        font-size: 12px; font-weight: 700;
+        color: #fda4af;
+        background: rgba(190, 18, 60, .12);
+        border: 1px solid rgba(190, 18, 60, .35);
+    }
+    .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: #fb7185; animation: pulse 1.4s ease-in-out infinite; }
+    .chip.online { color: #6ee7b7; background: rgba(16, 185, 129, .12); border-color: rgba(16, 185, 129, .4); }
+    .chip.online .dot { background: #34d399; animation: none; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.82); } }
+    .retry {
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+        width: 100%; margin-top: 22px;
+        padding: 15px 20px;
+        border: 0; border-radius: 20px;
+        font-family: inherit; font-size: 14.5px; font-weight: 800; color: #fff;
+        background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+        box-shadow: 0 16px 40px -14px rgba(124, 58, 237, .8);
+        cursor: pointer;
+        transition: filter .18s ease, transform .12s ease;
+        -webkit-user-select: none; user-select: none;
+    }
+    .retry:hover { filter: brightness(1.09); }
+    .retry:active { transform: scale(.98); }
+    .retry[disabled] { opacity: .75; cursor: progress; }
+    .retry svg { width: 19px; height: 19px; }
+    .retry .spin { display: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; animation: rotate .7s linear infinite; }
+    .retry[disabled] .spin { display: inline-block; }
+    .retry[disabled] svg { display: none; }
+    @keyframes rotate { to { transform: rotate(360deg); } }
+    footer { margin-top: 24px; font-size: 11.5px; color: #475569; }
+    footer b { color: #64748b; font-weight: 700; }
+</style>
+</head>
+<body>
+    <main class="card" role="main">
+        <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="url(#wg)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <defs>
+                    <linearGradient id="wg" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#7c3aed"/>
+                    </linearGradient>
+                </defs>
+                <path d="M12 20h.01"/>
+                <path d="M8.5 16.4a5 5 0 0 1 7 0"/>
+                <path d="M5 12.9a10 10 0 0 1 5.3-2.8"/>
+                <path d="M19 12.9a10 10 0 0 0-2.6-1.9"/>
+                <path d="M2 8.8a15 15 0 0 1 5-3.1"/>
+                <path d="M22 8.8a15 15 0 0 0-9-3.4"/>
+                <path d="m2 2 20 20"/>
+            </svg>
+        </div>
+
+        <h1>اتصال اینترنت قطع است</h1>
+        <p class="desc">اتصال شما قطع شده است؛ به‌محض وصل‌شدن دوباره، همین‌جا که بودید ادامه می‌دهید.</p>
+
+        <div class="chip" id="chip" role="status" aria-live="polite">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="chipText">آفلاین</span>
+        </div>
+
+        <button class="retry" id="retry" type="button">
+            <span class="spin" aria-hidden="true"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                <path d="M21 3v6h-6"/>
+            </svg>
+            <span>تلاش دوباره</span>
+        </button>
+
+        <footer><b>مالونا</b> • صفحهٔ آفلاین</footer>
+    </main>
+
+<script>
+(function () {
+    'use strict';
+
+    var chip     = document.getElementById('chip');
+    var chipText = document.getElementById('chipText');
+    var retry    = document.getElementById('retry');
+
+    /* Where should the user go back to? 1) the URL the SW injected,
+       2) the URL stored from a previous offline hop, 3) home. */
+    var target = '/';
+
+    try {
+        var fromQuery = new URLSearchParams(location.search).get('from');
+
+        target = window.__OFFLINE_FROM__ || fromQuery || localStorage.getItem('mallona.offline.from') || '/';
+
+        if (target) localStorage.setItem('mallona.offline.from', target);
+    } catch (e) { /* storage disabled — home fallback stays */ }
+
+    var online = false;
+    var timer  = null;
+
+    function setOnline() {
+        if (online) return;
+        online = true;
+        chip.classList.add('online');
+        chipText.textContent = 'آنلاین شد — در حال بازگشت…';
+        clearInterval(timer);
+        setTimeout(function () { location.replace(target); }, 900);
+    }
+
+    /* A REAL internet check — navigator.onLine only knows about the
+       network interface, not the internet. The ping file is excluded
+       from the service worker and fetched with cache:no-store, so a
+       success genuinely means the server answered over the network. */
+    function check() {
+        if (online) return;
+
+        fetch('/offline-ping.txt?ts=' + Date.now(), { cache: 'no-store' })
+            .then(function (res) { if (res && res.ok) setOnline(); })
+            .catch(function () { /* still offline — keep waiting */ });
+    }
+
+    function manualCheck() {
+        if (online) return;
+        retry.disabled = true;
+        check();
+        setTimeout(function () { retry.disabled = false; }, 1200);
+    }
+
+    retry.addEventListener('click', manualCheck);
+
+    window.addEventListener('online', check);
+    window.addEventListener('offline', function () {
+        online = false;
+        chip.classList.remove('online');
+        chipText.textContent = 'آفلاین';
+    });
+
+    timer = setInterval(check, 2500);
+    check();
+})();
+</script>
+</body>
+</html>

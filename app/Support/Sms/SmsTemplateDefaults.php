@@ -42,24 +42,32 @@ class SmsTemplateDefaults
 
             /* ─────────────── ورود و احراز (auth) ─────────────── */
 
-            /* v0.62.0 — WebOTP: the machine line «@mallona.ir #{code}» lets
-               Android Chrome / iOS Safari auto-read the code and the OTP
-               screens auto-fill + auto-submit it (see the auth views). The
-               pattern code in the ملی‌پیامک panel gains one more variable
-               (the code repeats) — segments follow this body's order. */
+            /* v0.64.0 — the owner defined the «کد ورود» pattern in their
+               ملی‌پیامک panel EXACTLY like this (repeated variable):
+                 «کد ورود شما:↵code:{1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}»
+               so the default body mirrors it 1:1 ({code} rides both the
+               human line and the WebOTP machine line — the LAST line).
+               Brand = the mallona.ir domain line; {app_name} is gone from
+               this template on purpose. The panel's repeated {1} means
+               only TWO values go out (code;minutes) — see
+               SmsTemplates::variableOccurrences (first-occurrence order). */
             [
                 'key' => 'otp_login', 'title' => 'کد ورود (OTP)', 'group' => 'auth',
-                'body' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n@mallona.ir #{code}\n{app_name}",
-                'variables' => ['code', 'minutes', 'app_name'],
+                'body' => "کد ورود شما:\ncode:{code}\nاعتبار: {minutes} دقیقه\nmallona.ir\n@mallona.ir #{code}",
+                'variables' => ['code', 'minutes'],
                 'sample' => ['code' => '384612', 'minutes' => '5'],
             ],
 
-            /* v0.58.0 — ورود دومرحله‌ای پنل مدیریت (قبلاً sendText بی‌قالب بود) */
+            /* v0.58.0 — ورود دومرحله‌ای پنل مدیریت (قبلاً sendText بی‌قالب بود)
+               v0.64.0 — the owner's panel pattern verbatim:
+                 «کد ورود دومرحله‌ای پنل مدیریت: {1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}»
+               (repeated {1} = the WebOTP machine line; same two-value
+               segment contract as otp_login; brand = mallona.ir line). */
 
             [
                 'key' => 'admin.two_factor', 'title' => 'کد ورود دومرحله‌ای مدیر', 'group' => 'auth',
-                'body' => "کد ورود دومرحله‌ای پنل مدیریت: {code}\nاعتبار: {minutes} دقیقه\n{app_name}",
-                'variables' => ['code', 'minutes', 'app_name'],
+                'body' => "کد ورود دومرحله‌ای پنل مدیریت: {code}\nاعتبار: {minutes} دقیقه\nmallona.ir\n@mallona.ir #{code}",
+                'variables' => ['code', 'minutes'],
                 'sample' => ['code' => '771204', 'minutes' => '5'],
             ],
 
@@ -203,9 +211,25 @@ class SmsTemplateDefaults
         }
 
         // v0.58–v0.61 default (brand-at-the-end, no WebOTP line yet) —
-        // untouched rows upgrade to the v0.62 body with «@mallona.ir #{code}»
+        // untouched rows upgrade to the current body with «@mallona.ir #{code}»
         $bodies[$key][] = match ($key) {
             'otp_login' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n{app_name}",
+            default => null,
+        };
+
+        // v0.62.0 default (WebOTP line BEFORE the {app_name} brand line) —
+        // untouched rows upgrade to the owner's panel layout (v0.64.0):
+        // the machine line is the LAST line and {app_name} is replaced by
+        // the literal mallona.ir line (the owner's exact pattern).
+        $bodies[$key][] = match ($key) {
+            'otp_login' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n@mallona.ir #{code}\n{app_name}",
+            default => null,
+        };
+
+        // v0.58–v0.63 default of the admin two-factor template — upgraded to
+        // the owner's panel pattern (WebOTP machine line, mallona.ir line).
+        $bodies[$key][] = match ($key) {
+            'admin.two_factor' => "کد ورود دومرحله‌ای پنل مدیریت: {code}\nاعتبار: {minutes} دقیقه\n{app_name}",
             default => null,
         };
 

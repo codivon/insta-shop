@@ -6,7 +6,9 @@ use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Setting;
 use App\Models\SmsLog;
+use App\Services\OtpService;
 use App\Support\ActivityLogger;
+use App\Support\Fmt;
 use App\Support\Phone;
 use App\Support\Sms\SmsManager;
 use App\Support\Sms\SmsMessage;
@@ -38,9 +40,17 @@ class SmsSettings extends Component
 
     public ?string $logsRefreshedAt = null;
 
+    /** v0.64.0 — OTP validity in minutes (owner: «این اعتبار رو بتونیم تعیین کنیم»). */
+    public string $otpTtl = '';
+
     public function mount(): void
     {
         $this->driver = (string) Setting::get('sms.driver', 'log');
+
+        // v0.64.0 — the OTP validity knob lives next to the SMS provider
+        // settings: the number the admin picks here is the number inside
+        // the SMS text AND the real expires_at of every issued code.
+        $this->otpTtl = (string) OtpService::expiryMinutes();
 
         // Pre-fill every driver's fields from settings (nested: fields[driver][field]).
         // SECURITY (v0.21.0): SECRET fields (api keys / passwords / tokens) are
@@ -101,6 +111,21 @@ class SmsSettings extends Component
             $pairs["sms.{$this->driver}.{$field}"] = $value;
         }
 
+        // v0.64.0 — OTP validity: empty input keeps the stored value; a
+        // filled input must be 1–30 (the read side clamps too, but the
+        // admin gets a visible Persian error instead of a silent clamp).
+        $ttlInput = trim($this->otpTtl);
+
+        if ($ttlInput !== '') {
+            if (! ctype_digit($ttlInput) || (int) $ttlInput < OtpService::MIN_MINUTES || (int) $ttlInput > OtpService::MAX_MINUTES) {
+                $this->addError('otpTtl', 'اعتبار کد ورود باید عددی بین ۱ تا ۳۰ دقیقه باشد.');
+
+                return;
+            }
+
+            $pairs['otp.expiry_minutes'] = $ttlInput;
+        }
+
         $snapshot = ActivityLogger::settingsSnapshot(array_keys($pairs));
 
         Setting::setMany($pairs);
@@ -111,7 +136,7 @@ class SmsSettings extends Component
             $pairs,
         );
 
-        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پیامک ذخیره شد؛ پروایدر فعال اکنون «'.($drivers->firstWhere('name', $this->driver)['label'] ?? $this->driver).'» است.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پیامک ذخیره شد؛ پروایدر فعال اکنون «'.($drivers->firstWhere('name', $this->driver)['label'] ?? $this->driver).'» است و اعتبار کد ورود '.Fmt::fa(OtpService::expiryMinutes()).' دقیقه شد.');
     }
 
     public function sendTest(): void
@@ -147,7 +172,7 @@ class SmsSettings extends Component
             $message = SmsTemplates::make(
                 'otp_login',
                 $normalized,
-                ['code' => (string) random_int(100000, 999999), 'minutes' => 5],
+                ['code' => (string) random_int(100000, 999999), 'minutes' => OtpService::expiryMinutes()],
                 'admin',
             );
         } else {

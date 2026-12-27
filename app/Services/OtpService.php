@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\OtpCode;
+use App\Models\Setting;
 use App\Support\Sms\SmsManager;
 use App\Support\Sms\SmsTemplates;
 use Illuminate\Support\Facades\RateLimiter;
@@ -11,7 +12,11 @@ use Illuminate\Support\Facades\RateLimiter;
  * Phone OTP lifecycle: issue → send → verify, with per-phone throttles.
  *
  * Rules (configurable via settings, group "otp"):
- *  - code is 6 digits, expires in 5 minutes
+ *  - code is 6 digits, expires in {otp.expiry_minutes} minutes (v0.64.0 —
+ *    owner: «مورد بعدی این اعتبار رو بتونیم تعیین کنیم» — the admin sets
+ *    it in تنظیمات پیامک → «اعتبار کد ورود (OTP) — دقیقه»; 1–30, default 5.
+ *    The SAME number rides the SMS text ({minutes} inside the template) so
+ *    the message's promise always equals the real expires_at)
  *  - max 5 verification attempts per code
  *  - resend cooldown of 60 seconds per phone+panel+purpose
  *  - send-quota: max 8 codes/phone/hour + 20 codes/IP/hour (SMS pumping)
@@ -26,6 +31,11 @@ class OtpService
 {
     public const EXPIRY_MINUTES = 5;
 
+    /** Safe configurable range for otp.expiry_minutes (minutes). */
+    public const MIN_MINUTES = 1;
+
+    public const MAX_MINUTES = 30;
+
     public const MAX_ATTEMPTS = 5;
 
     public const RESEND_SECONDS = 60;
@@ -37,6 +47,24 @@ class OtpService
     public const IP_HOURLY_LIMIT = 20;
 
     public function __construct(protected SmsManager $sms) {}
+
+    /**
+     * v0.64.0 — the OTP validity the admin chose (تنظیمات پیامک):
+     * otp.expiry_minutes clamped to 1–30 so an absurd value can neither
+     * brick logins (0/negative) nor keep codes alive for hours. Used for
+     * BOTH the expires_at of the code AND the {minutes} promise inside
+     * the SMS text — the message never lies about its own validity.
+     */
+    public static function expiryMinutes(): int
+    {
+        try {
+            $minutes = (int) Setting::get('otp.expiry_minutes', self::EXPIRY_MINUTES);
+        } catch (\Throwable) {
+            return self::EXPIRY_MINUTES;
+        }
+
+        return min(self::MAX_MINUTES, max(self::MIN_MINUTES, $minutes));
+    }
 
     /**
      * Generate + send an OTP.
@@ -80,14 +108,14 @@ class OtpService
             'panel' => $panel,
             'attempts' => 0,
             'max_attempts' => self::MAX_ATTEMPTS,
-            'expires_at' => now()->addMinutes(self::EXPIRY_MINUTES),
+            'expires_at' => now()->addMinutes(self::expiryMinutes()),
         ]);
 
         $result = $this->sms->send(
             SmsTemplates::make(
                 'otp_login',
                 $phone,
-                ['code' => $code, 'minutes' => self::EXPIRY_MINUTES],
+                ['code' => $code, 'minutes' => self::expiryMinutes()],
                 $panel,
             ),
         );

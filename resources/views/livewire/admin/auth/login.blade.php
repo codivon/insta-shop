@@ -8,7 +8,7 @@
         <form wire:submit="verifyTwoFactor" class="space-y-4" x-data="{ countdown: {{ \App\Support\AdminTwoFactor::resendIn() }}, tick() { if (this.countdown > 0) setTimeout(() => { this.countdown--; this.tick() }, 1000) }, init() { this.tick() } }" x-init="init()">
             <div class="flex items-center gap-2 rounded-2xl border border-primary-200 bg-primary-50 px-4 py-3 text-xs font-bold text-primary-700 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">
                 <x-icon name="smartphone" class="size-4 shrink-0" />
-                کد ۶ رقمی به {{ \App\Support\AdminTwoFactor::channelLabel() }} ارسال شد — ۵ دقیقه اعتبار دارد.
+                کد ۶ رقمی به {{ \App\Support\AdminTwoFactor::channelLabel() }} ارسال شد — {{ \App\Support\Fmt::fa(\App\Support\AdminTwoFactor::codeTtlMinutes()) }} دقیقه اعتبار دارد.
             </div>
 
             <div>
@@ -155,3 +155,80 @@
         <a href="{{ route('landing') }}" class="font-semibold transition hover:text-primary-600 dark:hover:text-primary-400">بازگشت به صفحه اصلی</a>
     </p>
 </div>
+
+@once
+    @push('scripts')
+        <script>
+            /* v0.64.0 — WEB OTP + AUTO-SUBMIT for the admin two-factor step
+               (owner: «سمت ورود پنل مدیریت هم یه کاری کن خودش از sms بخونه»).
+               The «admin.two_factor» SMS now ends with the machine line
+               «@mallona.ir #{code}» (the owner's exact panel pattern —
+               repeated {1}), so Android Chrome binds the code to this
+               origin through the WebOTP API and iOS Safari 16+ offers it
+               via autocomplete="one-time-code" (already on the input).
+               The 2FA step appears through a Livewire morph (password →
+               code), so a MutationObserver watches for #twoFactorCode and
+               starts the listener the moment the box lands — same shape as
+               the customer/seller OTP views. Unsupported browsers stay
+               manual and silent. */
+            let adminWebOtpAbort = null;
+
+            function startAdminWebOtp() {
+                if (! ('OTPCredential' in window)) return;
+
+                adminWebOtpAbort?.abort(); // a resend supersedes the old listener
+                adminWebOtpAbort = new AbortController();
+                const stop = () => adminWebOtpAbort?.abort();
+
+                window.addEventListener('pagehide', stop, { once: true });
+                document.addEventListener('livewire:navigate', stop, { once: true });
+
+                navigator.credentials.get({
+                    otp: { transport: ['sms'] },
+                    signal: adminWebOtpAbort.signal,
+                }).then((credential) => {
+                    const code = (credential?.code ?? '').replace(/\D/g, '');
+                    const box  = document.getElementById('twoFactorCode');
+                    if (! code || ! box) return;
+                    box.value = code;
+                    box.dispatchEvent(new Event('input', { bubbles: true }));
+                }).catch(() => { /* aborted / unsupported — manual entry stays */ });
+            }
+
+            /* v0.49 parity — AUTO-SUBMIT the moment the 6th digit lands
+               (typed, pasted or WebOTP-filled): the admin should never
+               have to hunt for the تأیید button. Same 150ms settle tick. */
+            function adminAutoSubmitOtp(box) {
+                const form = box && box.closest && box.closest('form');
+                if (! form) return;
+                if (form.dataset.otpAuto === '1') return;
+                form.dataset.otpAuto = '1';
+                setTimeout(() => {
+                    form.dataset.otpAuto = '';
+                    form.requestSubmit
+                        ? form.requestSubmit()
+                        : form.dispatchEvent(new Event('submit', { cancelable: true }));
+                }, 150);
+            }
+
+            document.addEventListener('input', (e) => {
+                const el = e.target;
+                if (! el || el.id !== 'twoFactorCode') return;
+                if (el.value.replace(/\D/g, '').length < 6) return;
+                adminAutoSubmitOtp(el);
+            });
+
+            // watch for the 2FA box appearing through Livewire morphs
+            const armAdminOtp = () => {
+                if (! document.getElementById('twoFactorCode')) return;
+                startAdminWebOtp();
+            };
+
+            armAdminOtp(); // a pending challenge on mount
+
+            const adminOtpObserver = new MutationObserver(armAdminOtp);
+
+            adminOtpObserver.observe(document.body, { childList: true, subtree: true });
+        </script>
+    @endpush
+@endonce
