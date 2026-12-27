@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Seller;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketMessage;
+use App\Support\Fmt;
 use App\Support\SellerNotifier;
 use App\Support\Sms\SmsTemplates;
 use Livewire\Attributes\Layout;
@@ -91,8 +92,12 @@ class TicketShow extends Component
 
         if ($authorPhone !== '') {
             try {
+                // v0.65.0 — the SMS panel can NOT fill a pattern placeholder
+                // with the free-text subject; the TICKET NUMBER goes out
+                // instead (Persian digits, like every other reference
+                // number), matching the «تیکت شماره {ticket_id}» template.
                 SmsTemplates::send('ticket.replied', $authorPhone, [
-                    'subject' => mb_substr((string) $this->ticket->subject, 0, 40),
+                    'ticket_id' => Fmt::toFa($this->ticket->id),
                 ], $ticketAuthor instanceof Seller ? 'seller' : 'landing');
             } catch (\Throwable $e) {
                 logger()->warning('ticket.replied SMS failed: '.$e->getMessage());

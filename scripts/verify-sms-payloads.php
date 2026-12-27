@@ -25,6 +25,17 @@
  * first-occurrence order (code;minutes — checks 0b + 4). The
  * admin.two_factor template mirrors the owner's exact 2FA pattern and the
  * OTP validity is configurable (otp.expiry_minutes, 1–30 — check 10).
+ *
+ * v0.65.0 — owner report: the panel rendered «اعتبار: Mallona دقیقه»
+ * because the production rows still carried {app_name} — a THIRD segment
+ * the panel pattern ({1},{2},{1}) does not have. The OTP bodies now
+ * mirror the owner's REAL panel patterns verbatim (check 0c) and the
+ * migration force-repairs any stale row of the two OTP keys that still
+ * carries {app_name} or lost the machine line (check 10e). Two more
+ * panel rules: pattern placeholders can not carry FREE TEXT —
+ * order.cancelled loses {reason} and points to the panel (check 10c);
+ * ticket.replied sends the TICKET NUMBER instead of the subject
+ * (check 10d).
  */
 
 use App\Livewire\Admin\Settings\SmsSettings;
@@ -34,6 +45,7 @@ use App\Services\OtpService;
 use App\Support\AdminTwoFactor;
 use App\Support\Sms\SmsManager;
 use App\Support\Sms\SmsMessage;
+use App\Support\Sms\SmsTemplateDefaults;
 use App\Support\Sms\SmsTemplates;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Client\Request;
@@ -115,6 +127,17 @@ check('otp machine line is the LAST line', str_ends_with(trim((string) $tpl->bod
 check('patternSegments = first-occurrence UNIQUE order (code once)',
     $msg->patternSegments === ['654321', '5'],
     json_encode($msg->patternSegments, JSON_UNESCAPED_UNICODE));
+
+// ── 0c. v0.65.0 — the OTP body mirrors the owner's REAL panel pattern ──────
+// «کد ورود شما: {1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}» —
+// exactly TWO distinct variables; {app_name} must never come back (it
+// made ملی‌پیامک shift the values: «اعتبار: Mallona دقیقه»). — check 0c
+check('otp body mirrors the owner panel pattern (first line carries the code)',
+    str_contains((string) $tpl->body, 'کد ورود شما: {code}'), (string) $tpl->body);
+check('otp body has no {app_name}', ! str_contains((string) $tpl->body, '{app_name}'), (string) $tpl->body);
+check('otp body has exactly 2 distinct variables',
+    SmsTemplates::variableOccurrences((string) $tpl->body) === ['code', 'minutes'],
+    json_encode(SmsTemplates::variableOccurrences((string) $tpl->body), JSON_UNESCAPED_UNICODE));
 
 // no repeated variable → segments equal the declared-variable order (no regression)
 $paidTpl = SmsTemplate::query()->where('key', 'order.paid')->first();
@@ -273,6 +296,41 @@ check('2FA segments (code;minutes)', (req()->data()['text'] ?? '') === '771204;7
 $twoTpl->update(['pattern_code' => $twoHadPattern]);
 SmsTemplates::flush('admin.two_factor');
 
+// ── 10c. v0.65.0 — order.cancelled: the reason is FREE TEXT and the panel
+// can not fill a pattern placeholder with it → gone; the customer is
+// pointed at their panel, where the order page shows the real «دلیل: …».
+$ocTpl = SmsTemplate::query()->where('key', 'order.cancelled')->firstOrFail();
+$ocHadPattern = $ocTpl->pattern_code;
+$ocTpl->update(['pattern_code' => 'CANCEL-BODY', 'enabled' => true]);
+SmsTemplates::flush('order.cancelled');
+
+check('order.cancelled body has no {reason}', ! str_contains((string) $ocTpl->body, '{reason}'), (string) $ocTpl->body);
+check('order.cancelled points to the panel', str_contains((string) $ocTpl->body, 'به پنل مراجعه کنید'), (string) $ocTpl->body);
+
+fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9201']);
+$manager->send(SmsTemplates::make('order.cancelled', '989121112233', ['order_number' => '۱۰۴۲', 'reason' => 'انصراف فروشنده از فروش'], 'customer'), 'mellipayamak');
+check('order.cancelled segments (order_number;brand — reason dropped even when passed)',
+    (req()->data()['text'] ?? '') === '۱۰۴۲;Mallona', (string) req()->data()['text']);
+$ocTpl->update(['pattern_code' => $ocHadPattern]);
+SmsTemplates::flush('order.cancelled');
+
+// ── 10d. v0.65.0 — ticket.replied: the subject is FREE TEXT → the TICKET
+// NUMBER goes out instead (Persian digits from the caller).
+$tkTpl = SmsTemplate::query()->where('key', 'ticket.replied')->firstOrFail();
+$tkHadPattern = $tkTpl->pattern_code;
+$tkTpl->update(['pattern_code' => 'TICKET-BODY', 'enabled' => true]);
+SmsTemplates::flush('ticket.replied');
+
+check('ticket.replied body uses the ticket number', str_contains((string) $tkTpl->body, '{ticket_id}'), (string) $tkTpl->body);
+check('ticket.replied body has no {subject}', ! str_contains((string) $tkTpl->body, '{subject}'), (string) $tkTpl->body);
+
+fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9301']);
+$manager->send(SmsTemplates::make('ticket.replied', '989121112233', ['ticket_id' => '۱۰۴۲'], 'landing'), 'mellipayamak');
+check('ticket.replied segments (ticket_id;brand)',
+    (req()->data()['text'] ?? '') === '۱۰۴۲;Mallona', (string) req()->data()['text']);
+$tkTpl->update(['pattern_code' => $tkHadPattern]);
+SmsTemplates::flush('ticket.replied');
+
 // ── 10b. v0.64.0 — OTP validity knob (otp.expiry_minutes, 1–30) ──────────
 Setting::setMany(['otp.expiry_minutes' => '7']);
 check('expiryMinutes reads the setting', OtpService::expiryMinutes() === 7, (string) OtpService::expiryMinutes());
@@ -286,6 +344,45 @@ check('expiryMinutes clamps low to 1', OtpService::expiryMinutes() === 1, (strin
 
 Setting::setMany(['otp.expiry_minutes' => '5']);
 check('expiryMinutes back to default 5', OtpService::expiryMinutes() === 5, (string) OtpService::expiryMinutes());
+
+// ── 10e. v0.65.0 — regression: the owner's broken production shapes are
+// force-repaired by the migration (SmsTemplateDefaults::upgradeStaleRows);
+// a sane custom OTP body (machine line kept, no {app_name}) stays untouched.
+$defaultsByKey = [];
+
+foreach (SmsTemplateDefaults::all() as $t) {
+    $defaultsByKey[$t['key']] = $t;
+}
+
+$otpRow = SmsTemplate::query()->where('key', 'otp_login')->firstOrFail();
+$otpKeepPattern = $otpRow->pattern_code;
+$twoRow = SmsTemplate::query()->where('key', 'admin.two_factor')->firstOrFail();
+$twoKeepPattern = $twoRow->pattern_code;
+
+// exactly the shapes the owner quoted from their panel (the «اعتبار:
+// Mallona دقیقه» bug) — hand-edited or default, they must be repaired:
+$otpRow->update(['body' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n@mallona.ir #{code}\n{app_name}"]);
+$twoRow->update(['body' => "کد ورود دومرحله‌ای پنل مدیریت: {code}\nاعتبار: {minutes} دقیقه\n@mallona.ir #{code}\n{app_name}"]);
+SmsTemplateDefaults::upgradeStaleRows();
+$otpRow->refresh();
+$twoRow->refresh();
+check('upgrade force-repairs the broken otp_login shape (no {app_name})',
+    ! str_contains((string) $otpRow->body, '{app_name}') && str_ends_with(trim((string) $otpRow->body), '@mallona.ir #{code}'), (string) $otpRow->body);
+check('upgrade force-repairs the broken 2FA shape (no {app_name})',
+    ! str_contains((string) $twoRow->body, '{app_name}') && str_ends_with(trim((string) $twoRow->body), '@mallona.ir #{code}'), (string) $twoRow->body);
+check('upgrade resets the OTP variables row', $otpRow->variables === ['code', 'minutes'], json_encode($otpRow->variables, JSON_UNESCAPED_UNICODE));
+
+// a sane custom body keeps the machine line and drops {app_name} → untouched
+$otpRow->update(['body' => "ورود شما: {code}\nاعتبار: {minutes} دقیقه\nmallona.ir\n@mallona.ir #{code}"]);
+SmsTemplateDefaults::upgradeStaleRows();
+$otpRow->refresh();
+check('sane custom OTP body stays untouched', str_starts_with((string) $otpRow->body, 'ورود شما:'), (string) $otpRow->body);
+
+// restore the shipped defaults from the registry (never the mutated row)
+$otpRow->update(SmsTemplateDefaults::rowFor($defaultsByKey['otp_login']) + ['pattern_code' => $otpKeepPattern]);
+$twoRow->update(SmsTemplateDefaults::rowFor($defaultsByKey['admin.two_factor']) + ['pattern_code' => $twoKeepPattern]);
+SmsTemplates::flush('otp_login');
+SmsTemplates::flush('admin.two_factor');
 
 echo PHP_EOL.(count($failures) === 0 ? 'ALL CHECKS PASSED' : count($failures).' FAILURES: '.implode(', ', $failures)).PHP_EOL;
 exit(count($failures) === 0 ? 0 : 1);

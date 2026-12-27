@@ -42,18 +42,20 @@ class SmsTemplateDefaults
 
             /* ─────────────── ورود و احراز (auth) ─────────────── */
 
-            /* v0.64.0 — the owner defined the «کد ورود» pattern in their
-               ملی‌پیامک panel EXACTLY like this (repeated variable):
-                 «کد ورود شما:↵code:{1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}»
-               so the default body mirrors it 1:1 ({code} rides both the
-               human line and the WebOTP machine line — the LAST line).
-               Brand = the mallona.ir domain line; {app_name} is gone from
-               this template on purpose. The panel's repeated {1} means
-               only TWO values go out (code;minutes) — see
-               SmsTemplates::variableOccurrences (first-occurrence order). */
+            /* v0.64.0 — the owner's panel pattern with a REPEATED variable.
+               v0.65.0 FIX (owner report: the panel rendered «اعتبار:
+               Mallona دقیقه»): the production row still carried the v0.62
+               body with {app_name} — a THIRD segment the panel pattern
+               does not have — so ملی‌پیامک shifted the values. The default
+               body now mirrors the owner's REAL panel pattern verbatim
+               («کد ورود شما: {1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir
+               #{1}» — exactly TWO distinct variables; the extra
+               «code:{code}» line of v0.64 is gone and {code} rides the
+               first line instead). {app_name} must NEVER come back into
+               this body — the panel pattern has no placeholder for it. */
             [
                 'key' => 'otp_login', 'title' => 'کد ورود (OTP)', 'group' => 'auth',
-                'body' => "کد ورود شما:\ncode:{code}\nاعتبار: {minutes} دقیقه\nmallona.ir\n@mallona.ir #{code}",
+                'body' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\nmallona.ir\n@mallona.ir #{code}",
                 'variables' => ['code', 'minutes'],
                 'sample' => ['code' => '384612', 'minutes' => '5'],
             ],
@@ -62,7 +64,11 @@ class SmsTemplateDefaults
                v0.64.0 — the owner's panel pattern verbatim:
                  «کد ورود دومرحله‌ای پنل مدیریت: {1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}»
                (repeated {1} = the WebOTP machine line; same two-value
-               segment contract as otp_login; brand = mallona.ir line). */
+               segment contract as otp_login; brand = mallona.ir line).
+               v0.65.0 — this body is already the exact mirror; the new
+               migration FORCES any stale row of the two OTP keys that
+               still carries {app_name} (or lost the machine line) back to
+               this default — the «اعتبار: Mallona دقیقه» bug. */
 
             [
                 'key' => 'admin.two_factor', 'title' => 'کد ورود دومرحله‌ای مدیر', 'group' => 'auth',
@@ -79,11 +85,18 @@ class SmsTemplateDefaults
                 'variables' => ['order_number', 'trace', 'app_name'],
                 'sample' => ['order_number' => '۱۰۴۲', 'trace' => 'TR-889921'],
             ],
+            /* v0.65.0 — the SMS panel REJECTED {reason}: pattern
+               placeholders can not carry free text (the reason is a
+               sentence). The reason is gone from the SMS; the customer is
+               pointed at their panel instead — the order page there shows
+               the actual «دلیل: …» line (order-detail-page), so the
+               pointer is truthful. Panel pattern becomes TWO variables:
+               {1}=order number, {2}=brand. */
             [
                 'key' => 'order.cancelled', 'title' => 'لغو سفارش (مشتری)', 'group' => 'orders',
-                'body' => "بخشی از سفارش {order_number} شما لغو شد؛ علت: {reason}.\nمبلغ پرداختی به‌زودی به‌حساب شما بازمی‌گردد.\n{app_name}",
-                'variables' => ['order_number', 'reason', 'app_name'],
-                'sample' => ['order_number' => '۱۰۴۲', 'reason' => 'انصراف فروشنده'],
+                'body' => "بخشی از سفارش {order_number} شما لغو شد.\nمبلغ پرداختی به‌زودی به‌حساب شما بازمی‌گردد.\nبرای اطلاع از علت، به پنل مراجعه کنید.\n{app_name}",
+                'variables' => ['order_number', 'app_name'],
+                'sample' => ['order_number' => '۱۰۴۲'],
             ],
 
             /* v0.59.0 — ثبت سفارش موفق برای فروشنده (به شمارهٔ خودِ فروشنده) */
@@ -157,11 +170,16 @@ class SmsTemplateDefaults
 
             /* ─────────────── پشتیبانی (support) ─────────────── */
 
+            /* v0.65.0 — the SMS panel REJECTED {subject} (free text — the
+               ticket title can not fill a pattern placeholder); the
+               TICKET NUMBER ({ticket_id}) goes out instead, exactly like
+               every other reference number in this registry. Panel
+               pattern: {1}=ticket number, {2}=brand. */
             [
                 'key' => 'ticket.replied', 'title' => 'پاسخ به تیکت', 'group' => 'support',
-                'body' => "پاسخ پشتیبانی به تیکت «{subject}» ثبت شد.\nبرای مشاهدهٔ پاسخ به پنل خود سر بزنید.\n{app_name}",
-                'variables' => ['subject', 'app_name'],
-                'sample' => ['subject' => 'مشکل در پرداخت سفارش'],
+                'body' => "پاسخ پشتیبانی به تیکت شماره {ticket_id} ثبت شد.\nبرای مشاهدهٔ پاسخ به پنل خود سر بزنید.\n{app_name}",
+                'variables' => ['ticket_id', 'app_name'],
+                'sample' => ['ticket_id' => '۱۰۴۲'],
             ],
 
             /* ─────────────── اشتراک و یادآوری (subscription) ─────────────── */
@@ -221,8 +239,16 @@ class SmsTemplateDefaults
         // untouched rows upgrade to the owner's panel layout (v0.64.0):
         // the machine line is the LAST line and {app_name} is replaced by
         // the literal mallona.ir line (the owner's exact pattern).
+        // v0.65.0 — the v0.64 default («code:{code}» second line) is ALSO
+        // historical now: the owner's real panel pattern puts {1} on the
+        // FIRST line, so untouched v0.64 rows upgrade to that shape.
         $bodies[$key][] = match ($key) {
             'otp_login' => "کد ورود شما: {code}\nاعتبار: {minutes} دقیقه\n@mallona.ir #{code}\n{app_name}",
+            default => null,
+        };
+
+        $bodies[$key][] = match ($key) {
+            'otp_login' => "کد ورود شما:\ncode:{code}\nاعتبار: {minutes} دقیقه\nmallona.ir\n@mallona.ir #{code}",
             default => null,
         };
 
@@ -230,6 +256,16 @@ class SmsTemplateDefaults
         // the owner's panel pattern (WebOTP machine line, mallona.ir line).
         $bodies[$key][] = match ($key) {
             'admin.two_factor' => "کد ورود دومرحله‌ای پنل مدیریت: {code}\nاعتبار: {minutes} دقیقه\n{app_name}",
+            default => null,
+        };
+
+        // v0.58–v0.64 defaults the SMS panel rejected in v0.65.0: the
+        // cancellation reason and the ticket subject are FREE TEXT and
+        // pattern placeholders can not carry them (owner report + panel
+        // rule) — untouched rows upgrade to the number-only bodies.
+        $bodies[$key][] = match ($key) {
+            'order.cancelled' => "بخشی از سفارش {order_number} شما لغو شد؛ علت: {reason}.\nمبلغ پرداختی به‌زودی به‌حساب شما بازمی‌گردد.\n{app_name}",
+            'ticket.replied' => "پاسخ پشتیبانی به تیکت «{subject}» ثبت شد.\nبرای مشاهدهٔ پاسخ به پنل خود سر بزنید.\n{app_name}",
             default => null,
         };
 
@@ -259,7 +295,8 @@ class SmsTemplateDefaults
      * Upgrade an existing install's stale rows (called from the migration):
      * a body that still equals a historical default gets the current
      * default; any leftover «InstaShop» word inside an admin-edited body
-     * is swapped to the current brand. Never touches truly custom texts.
+     * is swapped to the current brand. Never touches truly custom texts —
+     * with ONE v0.65.0 exception for the two OTP keys (see below).
      *
      * @return int number of rows updated
      */
@@ -278,15 +315,32 @@ class SmsTemplateDefaults
             $isLegacyDefault = in_array($body, array_map([self::class, 'normalize'], self::legacyBodies($t['key'])), true);
             $hasOldBrand = mb_stripos($tpl->body, 'InstaShop') !== false;
 
-            if (! $isLegacyDefault && ! $hasOldBrand) {
+            /* v0.65.0 — SAFETY NET for exactly the owner's bug («کد ورود
+               شما: 5 / اعتبار: Mallona دقیقه / … / @mallona.ir #5»): the
+               production rows of the two OTP templates still carried the
+               v0.62 body — {app_name} made a THIRD segment the owner's
+               panel pattern ({1},{2},{1}) does not have, and ملی‌پیامک
+               shifted the values. For otp_login + admin.two_factor a body
+               that still carries {app_name} OR lost the WebOTP machine
+               line is broken BY CONTRACT (the panel patterns have no
+               brand placeholder and the machine line is what auto-read
+               lives on), so it is FORCED back to the current default —
+               the owner explicitly asked for this repair on both keys
+               (ورود دومرحله‌ای + ورود معمولی مشتری/فروشنده). Any other
+               hand-tuned wording that kept the machine line and dropped
+               {app_name} stays untouched. */
+            $webotpMismatch = in_array($t['key'], ['otp_login', 'admin.two_factor'], true)
+                && (str_contains($tpl->body, '{app_name}') || ! str_contains($tpl->body, '@mallona.ir #{code}'));
+
+            if (! $isLegacyDefault && ! $hasOldBrand && ! $webotpMismatch) {
                 continue; // admin-edited (or already current) — hands off
             }
 
-            $tpl->body = $hasOldBrand && ! $isLegacyDefault
+            $tpl->body = $hasOldBrand && ! $isLegacyDefault && ! $webotpMismatch
                 ? str_ireplace('InstaShop', self::APP, (string) $tpl->body)
                 : $t['body'];
 
-            if ($isLegacyDefault) {
+            if ($isLegacyDefault || $webotpMismatch) {
                 $tpl->variables = $t['variables'];
                 $tpl->sample_data = $t['sample'] + ['app_name' => self::APP];
                 $tpl->title = $t['title'];
