@@ -1,7 +1,14 @@
 <?php
 
 /*
- * Mallona v0.66.0 — tiered OTP resend cooldown verification.
+ * Mallona v0.67.0 — tiered OTP resend cooldown verification.
+ *
+ * v0.67.0 additions: the tier waits are ADMIN-CONFIGURABLE (تنظیمات پیامک
+ * → otp.resend_first_seconds / otp.resend_seconds — owner: «این زمان هارو
+ * هم بتونیم در پترن کد otp تنظیم کنیم، هم دو مرحله هم معمولی») with safe
+ * clamps, and a FAILED panel send no longer leaves a cooldown anchor
+ * behind (the OtpCode row is deleted — an immediate retry is possible and
+ * the anti-pump hourly quotas still guard it).
  *
  * Owner rule: «تایم ارسال مجدد اول 120 ثانیه و ارسال مجدد دوم 300 و بقیه
  * 5 دقیقه باشه» — the first resend waits 120s after the initial code, the
@@ -26,6 +33,7 @@
 use App\Livewire\Customer\Auth\PhoneLogin;
 use App\Livewire\Seller\Auth\PhoneAuth;
 use App\Models\OtpCode;
+use App\Models\Setting;
 use App\Services\OtpService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\RateLimiter;
@@ -72,7 +80,7 @@ RateLimiter::clear('otp-phone:'.sha1($phone.'|'.$panel));
 
 OtpCode::where('phone', $phone)->delete();
 
-echo PHP_EOL.'Mallona v0.66.0 — tiered OTP resend cooldown'.PHP_EOL;
+echo PHP_EOL.'Mallona v0.67.0 — tiered OTP resend cooldown'.PHP_EOL;
 
 /* ── ① initial send → next wait = 120 ── */
 $r1 = $service->send($phone, $panel, $purpose);
@@ -138,6 +146,36 @@ check('⑧ seller resend with empty code box → NO validation error', ! $seller
 check('⑨ FIRST_RESEND_SECONDS = 120', OtpService::FIRST_RESEND_SECONDS === 120);
 check('⑨ RESEND_SECONDS = 300 (۵ دقیقه)', OtpService::RESEND_SECONDS === 300);
 check('⑨ purpose isolation (register ≠ login chain)', $service->cooldownRemaining($phone, $panel, 'register') === 0, 'got '.$service->cooldownRemaining($phone, $panel, 'register'));
+
+/* ── ⑩ v0.67.0 — configurable tier cooldowns (تنظیمات پیامک) ── */
+RateLimiter::clear('otp-ip:'.sha1((string) request()->ip()));
+RateLimiter::clear('otp-phone:'.sha1($phone.'|'.$panel));
+OtpCode::where('phone', $phone)->delete();
+
+Setting::setMany(['otp.resend_first_seconds' => '60', 'otp.resend_seconds' => '240']);
+check('⑩ firstResendSeconds reads otp.resend_first_seconds', OtpService::firstResendSeconds() === 60, 'got '.OtpService::firstResendSeconds());
+check('⑩ resendSeconds reads otp.resend_seconds', OtpService::resendSeconds() === 240, 'got '.OtpService::resendSeconds());
+
+$rA = $service->send($phone, $panel, $purpose);
+check('⑩ configured first tier honored', ($rA['next_resend_in'] ?? null) === 60, 'got '.var_export($rA['next_resend_in'] ?? null, true));
+ageRows($phone, 61);
+$rB = $service->send($phone, $panel, $purpose);
+check('⑩ configured later tier honored', ($rB['next_resend_in'] ?? null) === 240, 'got '.var_export($rB['next_resend_in'] ?? null, true));
+
+/* ── ⑪ v0.67.0 — clamps & zero-guard ── */
+Setting::setMany(['otp.resend_first_seconds' => '5', 'otp.resend_seconds' => '20']);
+check('⑪ first tier clamps low to 10', OtpService::firstResendSeconds() === 10, 'got '.OtpService::firstResendSeconds());
+check('⑪ later tier clamps low to 30', OtpService::resendSeconds() === 30, 'got '.OtpService::resendSeconds());
+Setting::setMany(['otp.resend_first_seconds' => '700', 'otp.resend_seconds' => '2000']);
+check('⑪ first tier clamps high to 600', OtpService::firstResendSeconds() === 600, 'got '.OtpService::firstResendSeconds());
+check('⑪ later tier clamps high to 1800', OtpService::resendSeconds() === 1800, 'got '.OtpService::resendSeconds());
+Setting::setMany(['otp.resend_first_seconds' => '0', 'otp.resend_seconds' => '0']);
+check('⑪ zero falls back to the default 120', OtpService::firstResendSeconds() === 120, 'got '.OtpService::firstResendSeconds());
+check('⑪ zero falls back to the default 300', OtpService::resendSeconds() === 300, 'got '.OtpService::resendSeconds());
+
+/* ── restore the defaults ── */
+Setting::setMany(['otp.resend_first_seconds' => '120', 'otp.resend_seconds' => '300']);
+check('⑪ defaults restored (120/300)', OtpService::firstResendSeconds() === 120 && OtpService::resendSeconds() === 300);
 
 /* ── cleanup: remove every throwaway row ── */
 OtpCode::where('phone', 'like', '09990000%')->delete();

@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Models\SmsLog;
 use App\Services\OtpService;
 use App\Support\ActivityLogger;
+use App\Support\AdminTwoFactor;
 use App\Support\Fmt;
 use App\Support\Phone;
 use App\Support\Sms\SmsManager;
@@ -43,6 +44,15 @@ class SmsSettings extends Component
     /** v0.64.0 — OTP validity in minutes (owner: «این اعتبار رو بتونیم تعیین کنیم»). */
     public string $otpTtl = '';
 
+    /** v0.67.0 — tiered resend cooldowns (owner: «این زمان هارو هم بتونیم در پترن کد otp تنظیم کنیم، هم دو مرحله هم معمولی»). */
+    public string $otpResendFirst = '';
+
+    public string $otpResend = '';
+
+    public string $twoFaResendFirst = '';
+
+    public string $twoFaResend = '';
+
     public function mount(): void
     {
         $this->driver = (string) Setting::get('sms.driver', 'log');
@@ -51,6 +61,14 @@ class SmsSettings extends Component
         // settings: the number the admin picks here is the number inside
         // the SMS text AND the real expires_at of every issued code.
         $this->otpTtl = (string) OtpService::expiryMinutes();
+
+        // v0.67.0 — the tiered resend cooldowns live next to the OTP knob:
+        // first resend 120s / later resends 300s by default, per panel and
+        // purpose (ورود مشتری/فروشنده + کد دومرحله‌ای مدیر).
+        $this->otpResendFirst = (string) OtpService::firstResendSeconds();
+        $this->otpResend = (string) OtpService::resendSeconds();
+        $this->twoFaResendFirst = (string) AdminTwoFactor::firstResendSeconds();
+        $this->twoFaResend = (string) AdminTwoFactor::resendSeconds();
 
         // Pre-fill every driver's fields from settings (nested: fields[driver][field]).
         // SECURITY (v0.21.0): SECRET fields (api keys / passwords / tokens) are
@@ -126,6 +144,31 @@ class SmsSettings extends Component
             $pairs['otp.expiry_minutes'] = $ttlInput;
         }
 
+        // v0.67.0 — tiered resend cooldowns: empty input keeps the stored
+        // value; a filled input must be numeric inside its safe range (the
+        // read side clamps too, but the admin gets a visible Persian error
+        // instead of a silent clamp). Mirrors the otpTtl contract.
+        foreach ([
+            'otpResendFirst' => ['otp.resend_first_seconds', OtpService::MIN_FIRST_RESEND, OtpService::MAX_FIRST_RESEND, 'فاصلهٔ اولین ارسال مجدد کد ورود باید عددی بین ۱۰ تا ۶۰۰ ثانیه باشد.'],
+            'otpResend' => ['otp.resend_seconds', OtpService::MIN_RESEND, OtpService::MAX_RESEND, 'فاصلهٔ ارسال‌های مجدد بعدی کد ورود باید عددی بین ۳۰ تا ۱۸۰۰ ثانیه باشد.'],
+            'twoFaResendFirst' => ['twofactor.resend_first_seconds', OtpService::MIN_FIRST_RESEND, OtpService::MAX_FIRST_RESEND, 'فاصلهٔ اولین ارسال مجدد کد دومرحله‌ای باید عددی بین ۱۰ تا ۶۰۰ ثانیه باشد.'],
+            'twoFaResend' => ['twofactor.resend_seconds', OtpService::MIN_RESEND, OtpService::MAX_RESEND, 'فاصلهٔ ارسال‌های مجدد بعدی کد دومرحله‌ای باید عددی بین ۳۰ تا ۱۸۰۰ ثانیه باشد.'],
+        ] as $prop => [$key, $min, $max, $message]) {
+            $input = trim($this->{$prop});
+
+            if ($input === '') {
+                continue; // empty = keep
+            }
+
+            if (! ctype_digit($input) || (int) $input < $min || (int) $input > $max) {
+                $this->addError($prop, $message);
+
+                return;
+            }
+
+            $pairs[$key] = $input;
+        }
+
         $snapshot = ActivityLogger::settingsSnapshot(array_keys($pairs));
 
         Setting::setMany($pairs);
@@ -136,7 +179,7 @@ class SmsSettings extends Component
             $pairs,
         );
 
-        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پیامک ذخیره شد؛ پروایدر فعال اکنون «'.($drivers->firstWhere('name', $this->driver)['label'] ?? $this->driver).'» است و اعتبار کد ورود '.Fmt::fa(OtpService::expiryMinutes()).' دقیقه شد.');
+        $this->dispatch('panel-toast', type: 'success', message: 'تنظیمات پیامک ذخیره شد؛ پروایدر فعال اکنون «'.($drivers->firstWhere('name', $this->driver)['label'] ?? $this->driver).'» است، اعتبار کد ورود '.Fmt::fa(OtpService::expiryMinutes()).' دقیقه و فاصلهٔ ارسال مجدد آن '.Fmt::fa(OtpService::firstResendSeconds()).' و '.Fmt::fa(OtpService::resendSeconds()).' ثانیه شد.');
     }
 
     public function sendTest(): void

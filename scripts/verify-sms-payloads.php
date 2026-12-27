@@ -26,6 +26,20 @@
  * admin.two_factor template mirrors the owner's exact 2FA pattern and the
  * OTP validity is configurable (otp.expiry_minutes, 1–30 — check 10).
  *
+ * v0.67.0 — SEGMENT CONTRACT FIX (owner report: panel Value=-5 + call-log
+ * «متغیر ها با توجه به متن پیشفرض بدرستی ارسال نشده است»): the official
+ * docs map ONE ARRAY SLOT PER OCCURRENCE of a pattern variable — the
+ * owner's OTP patterns repeat the code variable (…↵@mallona.ir #{1}), so
+ * the «;» payload is code;minutes;code (3 values), NOT code;minutes (2 —
+ * the v0.64–v0.66 distinct contract that the panel rejected). Repeated
+ * variables keep the SAME value in every slot (the panel substitutes it).
+ * A Value=-5 answer now retries ONCE with the DEDUPED payload (safety net
+ * for a panel pattern normalized to distinct variables — check 11). And
+ * RetStatus=35 proved to be the panel's GENERIC InvalidData status (it
+ * rides along with every app-level rejection): the ApiKey guidance now
+ * appears only where credentials are the actual problem — Value=0 or an
+ * undocumented Value — never next to -5/-1/… (check 5c).
+ *
  * v0.65.0 — owner report: the panel rendered «اعتبار: Mallona دقیقه»
  * because the production rows still carried {app_name} — a THIRD segment
  * the panel pattern ({1},{2},{1}) does not have. The OTP bodies now
@@ -60,6 +74,8 @@ $failures = [];
 $CAP = null; // captured request
 $CURRENT_RESPONSES = []; // pattern => response payload (mutable at request time)
 $REGISTERED_PATTERNS = []; // Http::fake() is first-wins per pattern → register once
+$RESPONSE_QUEUE = []; // pattern => sequential payloads (each request pops the next)
+$SENT_TEXTS = []; // every BaseServiceNumber text payload, in order
 
 function fakePattern(string $pattern, array|string $response): void
 {
@@ -71,12 +87,34 @@ function fakePattern(string $pattern, array|string $response): void
         $REGISTERED_PATTERNS[$pattern] = true;
 
         Http::fake([$pattern => function ($request) use ($pattern) {
-            global $CAP, $CURRENT_RESPONSES;
+            global $CAP, $CURRENT_RESPONSES, $RESPONSE_QUEUE, $SENT_TEXTS;
             $CAP = $request;
+            $SENT_TEXTS[] = (string) ($request->data()['text'] ?? '');
+
+            // v0.67.0 — sequential responses (check 11): each matching
+            // request pops the next queued payload before falling back to
+            // the static one — Http::fake() MERGES stubs and the OLDEST
+            // matching stub wins, so the sequence must live inside this
+            // single registered handler.
+            if (! empty($RESPONSE_QUEUE[$pattern])) {
+                return Http::response(array_shift($RESPONSE_QUEUE[$pattern]));
+            }
 
             return Http::response($CURRENT_RESPONSES[$pattern]);
         }]);
     }
+}
+
+/** v0.67.0 — queue N responses for the pattern (popped in request order). */
+function fakePatternSequence(string $pattern, array $responses): void
+{
+    global $RESPONSE_QUEUE, $SENT_TEXTS;
+
+    $RESPONSE_QUEUE = [];
+    $SENT_TEXTS = [];
+    $RESPONSE_QUEUE[$pattern] = $responses;
+
+    fakePattern($pattern, []); // no-op when the stub is already registered
 }
 
 function req(): Request
@@ -124,8 +162,8 @@ check('SmsTemplates::make keeps data (minutes)', ((string) ($msg->data['minutes'
 // ── 0b. v0.64.0 — first-occurrence UNIQUE segments (panel repeats {1}) ─────
 check('otp body has WebOTP machine line', str_contains((string) $tpl->body, '@mallona.ir #{code}'), (string) $tpl->body);
 check('otp machine line is the LAST line', str_ends_with(trim((string) $tpl->body), '@mallona.ir #{code}'), (string) $tpl->body);
-check('patternSegments = first-occurrence UNIQUE order (code once)',
-    $msg->patternSegments === ['654321', '5'],
+check('patternSegments = EVERY occurrence in order (code;minutes;code)',
+    $msg->patternSegments === ['654321', '5', '654321'],
     json_encode($msg->patternSegments, JSON_UNESCAPED_UNICODE));
 
 // ── 0c. v0.65.0 — the OTP body mirrors the owner's REAL panel pattern ──────
@@ -135,8 +173,8 @@ check('patternSegments = first-occurrence UNIQUE order (code once)',
 check('otp body mirrors the owner panel pattern (first line carries the code)',
     str_contains((string) $tpl->body, 'کد ورود شما: {code}'), (string) $tpl->body);
 check('otp body has no {app_name}', ! str_contains((string) $tpl->body, '{app_name}'), (string) $tpl->body);
-check('otp body has exactly 2 distinct variables',
-    SmsTemplates::variableOccurrences((string) $tpl->body) === ['code', 'minutes'],
+check('otp body has exactly 3 variable occurrences (code repeated in the machine line)',
+    SmsTemplates::variableOccurrences((string) $tpl->body) === ['code', 'minutes', 'code'],
     json_encode(SmsTemplates::variableOccurrences((string) $tpl->body), JSON_UNESCAPED_UNICODE));
 
 // no repeated variable → segments equal the declared-variable order (no regression)
@@ -197,9 +235,11 @@ check('mellipayamak form content-type (official SDK shape)', str_contains((strin
 check('mellipayamak username', ($melliPayload['username'] ?? '') === 'melli-user', (string) $req->body());
 check('mellipayamak password = ApiKey', ($melliPayload['password'] ?? '') === 'MELI-API-KEY', (string) $req->body());
 check('mellipayamak bodyId', ($melliPayload['bodyId'] ?? '') === 'PATTERN-123', (string) $req->body());
-check('mellipayamak segments (unique variables: code;minutes)', ($melliPayload['text'] ?? '') === '654321;5', $melliPayload['text'] ?? '—');
+check('mellipayamak segments (per-occurrence: code;minutes;code)', ($melliPayload['text'] ?? '') === '654321;5;654321', $melliPayload['text'] ?? '—');
 check('mellipayamak to', ($melliPayload['to'] ?? '') === '09121112233', '—');
 check('mellipayamak ok', $res->ok, (string) $res->error);
+check('mellipayamak audit meta carries the contract', ($res->raw['segment_contract'] ?? '') === 'per-occurrence', json_encode($res->raw, JSON_UNESCAPED_UNICODE));
+check('mellipayamak meta never leaks the code', ! str_contains(json_encode($res->raw, JSON_UNESCAPED_UNICODE), '654321'), json_encode($res->raw, JSON_UNESCAPED_UNICODE));
 
 // non-repeated template still sends one value per variable
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9001b']);
@@ -224,10 +264,22 @@ $melliPayload = $req->data();
 check('mellipayamak numeric bodyId verbatim', ($melliPayload['bodyId'] ?? null) === '13579', (string) $req->body());
 check('mellipayamak numeric ok', $res->ok, (string) $res->error);
 
-// ── 5c. MelliPayamak failure mapping: RetStatus=35 → ApiKey guidance ───────
+// ── 5c. v0.67.0 — RetStatus=35 is the panel's GENERIC InvalidData status:
+// it rides along with EVERY app-level rejection. The ApiKey guidance now
+// appears ONLY where credentials are the actual problem (Value=0 or an
+// undocumented Value) — never next to -5/-1/… which carry their own text.
+fakePattern('rest.payamak-panel.com/*', ['Value' => '-5', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak Value=-5 specific guidance, NO ApiKey hint', ! $res->ok && str_contains((string) $res->error, 'متغیرهای الگوی پنل') && ! str_contains((string) $res->error, 'ApiKey'), (string) $res->error);
 fakePattern('rest.payamak-panel.com/*', ['Value' => '-1', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
-check('mellipayamak RetStatus=35 guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey'), (string) $res->error);
+check('mellipayamak Value=-1 specific guidance, NO ApiKey hint', ! $res->ok && str_contains((string) $res->error, 'وب‌سرویس خدماتی') && ! str_contains((string) $res->error, 'ApiKey'), (string) $res->error);
+fakePattern('rest.payamak-panel.com/*', ['Value' => '0', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak Value=0 (bad credentials) → ApiKey guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey'), (string) $res->error);
+fakePattern('rest.payamak-panel.com/*', ['Value' => '777', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak undocumented Value + RetStatus=35 → ApiKey guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey'), (string) $res->error);
 fakePattern('rest.payamak-panel.com/*', ['Value' => '-110', 'RetStatus' => 0, 'StrRetStatus' => 'Failed']);
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 check('mellipayamak Value=-110 ApiKey guidance', ! $res->ok && str_contains((string) $res->error, 'ApiKey') && str_contains((string) $res->error, 'رمز ورود پنل'), (string) $res->error);
@@ -292,7 +344,7 @@ check('2FA body has no {app_name} (brand = mallona.ir line)', ! str_contains((st
 
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9101']);
 $manager->send(SmsTemplates::make('admin.two_factor', '989121112233', ['code' => '771204', 'minutes' => 7], 'admin'), 'mellipayamak');
-check('2FA segments (code;minutes)', (req()->data()['text'] ?? '') === '771204;7', (string) req()->data()['text']);
+check('2FA segments (per-occurrence: code;minutes;code)', (req()->data()['text'] ?? '') === '771204;7;771204', (string) req()->data()['text']);
 $twoTpl->update(['pattern_code' => $twoHadPattern]);
 SmsTemplates::flush('admin.two_factor');
 
@@ -383,6 +435,36 @@ $otpRow->update(SmsTemplateDefaults::rowFor($defaultsByKey['otp_login']) + ['pat
 $twoRow->update(SmsTemplateDefaults::rowFor($defaultsByKey['admin.two_factor']) + ['pattern_code' => $twoKeepPattern]);
 SmsTemplates::flush('otp_login');
 SmsTemplates::flush('admin.two_factor');
+
+// ── 11. v0.67.0 — Value=-5 safety net: ONE retry with the deduped payload.
+// The first attempt uses the per-occurrence contract; a -5 answer (panel
+// rejected the request BEFORE sending — no duplicated SMS possible) flips
+// the retry to the distinct-variable payload.
+fakePatternSequence('rest.payamak-panel.com/*', [
+    ['Value' => '-5', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData'],
+    ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9901'],
+]);
+
+$res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
+check('mellipayamak -5 fallback recovers', $res->ok, (string) $res->error);
+check('mellipayamak -5 fallback first attempt = per-occurrence', ($SENT_TEXTS[0] ?? '') === '654321;5;654321', json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE));
+check('mellipayamak -5 fallback second attempt = deduped', ($SENT_TEXTS[1] ?? '') === '654321;5', json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE));
+check('mellipayamak -5 fallback meta contract', ($res->raw['segment_contract'] ?? '') === 'distinct-fallback', json_encode($res->raw, JSON_UNESCAPED_UNICODE));
+
+// a single-occurrence template has nothing to dedupe → no second round-trip
+fakePattern('rest.payamak-panel.com/*', ['Value' => '-5', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
+global $SENT_TEXTS;
+$SENT_TEXTS = [];
+$paidTpl2 = SmsTemplate::query()->where('key', 'order.paid')->first();
+$paidHadPattern2 = $paidTpl2?->pattern_code;
+$paidTpl2?->update(['pattern_code' => 'PAID-FALLBACK']);
+SmsTemplates::flush('order.paid');
+$res = $manager->send(SmsTemplates::make('order.paid', '989121112233', ['order_number' => '1042', 'trace' => 'TR-889'], 'customer'), 'mellipayamak');
+check('mellipayamak -5 single-occurrence template: no retry, specific error',
+    count($SENT_TEXTS) === 1 && ! $res->ok && str_contains((string) $res->error, 'متغیرهای الگوی پنل'),
+    json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE).' | '.(string) $res->error);
+$paidTpl2?->update(['pattern_code' => $paidHadPattern2]);
+SmsTemplates::flush('order.paid');
 
 echo PHP_EOL.(count($failures) === 0 ? 'ALL CHECKS PASSED' : count($failures).' FAILURES: '.implode(', ', $failures)).PHP_EOL;
 exit(count($failures) === 0 ? 0 : 1);

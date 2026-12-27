@@ -87,20 +87,10 @@ class PhoneLogin extends Component
         $this->resetErrorBag();
         $this->validate();
 
-        /* ── ربات‌گیر (v0.33.0): honeypot → time trap → captcha ── */
+        /* ── ربات‌گیر (v0.33.0): honeypot — silent, humans always pass ── */
         if (! Captcha::honeypotPassed($this->website)) {
             $this->addError('phone', 'درخواست شما به‌عنوان ربات شناسایی و مسدود شد.');
 
-            return;
-        }
-
-        if (! Captcha::timeTrapPassed('customer_login')) {
-            $this->addError('phone', 'ارسال فرم بیش از حد سریع بود — دوباره تلاش کنید.');
-
-            return;
-        }
-
-        if (! $this->captchaOk()) {
             return;
         }
 
@@ -109,6 +99,37 @@ class PhoneLogin extends Component
         if (! Phone::isValid($normalized)) {
             $this->addError('phone', 'شماره موبایل ایران را صحیح وارد کنید (مثال: ۰۹۱۲۳۴۵۶۷۸۹).');
 
+            return;
+        }
+
+        // v0.67.0 — «تغییر شماره» / بازگشت به مرحلهٔ شماره، زنجیرهٔ کدِ همان
+        // شماره را باطل نمی‌کند: تا وقتی کول‌داونِ آخرین کد سرریز است هیچ
+        // کد تازه‌ای ارسال نمی‌شود و کاربر با زمانِ باقی‌ماندهٔ همان کد به
+        // گام کد برمی‌گردد (owner: «همون زمانی که سپری شده برای ارسال کد
+        // را باید نمایش دهد و از اول شروع نشه و کد ارسال نشه» — زمان هر کد
+        // در دیتابیس ذخیره می‌شود و شمارندهٔ بعدی از همان حقیقت خوانده
+        // می‌شود). این چک پیش از تایم‌ترپ/کپچاست تا کاربر واقعی بدون حل
+        // دوبارهٔ کپچا به شمارنده برسد؛ گارد سوءاستفادهٔ ارسال همان کول‌داون
+        // سمت سرور + سهمیه‌های ساعتی OtpService است.
+        $remaining = app(OtpService::class)->cooldownRemaining($normalized, 'customer');
+
+        if ($remaining > 0) {
+            $this->phone = $normalized;
+            $this->resendIn = $remaining;
+            $this->step = 'code';
+            $this->dispatch('otp-countdown', seconds: $remaining);
+
+            return;
+        }
+
+        /* ── ربات‌گیر (v0.33.0): time trap → captcha ── */
+        if (! Captcha::timeTrapPassed('customer_login')) {
+            $this->addError('phone', 'ارسال فرم بیش از حد سریع بود — دوباره تلاش کنید.');
+
+            return;
+        }
+
+        if (! $this->captchaOk()) {
             return;
         }
 
@@ -124,6 +145,7 @@ class PhoneLogin extends Component
 
         if (! $result['ok']) {
             if ($result['retry_after'] !== null) {
+                $this->phone = $normalized;
                 $this->resendIn = $result['retry_after'];
                 $this->step = 'code';
                 $this->dispatch('otp-countdown', seconds: $result['retry_after']);
@@ -136,8 +158,9 @@ class PhoneLogin extends Component
 
         $this->phone = $normalized;
         $this->devCode = $result['dev_code'];
-        // v0.66.0 — tiered countdown: 120s after the first code, 300s after resends
-        $this->resendIn = $result['next_resend_in'] ?? OtpService::RESEND_SECONDS;
+        // v0.66.0 — tiered countdown: 120s after the first code, 300s after
+        // resends. v0.67.0 — both tiers read the admin's تنظیمات پیامک.
+        $this->resendIn = $result['next_resend_in'] ?? OtpService::resendSeconds();
         $this->step = 'code';
         $this->code = '';
         $this->dispatch('otp-countdown', seconds: $this->resendIn);
@@ -178,7 +201,7 @@ class PhoneLogin extends Component
 
         $this->devCode = $result['dev_code'];
         $this->code = ''; // the previous code was invalidated — start fresh
-        $this->resendIn = $result['next_resend_in'] ?? OtpService::RESEND_SECONDS;
+        $this->resendIn = $result['next_resend_in'] ?? OtpService::resendSeconds();
         $this->dispatch('otp-countdown', seconds: $this->resendIn);
     }
 

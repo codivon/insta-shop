@@ -84,12 +84,14 @@
                 </div>
             @endif
 
-            {{-- ── v0.64.0 — OTP validity (owner: «این اعتبار رو بتونیم تعیین کنیم») ── --}}
+            {{-- ── v0.64.0 — OTP validity + v0.67.0 — tiered resend cooldowns
+                 (owner: «این زمان هارو هم بتونیم در پترن کد otp تنظیم کنیم،
+                 هم دو مرحله هم معمولی») ── --}}
             <div class="mt-5 rounded-2xl border border-dashed border-slate-300 p-4 dark:border-slate-700">
-                <h3 class="text-xs font-extrabold">اعتبار کد ورود (OTP)</h3>
+                <h3 class="text-xs font-extrabold">اعتبار و فاصلهٔ ارسال مجدد کدها</h3>
                 <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <label class="block w-full sm:w-40">
-                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">مدت اعتبار (دقیقه)</span>
+                    <label class="block w-full sm:w-36">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">مدت اعتبار کد (دقیقه)</span>
                         <input type="number" min="1" max="30" step="1" dir="ltr" wire:model="otpTtl"
                                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-black shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
                                placeholder="5">
@@ -99,6 +101,41 @@
                         همین عدد داخل متن پیامک کد ورود می‌نشیند («اعتبار: … دقیقه» — هم در قالب ورود مشتری/فروشنده و هم کد دومرحله‌ای مدیر) و انقضای واقعی کد هم دقیقاً همان است. بازهٔ مجاز: ۱ تا ۳۰ دقیقه.
                     </p>
                 </div>
+
+                <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">اولین ارسال مجدد — کد ورود مشتری/فروشنده (ثانیه)</span>
+                        <input type="number" min="10" max="600" step="1" dir="ltr" wire:model="otpResendFirst"
+                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-black shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                               placeholder="120">
+                        @error('otpResendFirst') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">ارسال مجدد بعدی — کد ورود مشتری/فروشنده (ثانیه)</span>
+                        <input type="number" min="30" max="1800" step="1" dir="ltr" wire:model="otpResend"
+                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-black shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                               placeholder="300">
+                        @error('otpResend') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">اولین ارسال مجدد — کد دومرحله‌ای مدیر (ثانیه)</span>
+                        <input type="number" min="10" max="600" step="1" dir="ltr" wire:model="twoFaResendFirst"
+                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-black shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                               placeholder="120">
+                        @error('twoFaResendFirst') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">ارسال مجدد بعدی — کد دومرحله‌ای مدیر (ثانیه)</span>
+                        <input type="number" min="30" max="1800" step="1" dir="ltr" wire:model="twoFaResend"
+                               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-sm font-black shadow-sm transition focus:border-primary-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+                               placeholder="300">
+                        @error('twoFaResend') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </label>
+                </div>
+
+                <p class="mt-3 text-[10px] leading-5 text-slate-500 dark:text-slate-400">
+                    قاعدهٔ ارسال مجدد: اولین ارسال مجدد بعد از کدِ اصلی، دومی و هر ارسال مجدد بعدی طبق همین دو عدد — برای هر دو مسیر (ورود مشتری/فروشنده و کد دومرحله‌ای مدیر) جداگانه قابل تنظیم است. اگر کد ارسال‌شده هنوز در فاصلهٔ مجاز باشد، «تغییر شماره» و برگشتن به مرحلهٔ شماره کد تازه‌ای نمی‌فرستد و شمارنده با زمانِ باقی‌ماندهٔ همان کد ادامه پیدا می‌کند. خالی گذاشتن هر فیلد یعنی حفظ مقدار فعلی. بازهٔ مجاز: اولین ارسال مجدد ۱۰ تا ۶۰۰ ثانیه، بعدی ۳۰ تا ۱۸۰۰ ثانیه.
+                </p>
             </div>
 
             <div class="mt-5 flex items-center gap-3">

@@ -5,7 +5,7 @@
 
     {{-- ═══════════ STEP 2: two-factor code ═══════════ --}}
     @if ($step === 'code')
-        <form wire:submit="verifyTwoFactor" class="space-y-4" x-data="{ countdown: {{ \App\Support\AdminTwoFactor::resendIn() }}, tick() { if (this.countdown > 0) setTimeout(() => { this.countdown--; this.tick() }, 1000) }, init() { this.tick() } }" x-init="init()">
+        <form wire:submit="verifyTwoFactor" class="space-y-4" x-data="{ countdown: {{ \App\Support\AdminTwoFactor::resendIn() }}, tick() { if (this.countdown > 0) setTimeout(() => { this.countdown--; this.tick() }, 1000) }, init() { this.tick(); window.addEventListener('otp-countdown', (e) => { this.countdown = (e.detail ?? {}).seconds ?? 0 }) } }" x-init="init()">
             <div class="flex items-center gap-2 rounded-2xl border border-primary-200 bg-primary-50 px-4 py-3 text-xs font-bold text-primary-700 dark:border-primary-900 dark:bg-primary-950/40 dark:text-primary-300">
                 <x-icon name="smartphone" class="size-4 shrink-0" />
                 کد ۶ رقمی به {{ \App\Support\AdminTwoFactor::channelLabel() }} ارسال شد — {{ \App\Support\Fmt::fa(\App\Support\AdminTwoFactor::codeTtlMinutes()) }} دقیقه اعتبار دارد.

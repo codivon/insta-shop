@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Session;
  * v0.33.0 — Admin two-factor authentication (ورود دومرحله‌ای مدیر).
  *
  * After the password check succeeds, a 6-digit one-time code is required
- * (۵ تلاش در ۵ دقیقه، ارسال مجدد هر ۱ دقیقه). Delivery channels — chosen
+ * (۵ تلاش در ۵ دقیقه؛ ارسال مجدد پله‌ای و قابل تنظیم از v0.67.0 — اول 120ث، بعد 300ث). Delivery channels — chosen
  * in Developer Settings → امنیت → 2FA:
  *   email — the admin's registered e-mail (Laravel Mail)
  *   sms   — the «شماره تلفن مدیر» from security.two_factor.admin_phone
@@ -48,9 +48,53 @@ class AdminTwoFactor
         return OtpService::expiryMinutes();
     }
 
+    /**
+     * v0.67.0 — tiered resend cooldowns, configurable per the owner rule
+     * («این زمان هارو هم بتونیم در پترن کد otp تنظیم کنیم، هم دو مرحله هم
+     * معمولی»): the FIRST resend after the initial code waits
+     * twofactor.resend_first_seconds (10–600, default 120); every resend
+     * after that waits twofactor.resend_seconds (30–1800, default 300 = 5
+     * minutes). Same clamp + settings-fallback contract as OtpService.
+     */
+    public static function firstResendSeconds(): int
+    {
+        try {
+            $seconds = (int) Setting::get('twofactor.resend_first_seconds', self::FIRST_RESEND_SECONDS);
+        } catch (\Throwable) {
+            return self::FIRST_RESEND_SECONDS;
+        }
+
+        if ($seconds === 0) {
+            $seconds = self::FIRST_RESEND_SECONDS;
+        }
+
+        return min(OtpService::MAX_FIRST_RESEND, max(OtpService::MIN_FIRST_RESEND, $seconds));
+    }
+
+    public static function resendSeconds(): int
+    {
+        try {
+            $seconds = (int) Setting::get('twofactor.resend_seconds', self::RESEND_SECONDS);
+        } catch (\Throwable) {
+            return self::RESEND_SECONDS;
+        }
+
+        if ($seconds === 0) {
+            $seconds = self::RESEND_SECONDS;
+        }
+
+        return min(OtpService::MAX_RESEND, max(OtpService::MIN_RESEND, $seconds));
+    }
+
     public const MAX_ATTEMPTS = 5;
 
-    public const RESEND_SECONDS = 60;
+    /** v0.67.0 — DEFAULT tiered resend waits (owner rule mirrors the OTP pages). */
+    public const FIRST_RESEND_SECONDS = 120;
+
+    public const RESEND_SECONDS = 300;
+
+    /** How many codes the current login challenge has issued (1 = initial). */
+    public const SESSION_ISSUE_COUNT = 'two_factor_issue_count';
 
     /** Master switch. */
     public static function enabled(): bool
@@ -121,6 +165,13 @@ class AdminTwoFactor
         Session::put(self::SESSION_CODE, hash_hmac('sha256', $code, (string) config('app.key')));
         Session::put(self::SESSION_ISSUED_AT, now()->timestamp);
 
+        // v0.67.0 — the tiered resend rule counts how many codes this login
+        // challenge has issued (1 = initial code → first-resend tier; 2+ →
+        // the 5-minute tier). The issued-at timestamp is the persisted truth
+        // every countdown computes from (owner: «وقتی یک کد ارسال میشه زمانش
+        // باید ذخیره بشه تا کد بعدی»).
+        Session::put(self::SESSION_ISSUE_COUNT, (int) Session::get(self::SESSION_ISSUE_COUNT, 0) + 1);
+
         $errors = [];
 
         if (in_array($channel, ['email', 'both'], true)) {
@@ -175,7 +226,13 @@ class AdminTwoFactor
             return 0;
         }
 
-        return max(0, self::RESEND_SECONDS - (now()->timestamp - $issuedAt));
+        // v0.67.0 — tiered: the first resend after the INITIAL code waits
+        // firstResendSeconds(); every resend after that waits
+        // resendSeconds() (owner rule: 120s → 300s → 5 minutes each).
+        $issuedCount = max(1, (int) Session::get(self::SESSION_ISSUE_COUNT, 1));
+        $wait = $issuedCount <= 1 ? self::firstResendSeconds() : self::resendSeconds();
+
+        return max(0, $wait - (now()->timestamp - $issuedAt));
     }
 
     /**
@@ -225,6 +282,7 @@ class AdminTwoFactor
             self::SESSION_CODE,
             self::SESSION_ISSUED_AT,
             self::SESSION_EMAIL_SENT,
+            self::SESSION_ISSUE_COUNT,
         ]);
     }
 

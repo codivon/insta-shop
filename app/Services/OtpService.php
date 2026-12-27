@@ -43,11 +43,21 @@ class OtpService
 
     public const MAX_ATTEMPTS = 5;
 
-    /** v0.66.0 — wait before the FIRST resend (after the initial code). */
+    /** v0.66.0 — DEFAULT wait before the FIRST resend (after the initial code). */
     public const FIRST_RESEND_SECONDS = 120;
 
-    /** v0.66.0 — wait before the 2nd+ resends (5 minutes). */
+    /** v0.66.0 — DEFAULT wait before the 2nd+ resends (5 minutes). */
     public const RESEND_SECONDS = 300;
+
+    /** v0.67.0 — safe configurable range for otp.resend_first_seconds. */
+    public const MIN_FIRST_RESEND = 10;
+
+    public const MAX_FIRST_RESEND = 600;
+
+    /** v0.67.0 — safe configurable range for otp.resend_seconds. */
+    public const MIN_RESEND = 30;
+
+    public const MAX_RESEND = 1800;
 
     /** Codes issued within this window belong to the same resend chain. */
     public const CHAIN_WINDOW_SECONDS = 900;
@@ -76,6 +86,49 @@ class OtpService
         }
 
         return min(self::MAX_MINUTES, max(self::MIN_MINUTES, $minutes));
+    }
+
+    /**
+     * v0.67.0 — the FIRST-resend cooldown the admin chose (تنظیمات پیامک:
+     * otp.resend_first_seconds, 10–600, default 120). Owner: «این زمان هارو
+     * هم بتونیم در پترن کد otp تنظیم کنیم». Clamped so an absurd value can
+     * neither remove the anti-pump pause entirely nor brick logins for an
+     * hour; falls back to the constant when the settings table is not ready
+     * (fresh installs / artisan context).
+     */
+    public static function firstResendSeconds(): int
+    {
+        try {
+            $seconds = (int) Setting::get('otp.resend_first_seconds', self::FIRST_RESEND_SECONDS);
+        } catch (\Throwable) {
+            return self::FIRST_RESEND_SECONDS;
+        }
+
+        if ($seconds === 0) {
+            $seconds = self::FIRST_RESEND_SECONDS;
+        }
+
+        return min(self::MAX_FIRST_RESEND, max(self::MIN_FIRST_RESEND, $seconds));
+    }
+
+    /**
+     * v0.67.0 — the 2nd+ resend cooldown (otp.resend_seconds, 30–1800,
+     * default 300 = 5 minutes — owner rule «دومی ۳۰۰ و بقیه ۵ دقیقه»). Same
+     * clamp + fallback contract as firstResendSeconds().
+     */
+    public static function resendSeconds(): int
+    {
+        try {
+            $seconds = (int) Setting::get('otp.resend_seconds', self::RESEND_SECONDS);
+        } catch (\Throwable) {
+            return self::RESEND_SECONDS;
+        }
+
+        if ($seconds === 0) {
+            $seconds = self::RESEND_SECONDS;
+        }
+
+        return min(self::MAX_RESEND, max(self::MIN_RESEND, $seconds));
     }
 
     /**
@@ -113,8 +166,9 @@ class OtpService
 
         // v0.66.0 — the tiered wait until the NEXT send: 120s after the very
         // first code of the chain, 300s after every resend (owner rule).
+        // v0.67.0 — both tiers are admin-configurable (تنظیمات پیامک).
         $chainBefore = $this->chainCount($phone, $panel, $purpose);
-        $nextResendIn = $chainBefore === 0 ? self::FIRST_RESEND_SECONDS : self::RESEND_SECONDS;
+        $nextResendIn = $chainBefore === 0 ? self::firstResendSeconds() : self::resendSeconds();
 
         $code = (string) random_int(100000, 999999);
 
@@ -138,7 +192,12 @@ class OtpService
         );
 
         if (! $result->ok) {
-            $otp->markConsumed(); // never leave a usable code behind a failed send
+            // never leave a usable code behind a failed send — and never a
+            // COOLDOWN either: the OtpCode row IS the cooldown anchor, so a
+            // panel-side failure (v0.67.0 owner report: Value=-5) must not
+            // freeze the user out of an immediate retry. The hourly
+            // anti-pump quotas still guard whatever comes next.
+            $otp->delete();
 
             return ['ok' => false, 'retry_after' => null, 'dev_code' => null, 'error' => 'ارسال پیامک ناموفق بود: '.$result->error];
         }
@@ -215,8 +274,9 @@ class OtpService
         // the first resend waits 120s; once any resend exists the wait is
         // 300s (5 minutes). A last code older than the chain window means
         // a fresh session (the window count is 0 → 120s, already elapsed).
+        // v0.67.0 — both tiers are admin-configurable (تنظیمات پیامک).
         $chain = $this->chainCount($phone, $panel, $purpose);
-        $allowed = $chain <= 1 ? self::FIRST_RESEND_SECONDS : self::RESEND_SECONDS;
+        $allowed = $chain <= 1 ? self::firstResendSeconds() : self::resendSeconds();
 
         return max(0, $allowed - (int) $elapsed);
     }

@@ -249,7 +249,7 @@ class Login extends Component
         $this->completeLogin($admin);
     }
 
-    /** Resend the 2FA code (cooldown 60s). */
+    /** Resend the 2FA code (v0.67.0 — tiered cooldown: first 120s, then 300s). */
     public function resendTwoFactor(): void
     {
         if (AdminTwoFactor::resendIn() > 0) {
@@ -272,7 +272,13 @@ class Login extends Component
 
         if (! $result['ok']) {
             $this->addError('twoFactorCode', $result['error'] ?? 'ارسال مجدد ناموفق بود.');
+
+            return;
         }
+
+        // v0.67.0 — the countdown restarts from SERVER truth (the new tier:
+        // 300s after any resend) instead of the stale client-side number.
+        $this->dispatch('otp-countdown', seconds: AdminTwoFactor::resendIn());
     }
 
     /** Go back to the password step (drop the pending challenge). */

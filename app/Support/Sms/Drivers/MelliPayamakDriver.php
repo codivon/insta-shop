@@ -49,6 +49,25 @@ use Illuminate\Support\Facades\Http;
  * like the SDK). A plain-HTML response (rejected by a WAF/proxy/host
  * firewall before the API) now carries its own actionable Persian hint.
  *
+ * v0.67.0 — SEGMENT CONTRACT FIX (owner report: panel Value=-5 + call-log
+ * «متغیرها با توجه به متن پیشفرض بدرستی ارسال نشده است»): the official
+ * docs define the BaseServiceNumber values as one array slot PER
+ * OCCURRENCE of the variable in the approved pattern text — the owner's
+ * OTP patterns repeat the code variable (…↵@mallona.ir #{1}), so the
+ * payload is code;minutes;code (3 values), not code;minutes (2). The
+ * distinct-variable payload of v0.64–v0.66 was rejected by the panel's
+ * validator. Two safety nets on top:
+ *   1. on Value=-5 the send is retried ONCE with the DEDUPED
+ *      (distinct-variable) payload — covers a panel pattern that was
+ *      normalized to distinct variables at approval time;
+ *   2. RetStatus=35 turned out to be the panel's generic InvalidData
+ *      status that rides along with EVERY app-level rejection (the
+ *      official docs' own error sample is Value=-1/RetStatus=35, and a
+ *      dummy-credential probe returns Value=0/RetStatus=35) — the ApiKey
+ *      guidance is now appended only where credentials are the actual
+ *      problem (Value=0 or an undocumented Value), never next to -5/-4/…
+ *      which have their own precise guidance.
+ *
  * Settings: sms.mellipayamak.username, sms.mellipayamak.api_key
  */
 class MelliPayamakDriver implements SmsDriver
@@ -127,13 +146,11 @@ class MelliPayamakDriver implements SmsDriver
         }
 
         try {
-            // Pattern mode — proven sendByBaseNumber flow: the segment
-            // values joined with «;» — v0.64.0 one value per DISTINCT
-            // variable in first-occurrence order (the owner's panel
-            // patterns repeat the same variable — e.g. the WebOTP line
-            // «@mallona.ir #{1}» — and the panel substitutes it itself),
-            // falling back to the declared-variable order for messages
-            // built without a body (legacy paths).
+            // v0.67.0 — ONE VALUE PER OCCURRENCE of the pattern's variables
+            // (official docs: each variable occurrence is one array slot;
+            // the panel repeats the value into every occurrence itself).
+            // Messages built without a body (legacy paths) fall back to the
+            // declared-variable order.
             $segments = $message->patternSegments !== []
                 ? $message->patternSegments
                 : array_values($message->data);
@@ -142,62 +159,101 @@ class MelliPayamakDriver implements SmsDriver
                 return SmsResult::failure('ملی‌پیامک: پترن (BodyId='.$bodyId.') بدون مقدار متغیر رها شده است.');
             }
 
-            // v0.61.0 — FORM-URLENCODED body verbatim from the official SDK
-            // (melipayamak/php 2.0.5, SmsRest::execute → http_build_query).
-            // The JSON body of v0.60.0 was rejected at transport level on
-            // the owner's host with IIS «Bad Request» HTML before reaching
-            // the API. «password» carries the web-service ApiKey (panel
-            // mandate); bodyId goes out verbatim like the SDK.
-            $response = Http::timeout(15)
-                ->asForm()
-                ->post(
-                    'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
-                    [
-                        'username' => $username,
-                        'password' => $apiKey,
-                        'text' => implode(';', $segments),
-                        'to' => $to,
-                        'bodyId' => $bodyId,
-                    ],
-                );
-
-            $json = $response->json() ?? [];
-
-            // Non-JSON / empty body (network-level failure surfaced as a
-            // failed response instead of an exception) — keep it explicit
-            // instead of a cryptic «خطای ناشناخته». An HTML body means the
-            // request was rejected BEFORE the API (WAF/proxy/host firewall
-            // — e.g. the IIS «Bad Request» page the owner's host showed).
-            if ($json === [] || ! array_key_exists('RetStatus', $json)) {
-                $body = trim((string) $response->body());
-                $hint = '';
-
-                if (str_starts_with(strtoupper($body), '<!DOCTYPE') || str_starts_with(strtoupper($body), '<HTML')) {
-                    $hint = ' — سرور به‌جای پاسخ API یک صفحهٔ HTML برگرداند؛ یعنی درخواست پیش از رسیدن به سامانهٔ ملی‌پیامک در مسیر شبکه یا فایروال رد شده است. چند دقیقه بعد دوباره تلاش کنید و در صورت تکرار، با پشتیبانی هاست دسترسی خروجی HTTPS سرور به rest.payamak-panel.com را بررسی کنید.';
-                }
-
-                return SmsResult::failure(
-                    'ملی‌پیامک: پاسخ نامعتبر از سرور (خطای اتصال یا شبکه) — '.substr($body, 0, 120).$hint,
-                    $json,
-                );
-            }
-
-            if (! $response->successful() || (($json['RetStatus'] ?? null) != 1 || strtoupper((string) ($json['StrRetStatus'] ?? '')) !== 'OK')) {
-                return SmsResult::failure(
-                    'ملی‌پیامک: '.$this->describeFailure($json),
-                    $json,
-                );
-            }
-
-            return SmsResult::success(
-                providerMessageId: (string) ($json['Value'] ?? ''),
-                raw: $json,
+            $result = $this->callBaseServiceNumber(
+                $username, $apiKey, $bodyId, $to,
+                implode(';', $segments),
+                ['segment_contract' => 'per-occurrence', 'segment_count' => count($segments)],
             );
+
+            // v0.67.0 — Value=-5 safety net: the approved pattern may have
+            // been normalized to DISTINCT variables at approval time. Retry
+            // ONCE with the deduped payload (first-occurrence order) before
+            // giving up — the retry never duplicates a delivered SMS because
+            // -5 means the panel rejected the request before sending.
+            $distinct = array_values(array_unique($segments));
+
+            if (! $result->ok
+                && ($result->raw['Value'] ?? null) === '-5'
+                && $distinct !== $segments) {
+                $result = $this->callBaseServiceNumber(
+                    $username, $apiKey, $bodyId, $to,
+                    implode(';', $distinct),
+                    ['segment_contract' => 'distinct-fallback', 'segment_count' => count($distinct)],
+                );
+            }
+
+            return $result;
         } catch (ConnectionException $e) {
             return SmsResult::failure('ملی‌پیامک: خطای اتصال — '.$e->getMessage());
         } catch (\Throwable $e) {
             return SmsResult::failure('ملی‌پیامک: '.$e->getMessage());
         }
+    }
+
+    /**
+     * One BaseServiceNumber round-trip: form-urlencoded body verbatim from
+     * the official SDK (melipayamak/php 2.0.5, SmsRest::execute →
+     * http_build_query) — the JSON body of v0.60.0 was rejected at
+     * transport level on the owner's host with IIS «Bad Request» HTML.
+     * «password» carries the web-service ApiKey (panel mandate); bodyId
+     * goes out verbatim like the SDK. $meta rides the SmsResult raw payload
+     * (audit row) — never the segment VALUES themselves (the live OTP code
+     * must not leak into sms_logs.meta).
+     */
+    private function callBaseServiceNumber(
+        string $username,
+        string $apiKey,
+        string $bodyId,
+        string $to,
+        string $text,
+        array $meta,
+    ): SmsResult {
+        // v0.61.0 — FORM-URLENCODED body verbatim from the official SDK.
+        $response = Http::timeout(15)
+            ->asForm()
+            ->post(
+                'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
+                [
+                    'username' => $username,
+                    'password' => $apiKey,
+                    'text' => $text,
+                    'to' => $to,
+                    'bodyId' => $bodyId,
+                ],
+            );
+
+        $json = $response->json() ?? [];
+
+        // Non-JSON / empty body (network-level failure surfaced as a
+        // failed response instead of an exception) — keep it explicit
+        // instead of a cryptic «خطای ناشناخته». An HTML body means the
+        // request was rejected BEFORE the API (WAF/proxy/host firewall
+        // — e.g. the IIS «Bad Request» page the owner's host showed).
+        if ($json === [] || ! array_key_exists('RetStatus', $json)) {
+            $body = trim((string) $response->body());
+            $hint = '';
+
+            if (str_starts_with(strtoupper($body), '<!DOCTYPE') || str_starts_with(strtoupper($body), '<HTML')) {
+                $hint = ' — سرور به‌جای پاسخ API یک صفحهٔ HTML برگرداند؛ یعنی درخواست پیش از رسیدن به سامانهٔ ملی‌پیامک در مسیر شبکه یا فایروال رد شده است. چند دقیقه بعد دوباره تلاش کنید و در صورت تکرار، با پشتیبانی هاست دسترسی خروجی HTTPS سرور به rest.payamak-panel.com را بررسی کنید.';
+            }
+
+            return SmsResult::failure(
+                'ملی‌پیامک: پاسخ نامعتبر از سرور (خطای اتصال یا شبکه) — '.substr($body, 0, 120).$hint,
+                $meta,
+            );
+        }
+
+        if (! $response->successful() || (($json['RetStatus'] ?? null) != 1 || strtoupper((string) ($json['StrRetStatus'] ?? '')) !== 'OK')) {
+            return SmsResult::failure(
+                'ملی‌پیامک: '.$this->describeFailure($json),
+                $json + $meta,
+            );
+        }
+
+        return SmsResult::success(
+            providerMessageId: (string) ($json['Value'] ?? ''),
+            raw: $json + $meta,
+        );
     }
 
     /** Map the documented failure shape to an actionable Persian message. */
@@ -208,10 +264,17 @@ class MelliPayamakDriver implements SmsDriver
         $ret35 = $retStatus === '35';
 
         if (($message = self::VALUE_ERRORS[$value] ?? null) !== null) {
-            // RetStatus=35 is the signature of the ApiKey-migration auth
-            // rejection — always append the guidance even when the Value
-            // code already carries its own meaning.
-            return $message.' (کد: '.$value.')'.($ret35 ? ' — '.self::RET_35_HINT : '');
+            // v0.67.0 — RetStatus=35 is the panel's GENERIC InvalidData
+            // status: it rides along with every app-level rejection (the
+            // official docs' own error sample is Value=-1/RetStatus=35; a
+            // dummy-credential probe returns Value=0/RetStatus=35). The
+            // ApiKey guidance therefore belongs ONLY where credentials are
+            // the actual problem (Value=0 = bad username/ApiKey) — for -5,
+            // -4, … the specific guidance stands alone, so the owner is
+            // never sent hunting for API-key issues on a validation error.
+            $authHint = $value === '0' ? ' — '.self::RET_35_HINT : '';
+
+            return $message.' (کد: '.$value.')'.$authHint;
         }
 
         if ($ret35) {
