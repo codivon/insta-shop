@@ -19,14 +19,16 @@ class SmsMessage
     public bool $suppressed = false;
 
     /**
-     * v0.67.0 — pattern values for EVERY variable occurrence, in order of
-     * appearance (positional providers — the official ملی‌پیامک docs map
-     * one array slot per occurrence; the panel substitutes the same value
-     * into every repeat of that variable). The owner's OTP panel patterns
-     * repeat the code variable (…↵@mallona.ir #{1}) so the payload is
-     * code;minutes;code — the distinct-variable payload of v0.64–v0.66 was
-     * rejected by the panel with Value=-5. Built by SmsTemplates::make()
-     * from the template body; empty = fall back to the distinct data map.
+     * v0.68.0 — SLOT-INDEXED pattern values for the ملی‌پیامک
+     * BaseServiceNumber contract: values[n] fills the panel's variable
+     * {n} (each pattern variable «یک اندیس از آرایه» — the docs + the
+     * owner's live panel: payload code;minutes;code rendered
+     * «کد ورود شما: 5 / اعتبار: 930118 دقیقه» — shifted). Slot 0 carries
+     * a harmless filler ({0} absent ⇒ the panel drops it); slot n ≥ 1 =
+     * the n-th DISTINCT variable value in first-occurrence order; the
+     * panel substitutes one value into EVERY occurrence of {n} (the
+     * machine line #{1} repeats the code itself). Built by
+     * SmsTemplates::make(); empty = fall back to the distinct data map.
      */
     public array $patternSegments = [];
 

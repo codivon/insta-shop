@@ -49,24 +49,32 @@ use Illuminate\Support\Facades\Http;
  * like the SDK). A plain-HTML response (rejected by a WAF/proxy/host
  * firewall before the API) now carries its own actionable Persian hint.
  *
- * v0.67.0 — SEGMENT CONTRACT FIX (owner report: panel Value=-5 + call-log
- * «متغیرها با توجه به متن پیشفرض بدرستی ارسال نشده است»): the official
- * docs define the BaseServiceNumber values as one array slot PER
- * OCCURRENCE of the variable in the approved pattern text — the owner's
- * OTP patterns repeat the code variable (…↵@mallona.ir #{1}), so the
- * payload is code;minutes;code (3 values), not code;minutes (2). The
- * distinct-variable payload of v0.64–v0.66 was rejected by the panel's
- * validator. Two safety nets on top:
- *   1. on Value=-5 the send is retried ONCE with the DEDUPED
- *      (distinct-variable) payload — covers a panel pattern that was
- *      normalized to distinct variables at approval time;
- *   2. RetStatus=35 turned out to be the panel's generic InvalidData
- *      status that rides along with EVERY app-level rejection (the
- *      official docs' own error sample is Value=-1/RetStatus=35, and a
- *      dummy-credential probe returns Value=0/RetStatus=35) — the ApiKey
- *      guidance is now appended only where credentials are the actual
- *      problem (Value=0 or an undocumented Value), never next to -5/-4/…
- *      which have their own precise guidance.
+ * v0.68.0 — SEGMENT CONTRACT corrected to SLOT-INDEXED (owner report: the
+ * SMS DELIVERED with swapped values — «کد ورود شما: 5 / اعتبار: 930118
+ * دقیقه»): the values array is indexed by the panel's VARIABLE NUMBER —
+ * values[n] fills {n}. The docs say it plainly (each pattern variable
+ * «هر کدام یک اندیس از آرایه می‌باشد» + the -5 text enumerating the
+ * pattern slots as «{0},{1}…»), and the owner's live test pinned it: the
+ * v0.67 per-occurrence payload code;minutes;code was ACCEPTED (the count
+ * check wants N+1 = {0}…{N} slots) but rendered SHIFTED — value[1]
+ * (minutes) landed in {1} (the code slot), value[2] (code) in {2} (the
+ * minutes slot), value[0] dropped ({0} absent). The v0.64–v0.66
+ * distinct payload (2 values, no slot 0) was the count-mismatch -5. So:
+ *   • slot 0 = {0} — absent in every real pattern ⇒ harmless filler
+ *     (= the LAST distinct value, so a pattern starting at {0} still
+ *     renders correctly);
+ *   • slot n = {n} = the n-th DISTINCT variable in first-occurrence
+ *     order — the panel itself repeats that one value into EVERY
+ *     occurrence of {n} (the machine line #{1} repeats the code);
+ *   • payload = filler;v1;v2;…;vN (N+1 values) — for the owner's OTP
+ *     patterns: minutes;code;minutes.
+ * Safety net kept: on Value=-5 the send is retried ONCE with the plain
+ * distinct payload (v1;…;vN — the slot 0 filler dropped) for a panel
+ * variant that does not count the {0} slot. RetStatus=35 remains the
+ * panel's generic InvalidData status (rides along with every app-level
+ * rejection — docs sample Value=-1/RetStatus=35, dummy-credential probe
+ * Value=0/RetStatus=35) ⇒ the ApiKey guidance is appended only where
+ * credentials are the actual problem (Value=0 or an undocumented Value).
  *
  * Settings: sms.mellipayamak.username, sms.mellipayamak.api_key
  */
@@ -146,14 +154,17 @@ class MelliPayamakDriver implements SmsDriver
         }
 
         try {
-            // v0.67.0 — ONE VALUE PER OCCURRENCE of the pattern's variables
-            // (official docs: each variable occurrence is one array slot;
-            // the panel repeats the value into every occurrence itself).
+            // v0.68.0 — SLOT-INDEXED payload: values[n] fills the panel's
+            // variable {n}; slot 0 carries a harmless filler ({0} is absent
+            // in every real pattern and the panel drops it) and slot n ≥ 1
+            // carries the n-th distinct variable value. The panel repeats
+            // one value into EVERY occurrence of {n} itself, so the
+            // machine line #{1} gets the code without us resending it.
             // Messages built without a body (legacy paths) fall back to the
-            // declared-variable order.
+            // declared-variable order (still slot-aligned below).
             $segments = $message->patternSegments !== []
                 ? $message->patternSegments
-                : array_values($message->data);
+                : array_merge([end($message->data)], array_values($message->data));
 
             if ($segments === []) {
                 return SmsResult::failure('ملی‌پیامک: پترن (BodyId='.$bodyId.') بدون مقدار متغیر رها شده است.');
@@ -162,19 +173,19 @@ class MelliPayamakDriver implements SmsDriver
             $result = $this->callBaseServiceNumber(
                 $username, $apiKey, $bodyId, $to,
                 implode(';', $segments),
-                ['segment_contract' => 'per-occurrence', 'segment_count' => count($segments)],
+                ['segment_contract' => 'slot-indexed', 'segment_count' => count($segments)],
             );
 
-            // v0.67.0 — Value=-5 safety net: the approved pattern may have
-            // been normalized to DISTINCT variables at approval time. Retry
-            // ONCE with the deduped payload (first-occurrence order) before
-            // giving up — the retry never duplicates a delivered SMS because
-            // -5 means the panel rejected the request before sending.
-            $distinct = array_values(array_unique($segments));
+            // v0.68.0 — Value=-5 safety net: retry ONCE with the plain
+            // distinct payload (the slot 0 filler dropped) — covers a panel
+            // variant that does not count the {0} slot. The retry never
+            // duplicates a delivered SMS because -5 means the panel
+            // rejected the request before sending.
+            $distinct = array_slice($segments, 1);
 
             if (! $result->ok
                 && ($result->raw['Value'] ?? null) === '-5'
-                && $distinct !== $segments) {
+                && $distinct !== [] && $distinct !== $segments) {
                 $result = $this->callBaseServiceNumber(
                     $username, $apiKey, $bodyId, $to,
                     implode(';', $distinct),

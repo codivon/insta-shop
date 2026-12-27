@@ -36,24 +36,20 @@ class SmsTemplates
     ];
 
     /**
-     * v0.67.0 — the template body's {variable}s as EVERY OCCURRENCE, in
-     * order of appearance. This is the positional contract for
-     * ملی‌پیامک BaseServiceNumber: the official docs define the values as
-     * «متغیرهای موجود در متن … که هر کدام یک اندیس از آرایه می‌باشد» — one
-     * array slot PER OCCURRENCE, and the panel substitutes the same value
-     * into every repeat of that variable. The owner's panel patterns
-     * repeat the code variable (their «کد ورود» pattern is
-     * «کد ورود شما: {1}↵اعتبار: {2} دقیقه↵mallona.ir↵@mallona.ir #{1}» —
-     * {1} twice), so the correct payload is THREE values
-     * (code;minutes;code). Sending one value per DISTINCT variable (the
-     * v0.64–v0.66 contract) was rejected by the panel with Value=-5
-     * («متغیرها با توجه به متن پیشفرض بدرستی ارسال نشده است») — the
-     * empirical proof that the panel counts occurrences, not distinct
-     * variables. Templates without repeats behave exactly like before
-     * (occurrence order == distinct order); providers with named
-     * placeholders (کاوه‌نگار token، آی‌پی‌پنل variable، sms.ir
-     * UltraFast، ملی‌پیامک BaseServiceNumber) keep the distinct
-     * $patternData map.
+     * The template body's {variable}s as EVERY OCCURRENCE, in order of
+     * appearance. The DISTINCT first-occurrence order derived from this
+     * list (v0.68.0) is the positional contract for ملی‌پیامک
+     * BaseServiceNumber: the values array is indexed by the panel's
+     * VARIABLE NUMBER — values[n] fills {n} (the docs: «متغیرهای موجود
+     * در متن … هر کدام یک اندیس از آرایه می‌باشد» + the -5 text
+     * enumerating the pattern slots as «{0},{1}…»). The owner's live
+     * panel pinned it down: payload code;minutes;code rendered
+     * «کد ورود شما: 5 / اعتبار: 930118 دقیقه» — value[1] (minutes)
+     * landed in {1} (the code slot) and value[2] (code) in {2} (the
+     * minutes slot), value[0] dropped ({0} absent). Templates without
+     * repeats still read naturally; providers with named placeholders
+     * (کاوه‌نگار token، آی‌پی‌پنل variable، sms.ir UltraFast) keep the
+     * distinct $patternData map.
      *
      * @return list<string>
      */
@@ -218,28 +214,51 @@ class SmsTemplates
                 // repeats {code} inside the machine line «@mallona.ir
                 // #{code}». The owner's ملی‌پیامک panel patterns repeat the
                 // SAME variable (…↵mallona.ir↵@mallona.ir #{1}).
-                // v0.67.0 — the «;» segments carry ONE VALUE PER OCCURRENCE
-                // in order of appearance (code;minutes;code): the panel's
-                // validator counts occurrences — the distinct-variable
-                // payload of v0.64–v0.66 was rejected with Value=-5
-                // («متغیرها با توجه به متن پیشفرض بدرستی ارسال نشده است»)
-                // and the panel itself substitutes the same value into
-                // every repeat of that variable. Templates without repeats
-                // behave exactly like before (occurrence order ==
-                // distinct order).
-                $segments = [];
+                //
+                // v0.68.0 — SLOT-INDEXED contract (empirically pinned by the
+                // owner's live panel): the values array is indexed by the
+                // panel's VARIABLE NUMBER — values[n] fills {n}. The docs
+                // say it plainly (each variable «یک اندیس از آرایه» + the -5
+                // text enumerating the pattern slots as «{0},{1}…»), and the
+                // owner's live test proved the v0.67 per-occurrence payload
+                // code;minutes;code rendered SHIFTED («کد ورود شما: 5 /
+                // اعتبار: 930118 دقیقه» — value[1] in {1}, value[2] in {2}):
+                //   • slot 0 = {0} — absent in every real pattern ⇒ the
+                //     panel DROPS the first value (harmless filler);
+                //   • slot n = {n} = the n-th DISTINCT variable in
+                //     first-occurrence order (the owner types {1} where the
+                //     first variable sits);
+                //   • payload length = N+1 — the -5 count check enumerates
+                //     the slots as {0},{1}… («تعداد متغیرهای پیام با {0},{1}…
+                //     الگو یکی نیست» — the 2-value payload of v0.64–v0.66
+                //     was rejected);
+                //   • the panel substitutes one value into EVERY occurrence
+                //     of {n} (the machine line #{1} repeats the code itself).
+                // The filler = the LAST distinct value so the payload also
+                // renders correctly on a panel pattern that starts its
+                // labels at {0} (slot 0 would then be the minutes slot).
+                $values = [];
+                $seen = [];
 
                 foreach (self::variableOccurrences((string) $template->body) as $var) {
+                    if ($seen[$var] ?? false) {
+                        continue;
+                    }
+
+                    $seen[$var] = true;
+
                     if (array_key_exists($var, $data)) {
-                        $segments[] = (string) $data[$var];
+                        $values[] = (string) $data[$var];
                     } elseif ($var === 'app_name') {
-                        $segments[] = (string) Setting::get('theme.app_name', 'Mallona');
+                        $values[] = (string) Setting::get('theme.app_name', 'Mallona');
                     } else {
-                        $segments[] = '{'.$var.'}';
+                        $values[] = '{'.$var.'}';
                     }
                 }
 
-                $message->patternSegments = $segments;
+                $message->patternSegments = $values === []
+                    ? []
+                    : array_merge([end($values)], $values);
             }
 
             return $message;

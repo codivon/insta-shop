@@ -196,7 +196,8 @@
                     const box  = document.getElementById('code');
                     if (! code || ! box) return;
                     box.value = code;
-                    box.dispatchEvent(new Event('input', { bubbles: true }));
+                    box.dispatchEvent(new Event('input', { bubbles: true })); // wire:model sync
+                    document.dispatchEvent(new Event('otp-autofilled')); // pop + focus + auto-submit
                 }).catch(() => { /* aborted / unsupported — manual entry stays */ });
             }
         </script>

@@ -26,19 +26,29 @@
  * admin.two_factor template mirrors the owner's exact 2FA pattern and the
  * OTP validity is configurable (otp.expiry_minutes, 1–30 — check 10).
  *
- * v0.67.0 — SEGMENT CONTRACT FIX (owner report: panel Value=-5 + call-log
- * «متغیر ها با توجه به متن پیشفرض بدرستی ارسال نشده است»): the official
- * docs map ONE ARRAY SLOT PER OCCURRENCE of a pattern variable — the
- * owner's OTP patterns repeat the code variable (…↵@mallona.ir #{1}), so
- * the «;» payload is code;minutes;code (3 values), NOT code;minutes (2 —
- * the v0.64–v0.66 distinct contract that the panel rejected). Repeated
- * variables keep the SAME value in every slot (the panel substitutes it).
- * A Value=-5 answer now retries ONCE with the DEDUPED payload (safety net
- * for a panel pattern normalized to distinct variables — check 11). And
- * RetStatus=35 proved to be the panel's GENERIC InvalidData status (it
- * rides along with every app-level rejection): the ApiKey guidance now
- * appears only where credentials are the actual problem — Value=0 or an
- * undocumented Value — never next to -5/-1/… (check 5c).
+ * v0.68.0 — SEGMENT CONTRACT corrected to SLOT-INDEXED (owner report: the
+ * SMS DELIVERED with SWAPPED values — «کد ورود شما: 5 / اعتبار: 930118
+ * دقیقه» + «متغییر هارو جابه جا فرستادی»): the values array is indexed by
+ * the panel's VARIABLE NUMBER — values[n] fills {n} (the docs: each
+ * variable «هر کدام یک اندیس از آرایه می‌باشد» + the -5 text enumerating
+ * the pattern slots as «{0},{1}…»). The owner's live test pinned it: the
+ * v0.67 per-occurrence payload code;minutes;code was ACCEPTED (count =
+ * N+1 slots {0}…{N}) but rendered SHIFTED — value[1] (minutes) in {1}
+ * (the code slot), value[2] (code) in {2} (the minutes slot), value[0]
+ * dropped ({0} absent); the v0.64–v0.66 distinct payload (2 values, no
+ * slot 0) was the count-mismatch -5. New payload: filler;v1;…;vN (N+1
+ * values) — filler = the LAST distinct value (slot 0 = {0} ⇒ dropped;
+ * robust even if a pattern starts at {0}) — for the OTP patterns:
+ * minutes;code;minutes. The panel substitutes one value into EVERY
+ * occurrence of {n} (the machine line #{1} repeats the code itself).
+ * The Value=-5 retry now flips to the plain distinct payload v1;…;vN
+ * (slot 0 dropped — check 11). RetStatus=35 stays the panel's GENERIC
+ * InvalidData status (rides along with every app-level rejection): the
+ * ApiKey guidance appears only where credentials are the actual problem
+ * — Value=0 or an undocumented Value — never next to -5/-1/… (check 5c).
+ *
+ * v0.67.0 — (superseded by v0.68.0 above) the -5 retry safety net and
+ * the RetStatus=35 generic-status discovery were introduced here.
  *
  * v0.65.0 — owner report: the panel rendered «اعتبار: Mallona دقیقه»
  * because the production rows still carried {app_name} — a THIRD segment
@@ -159,11 +169,11 @@ check('SmsTemplates::make keeps pattern', $msg->template === 'PATTERN-123', "got
 check('SmsTemplates::make keeps data (code)', ($msg->data['code'] ?? '') === '654321', 'data lost: '.json_encode($msg->data, JSON_UNESCAPED_UNICODE));
 check('SmsTemplates::make keeps data (minutes)', ((string) ($msg->data['minutes'] ?? '')) === '5', 'data lost');
 
-// ── 0b. v0.64.0 — first-occurrence UNIQUE segments (panel repeats {1}) ─────
+// ── 0b. v0.68.0 — SLOT-INDEXED segments: filler;v1;…;vN (values[n] → {n}) ──
 check('otp body has WebOTP machine line', str_contains((string) $tpl->body, '@mallona.ir #{code}'), (string) $tpl->body);
 check('otp machine line is the LAST line', str_ends_with(trim((string) $tpl->body), '@mallona.ir #{code}'), (string) $tpl->body);
-check('patternSegments = EVERY occurrence in order (code;minutes;code)',
-    $msg->patternSegments === ['654321', '5', '654321'],
+check('patternSegments = slot-indexed (minutes;code;minutes — filler at {0})',
+    $msg->patternSegments === ['5', '654321', '5'],
     json_encode($msg->patternSegments, JSON_UNESCAPED_UNICODE));
 
 // ── 0c. v0.65.0 — the OTP body mirrors the owner's REAL panel pattern ──────
@@ -177,14 +187,14 @@ check('otp body has exactly 3 variable occurrences (code repeated in the machine
     SmsTemplates::variableOccurrences((string) $tpl->body) === ['code', 'minutes', 'code'],
     json_encode(SmsTemplates::variableOccurrences((string) $tpl->body), JSON_UNESCAPED_UNICODE));
 
-// no repeated variable → segments equal the declared-variable order (no regression)
+// no repeated variable → filler;v1;…;vN with slot 0 = last distinct value
 $paidTpl = SmsTemplate::query()->where('key', 'order.paid')->first();
 $paidHadPattern = $paidTpl?->pattern_code;
 $paidTpl?->update(['pattern_code' => 'PAID-PATTERN']);
 SmsTemplates::flush('order.paid');
 $paid = SmsTemplates::make('order.paid', '989121112233', ['order_number' => '1042', 'trace' => 'TR-889'], 'customer');
-check('patternSegments single-occurrence template unchanged',
-    $paid->patternSegments === ['1042', 'TR-889', 'Mallona'],
+check('patternSegments single-occurrence template slot-aligned (filler;v1;v2;v3)',
+    $paid->patternSegments === ['Mallona', '1042', 'TR-889', 'Mallona'],
     json_encode($paid->patternSegments, JSON_UNESCAPED_UNICODE));
 
 // ── 1. Kavenegar: verify/lookup with token=code ────────────────────────────
@@ -235,16 +245,16 @@ check('mellipayamak form content-type (official SDK shape)', str_contains((strin
 check('mellipayamak username', ($melliPayload['username'] ?? '') === 'melli-user', (string) $req->body());
 check('mellipayamak password = ApiKey', ($melliPayload['password'] ?? '') === 'MELI-API-KEY', (string) $req->body());
 check('mellipayamak bodyId', ($melliPayload['bodyId'] ?? '') === 'PATTERN-123', (string) $req->body());
-check('mellipayamak segments (per-occurrence: code;minutes;code)', ($melliPayload['text'] ?? '') === '654321;5;654321', $melliPayload['text'] ?? '—');
+check('mellipayamak segments (slot-indexed: minutes;code;minutes — {0} filler first)', ($melliPayload['text'] ?? '') === '5;654321;5', $melliPayload['text'] ?? '—');
 check('mellipayamak to', ($melliPayload['to'] ?? '') === '09121112233', '—');
 check('mellipayamak ok', $res->ok, (string) $res->error);
-check('mellipayamak audit meta carries the contract', ($res->raw['segment_contract'] ?? '') === 'per-occurrence', json_encode($res->raw, JSON_UNESCAPED_UNICODE));
+check('mellipayamak audit meta carries the contract', ($res->raw['segment_contract'] ?? '') === 'slot-indexed', json_encode($res->raw, JSON_UNESCAPED_UNICODE));
 check('mellipayamak meta never leaks the code', ! str_contains(json_encode($res->raw, JSON_UNESCAPED_UNICODE), '654321'), json_encode($res->raw, JSON_UNESCAPED_UNICODE));
 
-// non-repeated template still sends one value per variable
+// non-repeated template still sends slot-aligned filler;v1;…;vN
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9001b']);
 $manager->send(SmsTemplates::make('order.paid', '989121112233', ['order_number' => '1042', 'trace' => 'TR-889'], 'customer'), 'mellipayamak');
-check('mellipayamak single-occurrence segments', (req()->data()['text'] ?? '') === '1042;TR-889;Mallona', (string) req()->data()['text']);
+check('mellipayamak single-occurrence segments', (req()->data()['text'] ?? '') === 'Mallona;1042;TR-889;Mallona', (string) req()->data()['text']);
 $paidTpl?->update(['pattern_code' => $paidHadPattern]);
 SmsTemplates::flush('order.paid');
 
@@ -344,7 +354,7 @@ check('2FA body has no {app_name} (brand = mallona.ir line)', ! str_contains((st
 
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9101']);
 $manager->send(SmsTemplates::make('admin.two_factor', '989121112233', ['code' => '771204', 'minutes' => 7], 'admin'), 'mellipayamak');
-check('2FA segments (per-occurrence: code;minutes;code)', (req()->data()['text'] ?? '') === '771204;7;771204', (string) req()->data()['text']);
+check('2FA segments (slot-indexed: minutes;code;minutes)', (req()->data()['text'] ?? '') === '7;771204;7', (string) req()->data()['text']);
 $twoTpl->update(['pattern_code' => $twoHadPattern]);
 SmsTemplates::flush('admin.two_factor');
 
@@ -361,8 +371,8 @@ check('order.cancelled points to the panel', str_contains((string) $ocTpl->body,
 
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9201']);
 $manager->send(SmsTemplates::make('order.cancelled', '989121112233', ['order_number' => '۱۰۴۲', 'reason' => 'انصراف فروشنده از فروش'], 'customer'), 'mellipayamak');
-check('order.cancelled segments (order_number;brand — reason dropped even when passed)',
-    (req()->data()['text'] ?? '') === '۱۰۴۲;Mallona', (string) req()->data()['text']);
+check('order.cancelled segments (filler;order_number;brand — reason dropped even when passed)',
+    (req()->data()['text'] ?? '') === 'Mallona;۱۰۴۲;Mallona', (string) req()->data()['text']);
 $ocTpl->update(['pattern_code' => $ocHadPattern]);
 SmsTemplates::flush('order.cancelled');
 
@@ -378,8 +388,8 @@ check('ticket.replied body has no {subject}', ! str_contains((string) $tkTpl->bo
 
 fakePattern('rest.payamak-panel.com/*', ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9301']);
 $manager->send(SmsTemplates::make('ticket.replied', '989121112233', ['ticket_id' => '۱۰۴۲'], 'landing'), 'mellipayamak');
-check('ticket.replied segments (ticket_id;brand)',
-    (req()->data()['text'] ?? '') === '۱۰۴۲;Mallona', (string) req()->data()['text']);
+check('ticket.replied segments (filler;ticket_id;brand)',
+    (req()->data()['text'] ?? '') === 'Mallona;۱۰۴۲;Mallona', (string) req()->data()['text']);
 $tkTpl->update(['pattern_code' => $tkHadPattern]);
 SmsTemplates::flush('ticket.replied');
 
@@ -436,10 +446,10 @@ $twoRow->update(SmsTemplateDefaults::rowFor($defaultsByKey['admin.two_factor']) 
 SmsTemplates::flush('otp_login');
 SmsTemplates::flush('admin.two_factor');
 
-// ── 11. v0.67.0 — Value=-5 safety net: ONE retry with the deduped payload.
-// The first attempt uses the per-occurrence contract; a -5 answer (panel
-// rejected the request BEFORE sending — no duplicated SMS possible) flips
-// the retry to the distinct-variable payload.
+// ── 11. v0.68.0 — Value=-5 safety net: ONE retry with the plain distinct
+// payload (the {0} filler dropped). The first attempt uses the
+// slot-indexed contract; a -5 answer (panel rejected the request BEFORE
+// sending — no duplicated SMS possible) flips the retry to distinct.
 fakePatternSequence('rest.payamak-panel.com/*', [
     ['Value' => '-5', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData'],
     ['RetStatus' => 1, 'StrRetStatus' => 'OK', 'Value' => '9901'],
@@ -447,11 +457,12 @@ fakePatternSequence('rest.payamak-panel.com/*', [
 
 $res = $manager->send(SmsTemplates::make('otp_login', '989121112233', ['code' => '654321', 'minutes' => 5], 'customer'), 'mellipayamak');
 check('mellipayamak -5 fallback recovers', $res->ok, (string) $res->error);
-check('mellipayamak -5 fallback first attempt = per-occurrence', ($SENT_TEXTS[0] ?? '') === '654321;5;654321', json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE));
-check('mellipayamak -5 fallback second attempt = deduped', ($SENT_TEXTS[1] ?? '') === '654321;5', json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE));
+check('mellipayamak -5 fallback first attempt = slot-indexed', ($SENT_TEXTS[0] ?? '') === '5;654321;5', json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE));
+check('mellipayamak -5 fallback second attempt = distinct (filler dropped)', ($SENT_TEXTS[1] ?? '') === '654321;5', json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE));
 check('mellipayamak -5 fallback meta contract', ($res->raw['segment_contract'] ?? '') === 'distinct-fallback', json_encode($res->raw, JSON_UNESCAPED_UNICODE));
 
-// a single-occurrence template has nothing to dedupe → no second round-trip
+// a single-occurrence template retries with its distinct payload too
+// (the slot 0 filler always differs from the distinct list)
 fakePattern('rest.payamak-panel.com/*', ['Value' => '-5', 'RetStatus' => 35, 'StrRetStatus' => 'InvalidData']);
 global $SENT_TEXTS;
 $SENT_TEXTS = [];
@@ -460,8 +471,8 @@ $paidHadPattern2 = $paidTpl2?->pattern_code;
 $paidTpl2?->update(['pattern_code' => 'PAID-FALLBACK']);
 SmsTemplates::flush('order.paid');
 $res = $manager->send(SmsTemplates::make('order.paid', '989121112233', ['order_number' => '1042', 'trace' => 'TR-889'], 'customer'), 'mellipayamak');
-check('mellipayamak -5 single-occurrence template: no retry, specific error',
-    count($SENT_TEXTS) === 1 && ! $res->ok && str_contains((string) $res->error, 'متغیرهای الگوی پنل'),
+check('mellipayamak -5 single-occurrence template: slot-indexed then distinct, specific error',
+    count($SENT_TEXTS) === 2 && ($SENT_TEXTS[0] ?? '') === 'Mallona;1042;TR-889;Mallona' && ($SENT_TEXTS[1] ?? '') === '1042;TR-889;Mallona' && ! $res->ok && str_contains((string) $res->error, 'متغیرهای الگوی پنل'),
     json_encode($SENT_TEXTS, JSON_UNESCAPED_UNICODE).' | '.(string) $res->error);
 $paidTpl2?->update(['pattern_code' => $paidHadPattern2]);
 SmsTemplates::flush('order.paid');
