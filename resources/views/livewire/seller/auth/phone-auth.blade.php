@@ -161,10 +161,10 @@
                     {{-- client-side countdown (no wire:poll — a concurrent poll request can
                          revert the rotated session cookie right after login) --}}
                     <div class="text-slate-400">
-                        <span class="otp-wait">ارسال مجدد تا <b class="otp-cd text-primary-600 dark:text-primary-400" dir="ltr">۶۰</b> ثانیه</span>
-                        <button type="button" wire:click="sendOtp"
+                        <span class="otp-wait">ارسال مجدد تا <b class="otp-cd text-primary-600 dark:text-primary-400" dir="ltr">۱۲۰</b> ثانیه</span>
+                        <button type="button" wire:click="resendOtp"
                                 class="otp-resend hidden text-primary-600 transition hover:text-primary-700 dark:text-primary-400"
-                                wire:loading.attr="disabled" wire:target="sendOtp">
+                                wire:loading.attr="disabled" wire:target="resendOtp">
                             ارسال مجدد کد
                         </button>
                     </div>

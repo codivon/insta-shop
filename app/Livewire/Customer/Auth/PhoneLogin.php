@@ -136,10 +136,50 @@ class PhoneLogin extends Component
 
         $this->phone = $normalized;
         $this->devCode = $result['dev_code'];
-        $this->resendIn = OtpService::RESEND_SECONDS;
+        // v0.66.0 — tiered countdown: 120s after the first code, 300s after resends
+        $this->resendIn = $result['next_resend_in'] ?? OtpService::RESEND_SECONDS;
         $this->step = 'code';
         $this->code = '';
-        $this->dispatch('otp-countdown', seconds: OtpService::RESEND_SECONDS);
+        $this->dispatch('otp-countdown', seconds: $this->resendIn);
+    }
+
+    /**
+     * v0.66.0 — dedicated resend action behind «ارسال مجدد کد».
+     *
+     * The button used to call sendOtp() — which re-validated the EMPTY code
+     * box (step = 'code' ⇒ rule code.required) and raised «کد تأیید را وارد
+     * کنید» while the countdown never restarted (frozen timer). Resend is
+     * NOT a phone-form submit: no phone validation, no honeypot/captcha —
+     * the server-side cooldown + hourly quotas in OtpService are the abuse
+     * guard. The countdown ALWAYS restarts (success or cooldown-reject), so
+     * the timer can never freeze again.
+     */
+    public function resendOtp(): void
+    {
+        if ($this->step !== 'code' || $this->phone === '') {
+            return; // nothing to resend — stay silent, no validation round-trip
+        }
+
+        $this->resetErrorBag(); // clear «کد تأیید را وارد کنید» and friends
+
+        $result = app(OtpService::class)->send($this->phone, 'customer');
+
+        if (! $result['ok']) {
+            if ($result['retry_after'] !== null) {
+                // still cooling down — restart the countdown from server truth
+                $this->resendIn = $result['retry_after'];
+                $this->dispatch('otp-countdown', seconds: $result['retry_after']);
+            } else {
+                $this->addError('code', $result['error'] ?? 'ارسال کد ناموفق بود.');
+            }
+
+            return;
+        }
+
+        $this->devCode = $result['dev_code'];
+        $this->code = ''; // the previous code was invalidated — start fresh
+        $this->resendIn = $result['next_resend_in'] ?? OtpService::RESEND_SECONDS;
+        $this->dispatch('otp-countdown', seconds: $this->resendIn);
     }
 
     /** The robot check (local or cloud driver) of the customer_login context. */

@@ -18,7 +18,12 @@ use Illuminate\Support\Facades\RateLimiter;
  *    The SAME number rides the SMS text ({minutes} inside the template) so
  *    the message's promise always equals the real expires_at)
  *  - max 5 verification attempts per code
- *  - resend cooldown of 60 seconds per phone+panel+purpose
+ *  - v0.66.0 tiered resend cooldown per phone+panel+purpose (owner:
+ *    «تایم ارسال مجدد اول 120 ثانیه و ارسال مجدد دوم 300 و بقیه 5 دقیقه باشه»):
+ *    after the INITIAL code the first resend waits 120s; every resend after
+ *    that (second, third, …) waits 300s (5 minutes). Codes issued within the
+ *    last {CHAIN_WINDOW_SECONDS} form the current "session chain" — a fresh
+ *    visit after the window starts over (first resend = 120s again).
  *  - send-quota: max 8 codes/phone/hour + 20 codes/IP/hour (SMS pumping)
  *
  * SECURITY:
@@ -38,7 +43,14 @@ class OtpService
 
     public const MAX_ATTEMPTS = 5;
 
-    public const RESEND_SECONDS = 60;
+    /** v0.66.0 — wait before the FIRST resend (after the initial code). */
+    public const FIRST_RESEND_SECONDS = 120;
+
+    /** v0.66.0 — wait before the 2nd+ resends (5 minutes). */
+    public const RESEND_SECONDS = 300;
+
+    /** Codes issued within this window belong to the same resend chain. */
+    public const CHAIN_WINDOW_SECONDS = 900;
 
     /** Max codes per phone per hour (harassment guard). */
     public const PHONE_HOURLY_LIMIT = 8;
@@ -99,6 +111,11 @@ class OtpService
             ->whereNull('consumed_at')
             ->update(['consumed_at' => now()]);
 
+        // v0.66.0 — the tiered wait until the NEXT send: 120s after the very
+        // first code of the chain, 300s after every resend (owner rule).
+        $chainBefore = $this->chainCount($phone, $panel, $purpose);
+        $nextResendIn = $chainBefore === 0 ? self::FIRST_RESEND_SECONDS : self::RESEND_SECONDS;
+
         $code = (string) random_int(100000, 999999);
 
         $otp = OtpCode::create([
@@ -132,6 +149,8 @@ class OtpService
         return [
             'ok' => true,
             'retry_after' => null,
+            // v0.66.0 — tiered countdown the component must start after THIS send
+            'next_resend_in' => $nextResendIn,
             'dev_code' => $this->devCodeEnabled() ? $code : null,
             'error' => null,
         ];
@@ -192,7 +211,28 @@ class OtpService
 
         $elapsed = $last->created_at->diffInSeconds(now(), false);
 
-        return max(0, self::RESEND_SECONDS - (int) $elapsed);
+        // v0.66.0 — tiered rule: only the INITIAL code is in the chain →
+        // the first resend waits 120s; once any resend exists the wait is
+        // 300s (5 minutes). A last code older than the chain window means
+        // a fresh session (the window count is 0 → 120s, already elapsed).
+        $chain = $this->chainCount($phone, $panel, $purpose);
+        $allowed = $chain <= 1 ? self::FIRST_RESEND_SECONDS : self::RESEND_SECONDS;
+
+        return max(0, $allowed - (int) $elapsed);
+    }
+
+    /**
+     * v0.66.0 — how many codes were issued for this phone/panel/purpose
+     * inside the current chain window (a fresh visit after the window
+     * starts over, so the first resend is 120s again, never 5 minutes).
+     */
+    public function chainCount(string $phone, string $panel, string $purpose = 'login'): int
+    {
+        return OtpCode::where('phone', $phone)
+            ->where('panel', $panel)
+            ->where('purpose', $purpose)
+            ->where('created_at', '>=', now()->subSeconds(self::CHAIN_WINDOW_SECONDS))
+            ->count();
     }
 
     /**
