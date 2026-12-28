@@ -18,6 +18,7 @@ use App\Support\Fmt;
 use App\Support\FreeTier;
 use App\Support\Growth;
 use App\Support\ImagePayload;
+use App\Support\SellerOnboarding;
 use App\Support\Seo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -760,6 +761,10 @@ class ProductForm extends Component
         $savedShopId = (int) $this->shop()->id;
         Cache::forget("ip:df:products:{$savedShopId}:v2");
         Cache::forget("ip:filters:data:{$savedShopId}:v1");
+
+        // v0.69.0 — the first product completes the first checklist step of
+        // the seller home — flush the memo so the step vanishes at once.
+        SellerOnboarding::flush($this->shop()->seller_id);
 
         ActivityLogger::log(
             $this->productId ? 'product.updated' : 'product.created',

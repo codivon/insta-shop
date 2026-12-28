@@ -199,6 +199,24 @@ final class WalletService
                 route('seller.wallet'),
                 'wallet',
             );
+
+            /* v0.69.0 — owner request: «وقتی سفارشی ثبت میشود و اگر هزینهٔ سفارش
+             * به کیف پول فروشنده واریز میشود، باید پیام واریز هم برای فروشنده
+             * بره» — the deposit SMS rides the exact notification above (the
+             * قالب wallet.deposit of مرکز پیامک; best-effort — an SMS
+             * failure never breaks the settlement). The split-payment path
+             * above does NOT send this SMS — that money never entered the
+             * wallet. */
+            if ($seller !== null && (string) $seller->phone !== '') {
+                try {
+                    SmsTemplates::send('wallet.deposit', (string) $seller->phone, [
+                        'amount' => Fmt::fa($payout),
+                        'balance' => Fmt::fa((int) $wallet->balance),
+                    ], 'seller');
+                } catch (\Throwable $e) {
+                    logger()->warning('wallet.deposit SMS failed: '.$e->getMessage());
+                }
+            }
         }
 
         // Persist the settlement snapshot (used by the admin income page).
@@ -394,6 +412,76 @@ final class WalletService
     public static function orderCode(Order $order): string
     {
         return str_pad((string) $order->id, 5, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * v0.69.0 — ADMIN MANUAL WALLET ADJUSTMENT (owner request: «حتی بتوانیم
+     * تراکنش کیف پول (افزایش و کاهش) ثبت کنیم» — the admin shop page).
+     *
+     * A signed entry: direction 'deposit' credits the wallet (+amount),
+     * 'withdraw' debits it (−amount, refused when the balance would go
+     * negative — the ledger must never show more money than exists).
+     * The row lands in the seller's ledger with the admin note verbatim,
+     * the seller gets an in-app notification, and the action is logged to
+     * the admin activity trail.
+     *
+     * @param  string  $direction  'deposit'|'withdraw'
+     * @param  string|null  $note  Optional admin note shown to the seller
+     * @return WalletTransaction|null null when the balance cannot cover a withdraw
+     */
+    public static function adminAdjust(Wallet $wallet, string $direction, int $amount, ?string $note = null): ?WalletTransaction
+    {
+        $amount = max(0, $amount);
+
+        if ($amount <= 0 || ! in_array($direction, ['deposit', 'withdraw'], true)) {
+            return null;
+        }
+
+        $isDeposit = $direction === 'deposit';
+
+        $tx = DB::transaction(function () use ($wallet, $isDeposit, $amount, $note): ?WalletTransaction {
+            $fresh = Wallet::query()->whereKey($wallet->id)->lockForUpdate()->first();
+
+            if (! $fresh) {
+                return null;
+            }
+
+            if (! $isDeposit && $fresh->balance < $amount) {
+                return null; // never let the ledger go negative
+            }
+
+            $fresh->{$isDeposit ? 'increment' : 'decrement'}('balance', $amount);
+
+            return WalletTransaction::query()->create([
+                'wallet_id' => $fresh->id,
+                'type' => $isDeposit ? WalletTransaction::TYPE_DEPOSIT : WalletTransaction::TYPE_WITHDRAWAL,
+                'amount' => $amount,
+                'status' => WalletTransaction::STATUS_DONE,
+                'description' => ($isDeposit ? 'افزایش دستی توسط مدیریت' : 'کاهش دستی توسط مدیریت')
+                    .($note !== null && trim($note) !== '' ? ' — '.trim($note) : ''),
+            ]);
+        });
+
+        if ($tx === null) {
+            return null;
+        }
+
+        $sellerId = $tx->wallet?->seller_id;
+
+        if ($sellerId !== null) {
+            SellerNotifier::notify(
+                $sellerId,
+                'wallet.deposit',
+                ($isDeposit ? 'افزایش کیف پول 🪙 ' : 'کاهش کیف پول ⛔ ').Fmt::money($amount),
+                ($isDeposit ? 'مبلغ '.Fmt::money($amount).' توسط پشتیبانی به کیف پول شما اضافه شد.' : 'مبلغ '.Fmt::money($amount).' توسط پشتیبانی از کیف پول شما کسر شد.')
+                    .($note !== null && trim($note) !== '' ? ' توضیح: '.trim($note) : ''),
+                route('seller.wallet'),
+                'wallet',
+                $tx,
+            );
+        }
+
+        return $tx;
     }
 
     /** The gateway that carried a (possibly split) order's payment. */

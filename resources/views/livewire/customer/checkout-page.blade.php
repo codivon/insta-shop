@@ -758,7 +758,7 @@
 
         <div class="grid grid-cols-3 gap-3">
             <div>
-                <label class="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">کد پستی</label>
+                <label class="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">کد پستی <span class="text-rose-500">*</span></label>
                 <input type="text" wire:model="newPostal" inputmode="numeric" dir="ltr" maxlength="10" placeholder="—"
                        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-right text-xs outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
                 @error('newPostal') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
@@ -775,10 +775,20 @@
             </div>
         </div>
 
-        <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-            <input type="checkbox" wire:model="newIsDefault" class="size-4 border-slate-300 text-primary-600 focus:ring-primary-500/30 dark:border-slate-600">
-            <span class="text-[11px] font-bold">این آدرس، پیش‌فرض من باشد</span>
-        </label>
+        @if ($addressEditId)
+            {{-- ویرایش آدرس — انتخاب پیش‌فرض هنوز دست خود مشتری است --}}
+            <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                <input type="checkbox" wire:model="newIsDefault" class="size-4 border-slate-300 text-primary-600 focus:ring-primary-500/30 dark:border-slate-600">
+                <span class="text-[11px] font-bold">این آدرس، پیش‌فرض من باشد</span>
+            </label>
+        @else
+            {{-- v0.69.0 — آدرس تازه در همین صفحه همیشه «آدرس فعال» می‌شود (درخواست صاحب سایت) —
+                 به‌جای چک‌باکس، همین جملهٔ شفاف نمایش داده می‌شود --}}
+            <div class="flex items-center gap-2.5 rounded-xl border border-primary-200 bg-primary-50/70 p-3 text-[11px] font-bold text-primary-700 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-300">
+                <x-icon name="circle-check" class="size-4 shrink-0" />
+                <span>این آدرس پس از ذخیره، به‌صورت خودکار «آدرس فعال» شما می‌شود.</span>
+            </div>
+        @endif
 
         <div class="flex gap-2 pt-1">
             <button type="button" wire:click="backToAddressList"

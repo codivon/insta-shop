@@ -66,7 +66,8 @@ class ProductShow extends Component
                 ->first();
 
             if ($closed !== null && $closed->isClosedForSubscription()) {
-                $this->redirect(route('shop.storefront', ['instagram' => $handle]), navigate: true);
+                // v0.69.0 — keep the direct address form everywhere
+                $this->redirect(route('storefront.root', ['instagram' => $handle]), navigate: true);
 
                 return;
             }

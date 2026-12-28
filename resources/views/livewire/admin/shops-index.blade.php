@@ -119,8 +119,10 @@
                                             @endif
                                         </span>
                                         <div>
-                                            <span class="block text-xs font-bold">{{ $shop->name }}</span>
-                                            <span class="block text-[10px] text-slate-400" dir="ltr">/shop/s/{{ $shop->slug }}</span>
+                                            {{-- v0.69.0 — کلیک روی فروشگاه = صفحهٔ کامل آن (آمار/نمودار/کیف پول) --}}
+                                            <a href="{{ route('admin.shops.show', $shop->id) }}" wire:navigate
+                                               class="block text-xs font-bold transition hover:text-primary-600 dark:hover:text-primary-400">{{ $shop->name }}</a>
+                                            <span class="block text-[10px] text-slate-400" dir="ltr">{{ $shop->storefrontHandle() ? '/'.$shop->storefrontHandle() : '/shop/s/'.$shop->slug }}</span>
                                         </div>
                                     </div>
                                 </td>
@@ -154,6 +156,11 @@
                                 <td class="px-3 py-3.5 text-[11px] text-slate-400">{{ \App\Support\JDate::date($shop->created_at) }}</td>
                                 <td class="px-5 py-3.5">
                                     <div class="flex items-center justify-end gap-1">
+                                        {{-- v0.69.0 — صفحهٔ کامل فروشگاه (نمای کلی/سفارش‌ها/کیف پول/...) --}}
+                                        <a href="{{ route('admin.shops.show', $shop->id) }}" wire:navigate
+                                                class="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:text-slate-400" aria-label="مشاهدهٔ فروشگاه" title="مشاهدهٔ کامل فروشگاه">
+                                            <x-icon name="external-link" class="size-3.5" />
+                                        </a>
                                         <button type="button" wire:click="openShopEdit({{ $shop->id }})"
                                                 class="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:text-slate-400" aria-label="ویرایش فروشگاه" title="ویرایش">
                                             <x-icon name="edit" class="size-3.5" />

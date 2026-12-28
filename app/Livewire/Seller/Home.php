@@ -12,6 +12,7 @@ use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use App\Support\JDate;
 use App\Support\SellerExport;
+use App\Support\SellerOnboarding;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -46,9 +47,18 @@ class Home extends Component
         }
 
         $shop = Shop::ensureForSeller($seller);
+
+        // v0.69.0 — a PAUSED shop 404s publicly; the paused banner on the
+        // home page explains it — hide the dead «مشاهده فروشگاه من» button.
+        if ($shop->status !== 'active') {
+            return null;
+        }
+
         $handle = $shop->instagram_username ?: $seller->instagram_username;
 
-        return $handle ? route('shop.storefront', ['instagram' => $handle]) : null;
+        // v0.69.0 — the direct form (دامنه/{handle}) — owner request: the
+        // «فروشگاه من» button shows/copies the shortest shareable link.
+        return $handle ? route('storefront.root', ['instagram' => $handle]) : null;
     }
 
     public function render()
@@ -134,7 +144,11 @@ class Home extends Component
      * stay locked. The whole card disappears once everything is done.
      *
      * The 4 exists() probes are memoized for 60s per seller — every
-     * wire:click re-render skips them; worst-case staleness is 1 minute.
+     * wire:click re-render skips them. The memo is FLUSHED by every
+     * completion point (product/carrier/card saved, push device
+     * registered — App\Support\SellerOnboarding::flush) so a freshly
+     * completed step disappears from the checklist on the very next
+     * render, not «بعد چند رفرش».
      */
     private function onboarding(Shop $shop): array
     {
@@ -145,7 +159,7 @@ class Home extends Component
         }
 
         return Cache::remember(
-            "ip:home:ob:{$seller->id}:v1",
+            SellerOnboarding::cacheKey($seller->id),
             60,
             fn () => $this->computeOnboarding($shop, $seller),
         );

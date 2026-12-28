@@ -48,7 +48,14 @@ class Shop extends Model
         $shop = static::query()->firstOrCreate(
             ['seller_id' => $seller->id],
             [
-                'name' => 'فروشگاه '.($seller->instagram_username ? '@'.$seller->instagram_username : ($seller->full_name ?: 'من')),
+                // v0.69.0 — owner request: «وقتی فروشنده‌ای ثبت‌نام می‌کنه، یک
+                // "فروشگاه" می‌ذاره کنار آیدی اینستا؛ همون فقط آیدی اینستا باشه
+                // بدون @ (فقط در حالت پیش‌فرض)» — the DEFAULT name is exactly
+                // the instagram handle (no «فروشگاه» prefix, no @). Renaming
+                // stays free in فروشگاه من / admin shop edit.
+                'name' => $seller->instagram_username
+                    ? $seller->instagram_username
+                    : ($seller->full_name ?: 'فروشگاه من'),
                 'instagram_username' => $seller->instagram_username,
             ],
         );
@@ -156,11 +163,11 @@ class Shop extends Model
         return $this->seller?->instagram_username ?: $this->instagram_username;
     }
 
-    /** Public address of this storefront: دامنه/shop/{آیدی اینستا}. */
+    /** Public address of this storefront: دامنه/{آیدی اینستا} (v0.69.0 — the direct, shortest form). */
     public function storefrontUrl(): string
     {
         $handle = $this->storefrontHandle();
 
-        return $handle ? route('shop.storefront', ['instagram' => $handle]) : url('/shop');
+        return $handle ? route('storefront.root', ['instagram' => $handle]) : url('/shop');
     }
 }

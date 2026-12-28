@@ -299,7 +299,14 @@ class CheckoutPage extends Component
     public function pickAddress(int $id): void
     {
         $this->selectAddress($id);
-        $this->closeAddressModal();
+
+        /* v0.69.0 — close the modal WITH a render: the picked card, the
+         * radio checkmark and the delivery summary are server-rendered —
+         * the old skipRender() here (v0.48.0 close-only optimization)
+         * froze the page on the pre-pick state until a manual refresh. */
+        $this->showAddressModal = false;
+        $this->showAddressForm = false;
+        $this->addressEditId = null;
 
         $this->dispatch('panel-toast', message: 'آدرس تحویل انتخاب شد. ✅', type: 'success');
     }
@@ -360,6 +367,14 @@ class CheckoutPage extends Component
 
         $wasEditing = $this->addressEditId !== null;
 
+        // v0.69.0 — a NEW address entered on checkout always becomes the
+        // ACTIVE address (پیش‌فرض): the checkbox state no longer decides —
+        // the freshly saved address is the one the customer ships to and it
+        // must also be the default of the address book everywhere else.
+        if (! $wasEditing) {
+            $this->newIsDefault = true;
+        }
+
         $address->fill([
             'title' => trim($this->newTitle) !== '' ? trim($this->newTitle) : null,
             'recipient_name' => trim($this->newRecipient) !== '' ? trim($this->newRecipient) : null,
@@ -388,6 +403,15 @@ class CheckoutPage extends Component
             $book->orderByDesc('id')->first()?->forceFill(['is_default' => true])->save();
         }
 
+        /* v0.69.0 — MUST-REFRESH FIX (owner report: «وقتی آدرس اضافه می‌کنم
+         * به صورت لحظه‌ای نمایش نمیده و باید حتماً رفرش بشه صفحه»): the
+         * $addresses computed property is memoized for the WHOLE request
+         * lifecycle (mounted during mount/openAddAddress) — so the fresh
+         * row was invisible to selectAddress() AND to the re-rendered
+         * list until a full page reload. unset() busts the memo and the
+         * list + selection re-query instantly. */
+        unset($this->addresses, $this->selectedAddress);
+
         $this->resetNewAddressForm();
 
         // (re)select: a fresh address is always picked; an edited one only
@@ -399,12 +423,25 @@ class CheckoutPage extends Component
         }
 
         if ($wasEditing) {
-            $this->backToAddressList();
+            // v0.69.0 — back to the address-book list WITH a render: the
+            // edited row (and possibly the selected card) must refresh —
+            // the old backToAddressList/skipRender froze the page.
+            $this->showAddressForm = false;
+            $this->addressEditId = null;
+            $this->showAddressModal = true;
 
             $this->dispatch('panel-toast', message: 'آدرس به‌روزرسانی شد. ✅', type: 'success');
         } else {
-            // new address → selected already → back to the checkout with the card
-            $this->closeAddressModal();
+            // v0.69.0 — new address → close the modals WITH a render: the
+            // address list, the selected card and the delivery summary are
+            // all server-rendered. The old closeAddressModal() here called
+            // skipRender() (its v0.48.0 close-only optimization) so the
+            // freshly saved address NEVER appeared without a manual page
+            // refresh — the owner report: «وقتی آدرس اضافه میکنم به صورت
+            // لحظه‌ای نمایش نمیده و باید حتماً رفرش بشه صفحه».
+            $this->showAddressModal = false;
+            $this->showAddressForm = false;
+            $this->addressEditId = null;
 
             $this->dispatch('panel-toast', message: 'آدرس جدید ذخیره و انتخاب شد. ✅', type: 'success');
         }
@@ -416,7 +453,8 @@ class CheckoutPage extends Component
             'receiver_name' => ['required', 'string', 'min:3', 'max:80'],
             'delivery_phone' => ['required', 'string'],
             'delivery_address' => ['required', 'string', 'min:10', 'max:500'],
-            'postal_code' => ['nullable', 'string', 'regex:/^\d{10}$/'],
+            // v0.69.0 — postal code is REQUIRED (owner request: «کد پستی اجباری باشه»)
+            'postal_code' => ['required', 'string', 'regex:/^\d{10}$/'],
         ];
     }
 
@@ -428,6 +466,7 @@ class CheckoutPage extends Component
             'delivery_phone.required' => 'شماره تماس گیرنده را وارد کنید.',
             'delivery_address.required' => 'نشانی کامل تحویل را وارد کنید.',
             'delivery_address.min' => 'نشانی باید حداقل ۱۰ حرف باشد.',
+            'postal_code.required' => 'کد پستی را وارد کنید.',
             'postal_code.regex' => 'کد پستی باید ۱۰ رقم باشد.',
         ];
     }
@@ -441,7 +480,8 @@ class CheckoutPage extends Component
             'newProvinceId' => ['required', 'integer', 'min:1', 'exists:provinces,id'],
             'newCityId' => ['required', 'integer', 'min:1', Rule::exists('cities', 'id')->where('province_id', $this->newProvinceId)],
             'newAddress' => ['required', 'string', 'min:10', 'max:500'],
-            'newPostal' => ['nullable', 'string', 'regex:/^\d{10}$/'],
+            // v0.69.0 — postal code is REQUIRED (owner request)
+            'newPostal' => ['required', 'string', 'regex:/^\d{10}$/'],
             'newPlaque' => ['nullable', 'string', 'max:20'],
             'newUnit' => ['nullable', 'string', 'max:20'],
             'newIsDefault' => ['boolean'],
@@ -462,6 +502,7 @@ class CheckoutPage extends Component
             'newCityId.exists' => 'شهر انتخابی با استان هم‌خوانی ندارد.',
             'newAddress.required' => 'نشانی کامل را وارد کنید.',
             'newAddress.min' => 'نشانی باید حداقل ۱۰ حرف باشد.',
+            'newPostal.required' => 'کد پستی را وارد کنید.',
             'newPostal.regex' => 'کد پستی باید ۱۰ رقم باشد.',
         ];
     }
@@ -628,6 +669,17 @@ class CheckoutPage extends Component
                 ?: 'لطفاً اطلاعات تحویل را کامل کنید.');
 
             throw $exception;
+        }
+
+        /* v0.69.0 — کد پستی اجباری است؛ for a SELECTED legacy address the
+         * delivery fields are read-only, so an empty postal code needs an
+         * actionable pointer to the address editor instead of a bare
+         * «کد پستی را وارد کنید». */
+        if ($this->selectedAddress && trim((string) $this->postal_code) === '') {
+            $this->addError('postal_code', 'کد پستی در آدرس انتخابی ثبت نشده است — با «تغییر آدرس» آن را ویرایش کنید.');
+            $this->dispatch('panel-toast', message: 'کد پستی در آدرس انتخابی ثبت نشده است — آدرس را ویرایش و کد پستی را وارد کنید.');
+
+            return;
         }
 
         // Delivery phone accepts any common Iranian mobile shape.

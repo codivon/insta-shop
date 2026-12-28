@@ -88,9 +88,17 @@ class ShopIndex extends Component
         }
 
         $shop = $this->shop();
+
+        // v0.69.0 — a PAUSED shop 404s publicly — hide the dead copy-link button.
+        if ($shop->status !== 'active') {
+            return null;
+        }
+
         $handle = $shop->instagram_username ?: $seller->instagram_username;
 
-        return $handle ? route('shop.storefront', ['instagram' => $handle]) : null;
+        // v0.69.0 — the direct form (دامنه/{handle}) — the «کپی لینک فروشگاه»
+        // button hands out the shortest shareable address.
+        return $handle ? route('storefront.root', ['instagram' => $handle]) : null;
     }
 
     /** v0.53.0 — «حفظ اطلاعات فروشنده»: full products CSV download. */

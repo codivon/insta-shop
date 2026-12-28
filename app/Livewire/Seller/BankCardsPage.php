@@ -5,6 +5,7 @@ namespace App\Livewire\Seller;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\BankCard;
 use App\Support\Banking;
+use App\Support\SellerOnboarding;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -162,6 +163,10 @@ class BankCardsPage extends Component
         ]);
 
         $this->closeAdd();
+
+        // v0.69.0 — the bank card completes a checklist step of the seller
+        // home — flush the memo so the step vanishes at once.
+        SellerOnboarding::flush((int) $seller->id);
 
         // list lives in the #[Lazy] child now — tell it to re-query
         // (was: unset($this->cards) on the single component)

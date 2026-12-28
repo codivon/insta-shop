@@ -794,12 +794,12 @@ class StorefrontShow extends Component
         return Cart::forVisitor(auth('customer')->user())?->countDistinct() ?? 0;
     }
 
-    /** Public shareable address of this storefront. */
+    /** Public shareable address of this storefront — v0.69.0: the direct form دامنه/{handle}. */
     public function getStorefrontUrlProperty(): string
     {
         $handle = $this->shop->seller?->instagram_username ?: $this->shop->instagram_username;
 
-        return $handle ? route('shop.storefront', ['instagram' => $handle]) : url('/shop');
+        return $handle ? route('storefront.root', ['instagram' => $handle]) : url('/shop');
     }
 
     public function render()

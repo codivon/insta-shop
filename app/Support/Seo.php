@@ -275,7 +275,8 @@ class Seo
                     $handle = $shop->seller?->instagram_username ?: $shop->instagram_username;
 
                     if ($handle) {
-                        $urls[] = ['loc' => route('shop.storefront', ['instagram' => $handle]), 'changefreq' => 'daily', 'priority' => '0.9'];
+                        // v0.69.0 — the direct form دامنه/{handle} is canonical
+                        $urls[] = ['loc' => route('storefront.root', ['instagram' => $handle]), 'changefreq' => 'daily', 'priority' => '0.9'];
                     }
                 }
             });
@@ -342,7 +343,7 @@ class Seo
                 $handle = $shop->seller?->instagram_username ?: $shop->instagram_username;
 
                 if ($handle) {
-                    $lines[] = '- ['.$shop->name.']('.route('shop.storefront', ['instagram' => $handle]).')';
+                    $lines[] = '- ['.$shop->name.']('.route('storefront.root', ['instagram' => $handle]).')';
                 }
             });
 

@@ -23,10 +23,19 @@
             </div>
         </div>
 
-        <span class="inline-flex items-center gap-1.5 self-start rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-500 sm:self-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-            <x-icon name="store" class="size-3.5" />
-            {{ $shop?->name ?? 'بدون فروشگاه' }}
-        </span>
+        @if ($shop)
+            <a href="{{ route('admin.shops.show', $shop->id) }}" wire:navigate
+               class="inline-flex items-center gap-1.5 self-start rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-500 transition hover:border-primary-400 hover:text-primary-600 sm:self-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                <x-icon name="store" class="size-3.5" />
+                {{ $shop->name }}
+                <span class="text-[9px] font-black text-primary-500">صفحهٔ فروشگاه</span>
+            </a>
+        @else
+            <span class="inline-flex items-center gap-1.5 self-start rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-500 sm:self-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                <x-icon name="store" class="size-3.5" />
+                بدون فروشگاه
+            </span>
+        @endif
     </div>
 
     {{-- ── tabs ── --}}

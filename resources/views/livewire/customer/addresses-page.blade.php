@@ -120,7 +120,7 @@
 
             <div class="grid grid-cols-3 gap-3">
                 <div>
-                    <label class="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">کد پستی</label>
+                    <label class="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">کد پستی <span class="text-rose-500">*</span></label>
                     <input type="text" wire:model="postal_code" inputmode="numeric" dir="ltr" maxlength="10" placeholder="—"
                            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-right text-xs outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
                     @error('postal_code') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PushSubscription;
 use App\Models\Seller;
+use App\Support\SellerOnboarding;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -73,6 +74,13 @@ class PushSubscriptionController extends Controller
             return response()->json(['ok' => false, 'error' => $e->getMessage()], 500);
         }
 
+        // v0.69.0 — the seller-home setup checklist memoizes its steps for
+        // 60s; a JUST-registered device must clear the «فعال‌سازی
+        // نوتیفیکیشن» step on the very next render, not «بعد چند رفرش».
+        if ($audience === PushSubscription::AUDIENCE_SELLER && $sellerId !== null) {
+            SellerOnboarding::flush($sellerId);
+        }
+
         return response()->json(['ok' => true]);
     }
 
@@ -92,6 +100,11 @@ class PushSubscriptionController extends Controller
             ->where('audience', $audience)
             ->when($sellerId !== null, fn ($q) => $q->where('seller_id', $sellerId))
             ->delete();
+
+        // keep the home checklist honest on unregister as well
+        if ($audience === PushSubscription::AUDIENCE_SELLER && $sellerId !== null) {
+            SellerOnboarding::flush($sellerId);
+        }
 
         return response()->json(['ok' => true]);
     }

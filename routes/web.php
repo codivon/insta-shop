@@ -50,6 +50,7 @@ use App\Livewire\Admin\Settings\SettingsHub;
 use App\Livewire\Admin\Settings\SmsTemplatesCenter;
 use App\Livewire\Admin\SettlementsPage;
 use App\Livewire\Admin\ShopsIndex;
+use App\Livewire\Admin\ShopsShow;
 use App\Livewire\Admin\SliderPage;
 use App\Livewire\Admin\StoriesPage;
 use App\Livewire\Admin\SubscriptionsPage;
@@ -262,6 +263,7 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
 
         // ── Catalog management (shops & products) ──
         Route::get('/shops', ShopsIndex::class)->name('shops');
+        Route::get('/shops/{shop}', ShopsShow::class)->name('shops.show');
         Route::get('/categories', AdminCategoriesPage::class)->name('categories');
         Route::get('/products', ProductsIndex::class)->name('products');
         Route::get('/products/create', AdminProductForm::class)->name('products.create');
@@ -563,7 +565,8 @@ Route::prefix('shop')->name('shop.')->group(function () {
 
         abort_if(! $handle, 404);
 
-        return redirect()->to(route('shop.storefront', ['instagram' => $handle]), 301);
+        // v0.69.0 — legacy links consolidate onto the direct address form
+        return redirect()->to(route('storefront.root', ['instagram' => $handle]), 301);
     })->name('store.show');
 
     /*
@@ -632,10 +635,32 @@ if (app()->isLocal()) {
 |--------------------------------------------------------------------------
 | Direct storefront address —  دامنه/{آیدی اینستا}
 |--------------------------------------------------------------------------
-| The user-preferred, shortest shareable form. The fallback fires ONLY
-| when no other route matched, so panels/api/assets are never touched:
-| if the segment resolves to a publicly visible shop (by the seller's
-| instagram handle) the public storefront is rendered, otherwise a
-| regular 404 — exactly like any unknown path.
+| The user-preferred, shortest shareable form (v0.69.0 — the owner asked
+| for the direct form EVERYWHERE: «فرانت و فروشگاه‌ها … حتماً باید روت shop
+| قبل آیدی اینستا باشه» → the shortest form must be the generated one).
+|
+| Conflict check (why this is safe):
+|   • every static root path (/, terms, faq, features, robots.txt,
+|     sitemap.xml, llms.txt, ping, pwa/*) is registered BEFORE this line
+|     and Laravel matches in registration order → they always win;
+|   • the /admin, /seller and /shop prefix groups are registered earlier
+|     too, so /admin…, /seller…, /shop… never fall into the handle;
+|   • Livewire registers /livewire/* routes during provider boot — i.e.
+|     BEFORE web.php routes load — and every one of them is 2+ segments
+|     anyway (update POST, livewire.js GET);
+|   • static files (sw.js, offline.html, favicon.ico, manifest, build/*,
+|     storage/*) are served by the web server before the router, and
+|     anything 2+ segments simply does not match a single-segment route;
+|   • anything left over still lands on the Route::fallback below, so an
+|     unknown single segment behaves exactly like before (shop → storefront,
+|     else a regular 404).
+|
+| A shop whose handle equals a reserved word (terms, faq, …) keeps its
+| working /shop/{handle} address — the handles are instagram usernames, so
+| collisions with app words are practically impossible.
 */
+Route::get('/{instagram}', StorefrontShow::class)
+    ->where('instagram', '[A-Za-z0-9._]+')
+    ->name('storefront.root');
+
 Route::fallback(StorefrontShow::class);

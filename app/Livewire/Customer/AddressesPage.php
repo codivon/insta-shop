@@ -333,7 +333,8 @@ class AddressesPage extends Component
             'provinceId' => ['required', 'integer', 'min:1', 'exists:provinces,id'],
             'cityId' => ['required', 'integer', 'min:1', Rule::exists('cities', 'id')->where('province_id', $this->provinceId)],
             'address' => ['required', 'string', 'min:10', 'max:500'],
-            'postal_code' => ['nullable', 'string', 'regex:/^\d{10}$/'],
+            // v0.69.0 — postal code is REQUIRED (owner request: «کد پستی اجباری باشه»)
+            'postal_code' => ['required', 'string', 'regex:/^\d{10}$/'],
             'plaque' => ['nullable', 'string', 'max:20'],
             'unit' => ['nullable', 'string', 'max:20'],
             'is_default' => ['boolean'],
@@ -354,6 +355,7 @@ class AddressesPage extends Component
             'cityId.exists' => 'شهر انتخابی با استان هم‌خوانی ندارد.',
             'address.required' => 'نشانی کامل را وارد کنید.',
             'address.min' => 'نشانی باید حداقل ۱۰ حرف باشد.',
+            'postal_code.required' => 'کد پستی را وارد کنید.',
             'postal_code.regex' => 'کد پستی باید ۱۰ رقم باشد.',
         ];
     }

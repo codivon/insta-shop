@@ -52,6 +52,21 @@
             </div>
         @endif
 
+        {{-- ── v0.69.0 — فروشگاه غیرفعال (متوقف): گزارش صاحب سایت «وقتی فروشگاهی
+             غیرفعال میشه، باید در صفحهٔ اصلی پنل فروشنده بیاد که غیرفعال شده» ── --}}
+        @if ($shop->status === 'paused')
+            <div class="mb-4 rounded-2xl border border-rose-300 bg-rose-50 p-4 shadow-sm dark:border-rose-900 dark:bg-rose-950/30" data-testid="shop-paused-banner">
+                <p class="flex items-center gap-2 text-xs font-extrabold text-rose-700 dark:text-rose-300">
+                    <x-icon name="store" class="size-4" />
+                    فروشگاه شما موقتاً متوقف شده است ⛔
+                </p>
+                <p class="mt-1.5 text-[11px] leading-6 text-rose-600/90 dark:text-rose-400/90">
+                    فروشگاه «<b>{{ $shop->name }}</b>» توسط پشتیبانی از دید مشتریان خارج شده و تا اطلاع بعدی در ویترین عمومی نمایش داده نمی‌شود.
+                    محصولات و اطلاعات شما کامل محفوظ است؛ برای پیگیری و فعال‌سازی مجدد با پشتیبانی در تماس باشید.
+                </p>
+            </div>
+        @endif
+
         {{-- ── greeting hero with real stats ──
              کارتِ «راه‌اندازی فروشگاه» که بالای صفحه بود حذف شد (v0.25.0 —
              درخواست کارفرما: «راه اندازی فروشگاه که در بالا قرار دادی رو حذف کن

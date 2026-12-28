@@ -12,6 +12,7 @@ use App\Support\Fmt;
 use App\Support\ImagePayload;
 use App\Support\IranHolidays;
 use App\Support\JDate;
+use App\Support\SellerOnboarding;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -452,6 +453,10 @@ class ShippingPage extends Component
         $this->syncTariffs($carrier);
 
         $this->closeCreateModal();
+
+        // v0.69.0 — the shipping method completes a checklist step of the
+        // seller home — flush the memo so the step vanishes at once.
+        SellerOnboarding::flush($this->shop()->seller_id);
 
         // the list lives in the #[Lazy] ShippingList child now — tell it
         // to re-query (the old single-component render covered it)

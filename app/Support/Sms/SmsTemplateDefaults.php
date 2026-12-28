@@ -356,6 +356,50 @@ class SmsTemplateDefaults
     }
 
     /**
+     * v0.69.0 — ONE-TIME force sync for specific keys (owner request):
+     * the rows of order.cancelled + ticket.replied were hand-tuned during
+     * the v0.64/v0.65 rounds, so the upgrade above SKIPPED them — their
+     * row kept a stale variables list ({reason}/{subject}) and a stale
+     * sample text («متن نمونهٔ پترن هنوز درست نشده»), while the panel
+     * patterns moved on to number-only placeholders. This method OVERWRITES
+     * body/variables/sample/title of the given keys with the CURRENT
+     * registry defaults — pattern_code and enabled are never touched.
+     * Called from the v0.69.0 migration only (runs once; future admin
+     * edits stay untouched).
+     *
+     * @param  list<string>  $keys
+     * @return int number of rows updated
+     */
+    public static function forceUpdateRows(array $keys): int
+    {
+        $updated = 0;
+
+        foreach (self::all() as $t) {
+            if (! in_array($t['key'], $keys, true)) {
+                continue;
+            }
+
+            $tpl = SmsTemplate::query()->where('key', $t['key'])->first();
+
+            if ($tpl === null) {
+                continue;
+            }
+
+            $tpl->body = $t['body'];
+            $tpl->variables = $t['variables'];
+            $tpl->sample_data = $t['sample'] + ['app_name' => self::APP];
+            $tpl->title = $t['title'];
+            $tpl->save();
+
+            SmsTemplates::flush($t['key']);
+
+            $updated++;
+        }
+
+        return $updated;
+    }
+
+    /**
      * v0.59.0 — FINAL brand sweep (belt-and-braces for the owner report
      * «هنوز کلمه InstaShop در پنل وجود دارد»): EVERY sms_templates row —
      * known key or orphan — that still carries the legacy «InstaShop» word
