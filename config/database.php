@@ -118,6 +118,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Connect-retry on transient MySQL saturation (v0.71.0)
+    |--------------------------------------------------------------------------
+    |
+    | Shared-hosting MySQL caps (1040 «Too many connections» / 1203
+    | «max_user_connections» / 1226 «exceeded … resource») hit exactly at
+    | the session read — the first query of every request — and a burst of
+    | traffic (an Instagram story link opening → dozens of visitors ×
+    | Livewire islands landing simultaneously) turns them into raw 500
+    | pages. The App\Database\RetryingMySqlConnector (bound for both the
+    | mysql and mariadb drivers) waits with jittered exponential backoff
+    | and retries instead; only after the budget is spent does the error
+    | bubble up — rendered as the DB-free busy page (errors/busy, 503).
+    |
+    */
+
+    'connect_retry' => [
+        // Total tries INCLUDING the first one (4 = 1 original + 3 retries).
+        'attempts' => (int) env('DB_CONNECT_RETRIES', 4),
+        // Base backoff in ms — 200 → 320 → 512 … (×1.6 per retry, ±30% jitter;
+        // ≈ 1s of total added latency in the worst case, invisible vs a 500).
+        'sleep_ms' => (int) env('DB_CONNECT_RETRY_SLEEP_MS', 200),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Migration Repository Table
     |--------------------------------------------------------------------------
     |

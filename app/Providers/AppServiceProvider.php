@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Database\RetryingMySqlConnector;
 use App\Models\Setting;
 use App\Support\SchemaReady;
 use App\Support\Sms\SmsManager;
@@ -17,6 +18,19 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(SmsManager::class);
+
+        /*
+         * Shared-hosting MySQL saturation (1040 «Too many connections» /
+         * 1203 «max_user_connections» / 1226 «exceeded … resource») is
+         * transient — retry the PDO open with jittered backoff instead of
+         * throwing a raw 500 at the visitor (see
+         * config('database.connect_retry') and the busy-page render in
+         * bootstrap/app.php). BOTH mysql AND mariadb ride the same
+         * connector: MariaDbConnector extends MySqlConnector, so the one
+         * subclass covers the whole family.
+         */
+        $this->app->bind('db.connector.mysql', fn () => new RetryingMySqlConnector);
+        $this->app->bind('db.connector.mariadb', fn () => new RetryingMySqlConnector);
     }
 
     /**

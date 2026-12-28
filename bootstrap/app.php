@@ -1,5 +1,6 @@
 <?php
 
+use App\Database\RetryingMySqlConnector;
 use App\Http\Middleware\AdminNoStore;
 use App\Http\Middleware\ApplySecuritySettings;
 use App\Http\Middleware\AuthenticatePanel;
@@ -9,6 +10,7 @@ use App\Http\Middleware\MergeGuestCart;
 use App\Http\Middleware\RedirectIfPanelAuthenticated;
 use App\Http\Middleware\RefreshDeploymentCache;
 use App\Http\Middleware\ResolvePanel;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -74,4 +76,23 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        /*
+         * MySQL saturation — the connector (App\Database\RetryingMySqlConnector)
+         * already absorbed the short spikes with backoff retries; when even
+         * that budget is spent the request dies with 1040/1203/1226 — usually
+         * at the panel session read, so the visitor would see a raw 500.
+         * Render the DB-FREE busy page instead: every stock error shell
+         * (errors.partials.error-shell, maintenance503) reads
+         * Theme::resolve()/Branding — i.e. the settings table — and would
+         * 500 the very same way exactly when this page must render.
+         * dev_mode (app.debug) still shows the real exception for debugging.
+         */
+        $exceptions->render(function (QueryException $e, Request $request) {
+            if (config('app.debug') || ! RetryingMySqlConnector::isTooManyConnections($e)) {
+                return null;
+            }
+
+            return response()->view('errors.busy', status: 503);
+        });
     })->create();
