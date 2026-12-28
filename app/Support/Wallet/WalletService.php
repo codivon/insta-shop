@@ -80,6 +80,16 @@ final class WalletService
         $snapshot = [];
         $split = (bool) $order->split_payment;
 
+        /*
+         * v0.70.0 — MIXED PAYMENT (پرداخت ترکیبی): the part of the order
+         * the customer paid from THEIR wallet. The allocation per shop
+         * slice comes from SplitPlan::walletSlices — the SAME helper the
+         * split plan used, so the gateway shares and this settlement
+         * always describe the same money.
+         */
+        $walletPaid = (int) $order->wallet_paid_amount;
+        $walletByShop = $walletPaid > 0 ? SplitPlan::walletSlices($order) : [];
+
         foreach ($slices as $slice) {
             $shopId = (int) $slice->shop_id;
 
@@ -88,7 +98,8 @@ final class WalletService
              *   goodsNet   = max(0, items_total − discount_amount)
              *   shipping   = slice shipping (POD slices are 0 by construction)
              *   commission = commissionFor(goodsNet) — goods AFTER discount
-             *                only, never on the shipping
+             *                only, never on the shipping — v0.70.0: on the
+             *                FULL slice goods (never only the online part)
              *   payout     = max(0, goodsNet + shipping − commission)
              */
             $goodsNet = max(0, (int) $slice->items_total - (int) $slice->discount_amount);
@@ -116,6 +127,20 @@ final class WalletService
             $commissionCapped = $rawCommission > $commission;
             $payout = max(0, $goodsNet + $shipping - $commission);
 
+            /*
+             * v0.70.0 — this slice's customer-wallet share and its online
+             * share. On a split order the ONLINE share rides تسهیم (the
+             * gateway sends the seller onlineShare − FULL commission) and
+             * the WALLET share is credited to the seller wallet here —
+             * exactly the owner's worked example: 2M wallet + 3M online −
+             * 500K commission ⇒ seller 4.5M (2M wallet credit + 2.5M sheba),
+             * platform 500K.
+             */
+            $walletShare = (int) ($walletByShop[$shopId]['wallet'] ?? 0);
+            $onlineShare = max(0, $goodsNet + $shipping - $walletShare);
+            $onlineSplitAmount = $split ? max(0, $onlineShare - $commission) : 0;
+            $sellerWalletCredit = $split ? max(0, $payout - $onlineSplitAmount) : $payout;
+
             $snapshot[] = [
                 'shop_id' => $shopId,
                 'shop_name' => (string) ($shop->name ?? ''),
@@ -133,34 +158,94 @@ final class WalletService
                 // reader there maps with `?? 0` defaults)
                 ...($commissionCapped ? ['commission_capped' => true, 'commission_ceiling' => (int) Seller::commissionCeiling()] : []),
                 'payout' => $payout,
+                // v0.70.0 — mixed-payment reporting (گزارش‌ها): what the
+                // customer paid from their wallet for this slice, what the
+                // gateway split to the seller's destination, and what the
+                // seller wallet received internally
+                ...($walletShare > 0 ? [
+                    'wallet_paid_share' => $walletShare,
+                    'online_share' => $onlineShare,
+                    'online_split_amount' => $onlineSplitAmount,
+                    'seller_wallet_credit' => $sellerWalletCredit,
+                    'customer_wallet' => true,
+                ] : []),
                 // v0.27.0 — split orders record WHERE the payout went
                 ...($split ? ['settlement' => 'sheba', 'sheba' => $seller !== null
                     ? SplitPlan::sellerDestination(self::splitGateway($order), $seller)
                     : null] : []),
             ];
 
-            if ($payout <= 0) {
+            if ($sellerWalletCredit <= 0) {
+                if ($split && $onlineSplitAmount > 0) {
+                    /*
+                     * تسهیم WITHOUT any wallet share (pure online split — the
+                     * v0.27.0 path): the share left the gateway directly for
+                     * the seller's bank destination — no wallet entry, only
+                     * the explicit notification.
+                     */
+                    $gateway = self::splitGateway($order);
+                    $destinationRaw = $seller !== null ? SplitPlan::sellerDestination($gateway, $seller) : null;
+
+                    $destination = $destinationRaw !== null && $destinationRaw !== ''
+                        ? ($gateway === 'payping' ? $destinationRaw : Banking::formatSheba($destinationRaw))
+                        : 'حساب تسهیم شما در درگاه';
+
+                    SellerNotifier::notify(
+                        $sellerId,
+                        'wallet.deposit',
+                        'واریز مستقیم به حساب شما 💳 '.Fmt::money($onlineSplitAmount),
+                        self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped)
+                            .' — مستقیماً از درگاه پرداخت به '.$destination.' واریز شد.',
+                        route('seller.orders'),
+                        'wallet',
+                    );
+                }
+
                 continue;
             }
 
             if ($split) {
-                // تسهیم: the share left the gateway directly for the
-                // seller's bank destination — no wallet entry, only the
-                // explicit notification (idempotent like the deposit one).
-                $gateway = self::splitGateway($order);
-                $destinationRaw = $seller !== null ? SplitPlan::sellerDestination($gateway, $seller) : null;
+                /*
+                 * تسهیم + mixed wallet: the online share left the gateway
+                 * directly for the seller's bank destination; the WALLET
+                 * share the gateway never saw is credited to the seller
+                 * wallet here (internal ledger money — the customer's
+                 * wallet balance was debited INTO the platform at
+                 * checkout). Idempotent like the standard deposit.
+                 */
+                $wallet = Wallet::ensureForSeller($sellerId);
 
-                $destination = $destinationRaw !== null && $destinationRaw !== ''
-                    ? ($gateway === 'payping' ? $destinationRaw : Banking::formatSheba($destinationRaw))
-                    : 'حساب تسهیم شما در درگاه';
+                $exists = WalletTransaction::query()
+                    ->where('wallet_id', $wallet->id)
+                    ->where('order_id', $order->id)
+                    ->exists();
+
+                if ($exists) {
+                    continue; // idempotent
+                }
+
+                $wallet->increment('balance', $sellerWalletCredit);
+
+                $mixedDescription = 'سهم کیف‌پولی مشتری از سفارش #'.self::orderCode($order)
+                    .' — سهم پرداخت با کیف پول مشتری: '.Fmt::money($walletShare)
+                    .'، سهم آنلاین (تسهیم به شبا): '.Fmt::money($onlineSplitAmount);
+
+                WalletTransaction::query()->create([
+                    'wallet_id' => $wallet->id,
+                    'type' => WalletTransaction::TYPE_DEPOSIT,
+                    'amount' => $sellerWalletCredit,
+                    'commission' => max(0, $commission - max(0, $onlineShare - $commission)),
+                    'status' => WalletTransaction::STATUS_DONE,
+                    'order_id' => $order->id,
+                    'description' => $mixedDescription,
+                ]);
 
                 SellerNotifier::notify(
                     $sellerId,
                     'wallet.deposit',
-                    'واریز مستقیم به حساب شما 💳 '.Fmt::money($payout),
-                    self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped)
-                        .' — مستقیماً از درگاه پرداخت به '.$destination.' واریز شد.',
-                    route('seller.orders'),
+                    'واریز بخش کیف‌پولی سفارش 💰 '.Fmt::money($sellerWalletCredit),
+                    $mixedDescription.' — بخش آنلاین سفارش مستقیماً از درگاه به حساب تسهیم شما واریز شده است.',
+                    route('seller.wallet'),
                     'wallet',
                 );
 
@@ -178,24 +263,27 @@ final class WalletService
                 continue; // idempotent
             }
 
-            $wallet->increment('balance', $payout);
+            $wallet->increment('balance', $sellerWalletCredit);
+
+            $depositText = self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped)
+                .($walletPaid > 0 && $walletShare > 0 ? ' — بخشی از پرداخت این سفارش با کیف پول مشتری انجام شد' : '');
 
             WalletTransaction::query()->create([
                 'wallet_id' => $wallet->id,
                 'type' => WalletTransaction::TYPE_DEPOSIT,
-                'amount' => $payout,
+                'amount' => $sellerWalletCredit,
                 'commission' => $commission,
                 'status' => WalletTransaction::STATUS_DONE,
                 'order_id' => $order->id,
-                'description' => self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped),
+                'description' => $depositText,
             ]);
 
             // seller notification: «واریز به کیف پول»
             SellerNotifier::notify(
                 $sellerId,
                 'wallet.deposit',
-                'واریز به کیف پول 💰 '.Fmt::money($payout),
-                self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped),
+                'واریز به کیف پول 💰 '.Fmt::money($sellerWalletCredit),
+                $depositText,
                 route('seller.wallet'),
                 'wallet',
             );
@@ -204,13 +292,15 @@ final class WalletService
              * به کیف پول فروشنده واریز میشود، باید پیام واریز هم برای فروشنده
              * بره» — the deposit SMS rides the exact notification above (the
              * قالب wallet.deposit of مرکز پیامک; best-effort — an SMS
-             * failure never breaks the settlement). The split-payment path
-             * above does NOT send this SMS — that money never entered the
-             * wallet. */
+             * failure never breaks the settlement).
+             *
+             * v0.70.0 — the MIXED path above (split + wallet share) sends
+             * its own seller notification; the wallet-part SMS rides it too
+             * (same template, same best-effort rule). */
             if ($seller !== null && (string) $seller->phone !== '') {
                 try {
                     SmsTemplates::send('wallet.deposit', (string) $seller->phone, [
-                        'amount' => Fmt::fa($payout),
+                        'amount' => Fmt::fa($sellerWalletCredit),
                         'balance' => Fmt::fa((int) $wallet->balance),
                     ], 'seller');
                 } catch (\Throwable $e) {

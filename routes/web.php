@@ -13,6 +13,8 @@ use App\Http\Controllers\PwaController;
 use App\Http\Controllers\Seller\ProductFileDownload;
 use App\Http\Controllers\Seller\WalletDepositCallback;
 use App\Http\Controllers\Seller\WalletDepositGo;
+use App\Http\Controllers\Shop\CustomerWalletDepositCallback;
+use App\Http\Controllers\Shop\CustomerWalletDepositGo;
 use App\Http\Controllers\Shop\PaymentCallback;
 use App\Http\Controllers\Shop\PaymentRedirect;
 use App\Http\Controllers\TermsController;
@@ -64,6 +66,7 @@ use App\Livewire\Admin\Users\SellersIndex;
 use App\Livewire\Admin\WithdrawalsPage;
 use App\Livewire\Customer\AddressesPage;
 use App\Livewire\Customer\Auth\PhoneLogin;
+use App\Livewire\Customer\BankCardsPage as CustomerBankCardsPage;
 use App\Livewire\Customer\CartPage;
 use App\Livewire\Customer\CategoriesPage;
 use App\Livewire\Customer\CategoryShowPage;
@@ -77,6 +80,7 @@ use App\Livewire\Customer\ProductShow;
 use App\Livewire\Customer\ProfilePage;
 use App\Livewire\Customer\Support\TicketShowPage as CustomerTicketShowPage;
 use App\Livewire\Customer\Support\TicketsPage as CustomerTicketsPage;
+use App\Livewire\Customer\WalletPage as CustomerWalletPage;
 use App\Livewire\Seller\AnalyticsPage;
 use App\Livewire\Seller\AttributeManager;
 use App\Livewire\Seller\Auth\PhoneAuth;
@@ -522,6 +526,11 @@ Route::prefix('shop')->name('shop.')->group(function () {
         Route::get('/profile', ProfilePage::class)->name('profile');
         Route::get('/addresses', AddressesPage::class)->name('addresses');
 
+        // ── v0.70.0 — کیف پول مشتری + کارت بانکی من (W1/W2) ──
+        // واریز از درگاه / برداشت به کارت / گردش حساب؛ فقط یک کارت.
+        Route::get('/wallet', CustomerWalletPage::class)->name('wallet');
+        Route::get('/cards', CustomerBankCardsPage::class)->name('cards');
+
         // ── Phase 5: checkout & orders ──
         // Login is required HERE (at checkout) — browsing and filling the
         // cart is open to guests.
@@ -536,8 +545,22 @@ Route::prefix('shop')->name('shop.')->group(function () {
         Route::get('/payment/{order}/go', PaymentRedirect::class)->name('payment.go');
         Route::get('/payment/{order}/result', OrderResultPage::class)->name('payment.result');
 
+        // ── v0.70.0 — wallet deposit hand-off (auth'd customer only) ──
+        Route::get('/wallet/deposit/{deposit}/go', CustomerWalletDepositGo::class)
+            ->whereNumber('deposit')
+            ->name('wallet.deposit.go');
+
         Route::post('/logout', PanelLogout::class)->name('logout');
     });
+
+    /*
+     | Gateway callback for CUSTOMER wallet deposits — public (banks
+     | redirect browsers here; the deposit is identified by id + its stored
+     | gateway reference and an HMAC token, not by the session).
+     */
+    Route::match(['get', 'post'], '/wallet/deposit/callback', CustomerWalletDepositCallback::class)
+        ->middleware('throttle:60,1')
+        ->name('wallet.deposit.callback');
 
     /*
      | Gateway callback — public (banks POST/redirect from outside our

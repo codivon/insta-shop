@@ -7,6 +7,7 @@ use App\Models\Carrier;
 use App\Models\City;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Models\CustomerWallet;
 use App\Models\Discount;
 use App\Models\InstallmentExclusion;
 use App\Models\Order;
@@ -94,6 +95,17 @@ class CheckoutPage extends Component
 
     /** shop_id → chosen payment gateway key (in-active gateway = default). */
     public string $gateway = '';
+
+    /**
+     * v0.70.0 — W3/W4 — «پرداخت از کیف پول»: the customer ticks the
+     * wallet option (shown whenever the wallet holds a balance). Full
+     * balance → the WHOLE order is paid from the wallet (no gateway);
+     * short balance → the wallet pays its part and the REMAINDER goes to
+     * the chosen online gateway — the page states that remainder
+     * explicitly. The amount is always recomputed server-side at
+     * placeOrder (never trusted from the browser).
+     */
+    public bool $useWallet = false;
 
     /**
      * v0.42.0 — the double-submit guard token: minted ONCE per checkout
@@ -738,6 +750,17 @@ class CheckoutPage extends Component
             $this->gateway = array_key_first($available);
         }
 
+        /*
+         * v0.70.0 — W4 — the wallet share is recomputed SERVER-SIDE (never
+         * trusted from the browser): min(fresh balance, payable) when the
+         * option is ticked, and NEVER on an installment gateway (اقساطی
+         * never mixes with the wallet — the checkout section is hidden and
+         * this is the enforced net).
+         */
+        $walletPaid = $this->useWallet && ! PaymentService::isBnplGateway($this->gateway)
+            ? min(max(0, $this->walletBalance), $this->payable)
+            : 0;
+
         /* ── discount (fresh server-side evaluation) ── */
         [$discount, $discountAmount] = $this->resolveDiscount();
 
@@ -856,6 +879,7 @@ class CheckoutPage extends Component
                 'bnpl_gateway' => $bnplGateway,
                 'bnpl_fees' => $bnplFees,
                 'bnpl_fee' => $bnplFeeTotal,
+                'wallet_paid_amount' => $walletPaid,
             ], $this->checkoutToken, $newlyCreated);
         } catch (StockShortageException $e) {
             $this->addError('cart', $e->getMessage());
@@ -877,6 +901,7 @@ class CheckoutPage extends Component
             ActivityLogger::log(
                 'order.created',
                 'سفارش جدید '.Fmt::fa($order->id).' ثبت شد — مبلغ '.Fmt::money($order->total_amount)
+                    .($order->wallet_paid_amount > 0 ? ' — سهم کیف‌پولی '.Fmt::money($order->wallet_paid_amount) : '')
                     .($order->isBnpl() ? ' (پرداخت اقساطی با '.PaymentService::BNPL_GATEWAYS[(string) $order->bnpl_gateway].')' : ''),
                 subject: $order,
                 after: ['status' => 'pending', 'gateway' => $this->gateway],
@@ -890,6 +915,44 @@ class CheckoutPage extends Component
                 'bag',
                 $order,
             );
+        }
+
+        /*
+         * v0.70.0 — W4 — the wallet covered the WHOLE payable: no gateway
+         * hand-off at all. The money is already inside the platform (the
+         * wallet debit is internal ledger), so the order finalizes HERE —
+         * stock leaves the shelf, the cart empties and the sellers are
+         * settled by the same finalizePaid the gateway path uses. Any
+         * stock shortage rolls the transaction back and surfaces the
+         * Persian error (فروش سرِ موجودی خالی ممنوع).
+         */
+        if ((int) $order->wallet_paid_amount >= (int) $order->total_amount && $order->total_amount > 0) {
+            try {
+                $order->finalizePaid('WALLET-'.str_pad((string) $order->id, 5, '0', STR_PAD_LEFT));
+            } catch (StockShortageException $e) {
+                $this->addError('cart', $e->getMessage());
+                $this->dispatch('panel-toast', message: $e->getMessage());
+
+                return;
+            }
+
+            ActivityLogger::log(
+                'order.paid',
+                'پرداخت سفارش '.Fmt::fa($order->id).' از کیف پول مشتری انجام شد — مبلغ '.Fmt::money($order->total_amount),
+                subject: $order,
+                after: ['status' => 'paid', 'method' => 'wallet'],
+            );
+
+            AdminNotifier::notify(
+                'order.paid',
+                'پرداخت موفق با کیف پول ✅ سفارش '.Fmt::fa($order->id),
+                'مبلغ '.Fmt::money($order->total_amount).' کامل از کیف پول مشتری پرداخت شد.',
+                route('admin.orders.show', $order->id),
+                'circle-check',
+                $order,
+            );
+
+            return $this->redirect(route('shop.payment.result', $order->id), navigate: false);
         }
 
         // Full page load (not wire:navigate) — the next response is the
@@ -1099,6 +1162,39 @@ class CheckoutPage extends Component
             : 0;
 
         return max(0, $this->total + $bnplFee + $this->shippingCost - $discountAmount);
+    }
+
+    /* ───────────── wallet (v0.70.0 — W3/W4) ───────────── */
+
+    /** The customer's wallet balance (0 for guests / empty wallets). */
+    public function getWalletBalanceProperty(): int
+    {
+        $customerId = (int) auth('customer')->id();
+
+        return $customerId > 0
+            ? (int) CustomerWallet::ensureForCustomer($customerId)->balance
+            : 0;
+    }
+
+    /**
+     * The wallet share of the CURRENT payable — min(balance, payable)
+     * when the option is ticked and a DIRECT gateway carries the rest;
+     * installment (BNPL) methods never mix with the wallet (checkout
+     * forbids it — an installment plan cannot ride a wallet debit).
+     */
+    public function getWalletAppliedProperty(): int
+    {
+        if (! $this->useWallet || PaymentService::isBnplGateway($this->gateway)) {
+            return 0;
+        }
+
+        return min($this->walletBalance, $this->payable);
+    }
+
+    /** The remainder the customer pays ONLINE (the gateway invoice). */
+    public function getOnlinePayableProperty(): int
+    {
+        return max(0, $this->payable - $this->walletApplied);
     }
 
     /** Gateways actually usable in this installation (credentials present). */
@@ -1448,6 +1544,9 @@ class CheckoutPage extends Component
             'selectedAddress' => $this->selectedAddress,
             'newProvinces' => $this->newProvinces,
             'newCities' => $this->newCities,
+            'walletBalance' => $this->walletBalance,
+            'walletApplied' => $this->walletApplied,
+            'onlinePayable' => $this->onlinePayable,
         ])->title('تکمیل خرید');
     }
 

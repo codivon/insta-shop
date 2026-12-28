@@ -622,6 +622,18 @@ class PaymentService
     }
 
     /**
+     * v0.70.0 — the ONLINE charge of an order: the part NOT paid from the
+     * customer wallet at checkout (پرداخت ترکیبی). This is what the
+     * gateway must charge and verify — the wallet share is internal
+     * ledger money the gateway never sees. BNPL orders never carry a
+     * wallet share (checkout forbids the mix), so the trio is untouched.
+     */
+    public static function onlineAmount(Order $order): int
+    {
+        return max(0, (int) $order->total_amount - (int) $order->wallet_paid_amount);
+    }
+
+    /**
      * Purchase the order through the active gateway and return the
      * redirection form that sends the customer to the gateway page.
      *
@@ -631,6 +643,10 @@ class PaymentService
      * wallet credit is skipped at finalization. A failed split purchase
      * (before any gateway transaction exists) falls back to the standard
      * flow instead of killing the checkout.
+     *
+     * v0.70.0 — the gateway invoice is the ONLINE amount only (order
+     * total − customer-wallet share) — a mixed order charges the bank for
+     * the remainder, never for the wallet part.
      *
      * @throws Throwable when the gateway refuses the purchase
      */
@@ -644,12 +660,26 @@ class PaymentService
             ? $order->gateway
             : self::activeGateway();
 
+        $onlineAmount = self::onlineAmount($order);
+
         // Fail CLOSED: outside local, the test gateway never touches real orders.
         if ($gateway === 'local' && ! self::localGatewayAllowed()) {
-            PaymentLog::record($order, 'local', 'purchase_blocked', null, (int) $order->total_amount, false,
+            PaymentLog::record($order, 'local', 'purchase_blocked', null, $onlineAmount, false,
                 'local test gateway is disabled outside local environments');
 
             throw new \RuntimeException('درگاه آزمایشی روی سرور عملیاتی غیرفعال است — از پنل مدیریت یک درگاه واقعی تنظیم کنید.');
+        }
+
+        /*
+         * v0.70.0 — a 100%-wallet order must never reach a gateway: it is
+         * finalized straight from checkout (placeOrder). Reaching here with
+         * nothing to charge online means a flow bug — refuse loudly.
+         */
+        if ($onlineAmount <= 0) {
+            PaymentLog::record($order, $gateway, 'purchase_blocked', null, 0, false,
+                'order is fully paid from the customer wallet — no online charge possible');
+
+            throw new \RuntimeException('این سفارش به‌طور کامل با کیف پول پرداخت شده است — نیازی به درگاه پرداخت نیست.');
         }
 
         /*
@@ -661,7 +691,7 @@ class PaymentService
         if (self::isBnplGateway($gateway)
             && Setting::get("payment.{$gateway}.mock", '0') === '1'
             && ! self::localGatewayAllowed()) {
-            PaymentLog::record($order, $gateway, 'purchase_blocked', null, (int) $order->total_amount, false,
+            PaymentLog::record($order, $gateway, 'purchase_blocked', null, $onlineAmount, false,
                 'mock mode is local-only — refusing to sandbox a real order');
 
             throw new \RuntimeException('حالت آزمایشی درگاه اقساطی روی سرور عملیاتی غیرفعال است.');
@@ -685,7 +715,7 @@ class PaymentService
                 throw $splitError;
             }
 
-            PaymentLog::record($order, $gateway, 'split_fallback', null, (int) $order->total_amount, true,
+            PaymentLog::record($order, $gateway, 'split_fallback', null, $onlineAmount, true,
                 'پرداخت تسهیمی ناموفق بود — ادامه با روش معمولی (سهم فروشندگان به کیف پول واریز می‌شود): '.$splitError->getMessage());
         }
 
@@ -706,8 +736,13 @@ class PaymentService
         // config('payment') (applyRuntimeConfig) — see its docblock.
         self::applyRuntimeConfig($gateway, $splitPlan !== null);
 
+        /*
+         * v0.70.0 — the invoice is the ONLINE amount only: the wallet
+         * share was already debited internally at checkout and the gateway
+         * must charge just the remainder (پرداخت ترکیبی).
+         */
         $invoice = new Invoice;
-        $invoice->amount($order->total_amount);
+        $invoice->amount(self::onlineAmount($order));
         $invoice->detail('orderId', (string) $order->id);
 
         if (self::isBnplGateway($gateway)) {
@@ -735,7 +770,7 @@ class PaymentService
                 $gateway,
                 $splitPlan !== null ? 'split_purchase' : 'purchase',
                 null,
-                (int) $order->total_amount,
+                self::onlineAmount($order),
                 false,
                 $e->getMessage(),
             );
@@ -750,11 +785,15 @@ class PaymentService
             $gateway,
             $splitPlan !== null ? 'split_redirect' : 'redirect',
             (string) $order->gateway_ref,
-            (int) $order->total_amount,
+            self::onlineAmount($order),
             true,
             $splitPlan !== null
-                ? 'تسهیم فعال — سهم '.Fmt::fa(count($splitPlan['shares'])).' فروشگاه مستقیماً به مقصد تسهیم واریز می‌شود'
-                : 'redirecting customer to gateway',
+                ? ($order->wallet_paid_amount > 0
+                    ? 'تسهیم روی بخش آنلاین فعال — سهم کیف‌پولی مشتری '.Fmt::money((int) $order->wallet_paid_amount).' و بخش آنلاین به مقصد تسهیم واریز می‌شود'
+                    : 'تسهیم فعال — سهم '.Fmt::fa(count($splitPlan['shares'])).' فروشگاه مستقیماً به مقصد تسهیم واریز می‌شود')
+                : ($order->wallet_paid_amount > 0
+                    ? 'پرداخت ترکیبی — سهم کیف‌پولی '.Fmt::money((int) $order->wallet_paid_amount).'، بخش آنلاین به درگاه هدایت شد'
+                    : 'redirecting customer to gateway'),
         );
 
         $form = $manager->pay();
@@ -1013,7 +1052,7 @@ class PaymentService
 
         try {
             $receipt = Payment::via($gateway)
-                ->amount($order->total_amount)
+                ->amount(self::onlineAmount($order))
                 ->transactionId((string) $order->gateway_ref)
                 ->verify();
         } catch (Throwable $e) {
@@ -1022,7 +1061,7 @@ class PaymentService
                 $gateway,
                 'verify_failed',
                 (string) request('transactionId', $order->gateway_ref),
-                (int) $order->total_amount,
+                self::onlineAmount($order),
                 false,
                 $e->getMessage(),
             );
@@ -1035,22 +1074,26 @@ class PaymentService
          * drivers that do NOT re-send the amount at verify time (Zibal's
          * API takes only merchant + trackId). Zibal echoes the bound
          * amount/paidAmount in RIAL (vendor currency TOMAN → ratio 10);
-         * a mismatch below the order total fails closed. Zarinpal already
+         * a mismatch below the ONLINE amount fails closed. Zarinpal already
          * sends the amount inside the verify request (gateway-side check).
+         *
+         * v0.70.0 — the gateway bound the ONLINE amount (پرداخت ترکیبی:
+         * the wallet share never rode the bank) — the mismatch floor is
+         * that same online amount, never the order total.
          */
         if ($gateway === 'zibal') {
             $details = (array) $receipt->getDetails();
             $paidRial = (int) ($details['paidAmount'] ?? $details['amount'] ?? 0);
 
-            if ($paidRial > 0 && (int) round($paidRial / 10) < (int) $order->total_amount) {
+            if ($paidRial > 0 && (int) round($paidRial / 10) < self::onlineAmount($order)) {
                 PaymentLog::record(
                     $order,
                     $gateway,
                     'verify_amount_mismatch',
                     (string) $order->gateway_ref,
-                    (int) $order->total_amount,
+                    self::onlineAmount($order),
                     false,
-                    'gateway paid amount '.$paidRial.' rial is BELOW the order total '.(int) $order->total_amount.' toman',
+                    'gateway paid amount '.$paidRial.' rial is BELOW the online amount '.self::onlineAmount($order).' toman',
                 );
 
                 throw new \RuntimeException('مبلغ پرداخت‌شده با مبلغ سفارش مطابقت ندارد — تراکنش تأیید نشد.');
@@ -1068,15 +1111,15 @@ class PaymentService
             $details = (array) $receipt->getDetails();
             $paidRial = (int) ($details['response']['amount'] ?? $details['amount'] ?? 0);
 
-            if ($paidRial > 0 && (int) round($paidRial / 10) < (int) $order->total_amount) {
+            if ($paidRial > 0 && (int) round($paidRial / 10) < self::onlineAmount($order)) {
                 PaymentLog::record(
                     $order,
                     $gateway,
                     'verify_amount_mismatch',
                     (string) $order->gateway_ref,
-                    (int) $order->total_amount,
+                    self::onlineAmount($order),
                     false,
-                    'torobpay paid amount '.$paidRial.' rial is BELOW the order total '.(int) $order->total_amount.' toman',
+                    'torobpay paid amount '.$paidRial.' rial is BELOW the online amount '.self::onlineAmount($order).' toman',
                 );
 
                 throw new \RuntimeException('مبلغ پرداخت‌شده با مبلغ سفارش مطابقت ندارد — تراکنش تأیید نشد.');
@@ -1092,9 +1135,10 @@ class PaymentService
             $gateway,
             'verify_ok',
             (string) $order->gateway_ref,
-            (int) $order->total_amount,
+            self::onlineAmount($order),
             true,
-            'ref: '.$receipt->getReferenceId(),
+            'ref: '.$receipt->getReferenceId()
+                .($order->wallet_paid_amount > 0 ? ' (پرداخت ترکیبی — سهم کیف‌پولی '.Fmt::money((int) $order->wallet_paid_amount).')' : ''),
             ['receipt' => $receipt->getDetails()],
         );
 

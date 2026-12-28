@@ -12,6 +12,7 @@ use App\Support\JDate;
 use App\Support\Payments\PaymentService;
 use App\Support\SellerNotifier;
 use App\Support\Sms\SmsTemplates;
+use App\Support\Wallet\CustomerWalletService;
 use App\Support\Wallet\WalletService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\DB;
     'customer_id', 'status', 'total_amount', 'items_count',
     'shipping_cost', 'discount_amount', 'discount_code', 'discount_shop_id', 'shipments', 'commissions',
     'receiver_name', 'delivery_phone', 'delivery_address', 'postal_code',
-    'gateway', 'gateway_ref', 'receipt_ref', 'paid_at',
+    'gateway', 'gateway_ref', 'receipt_ref', 'paid_at', 'wallet_paid_amount',
     'shipment_status', 'tracking_code', 'shipment_status_at',
     'bnpl_gateway', 'bnpl_fee', 'bnpl_fees',
     'stock_reserved_at', 'idempotency_token',
@@ -46,6 +47,7 @@ class Order extends Model
             'discount_shop_id' => 'integer',
             'items_count' => 'integer',
             'split_payment' => 'boolean',
+            'wallet_paid_amount' => 'integer',
             'shipments' => 'array',
             'commissions' => 'array',
             'paid_at' => 'datetime',
@@ -139,6 +141,13 @@ class Order extends Model
      *                    the authoritative amount is recomputed under the
      *                    discount row lock against the discount's own shop
      *                    cart lines (multi-vendor settlement wave)
+     *
+     * v0.70.0 — wallet_paid_amount → the part of the order the customer
+     * pays from THEIR wallet (پرداخت ترکیبی، W4). NEVER trusted from the
+     * wire: the amount is re-clamped to the FRESH wallet balance under the
+     * row lock INSIDE the creation transaction — the order row, the wallet
+     * debit and the purchase ledger row commit or roll back together. BNPL
+     * orders never carry a wallet share (checkout forbids the mix).
      */
     /**
      * v0.30.0 — BNPL payload of $checkout (درگاه‌های اقساطی):
@@ -333,6 +342,23 @@ class Order extends Model
                     'bnpl_fee' => $bnplFeeTotal,
                     'idempotency_token' => $idempotencyToken !== null && $idempotencyToken !== '' ? $idempotencyToken : null,
                 ]);
+
+                /*
+                 * v0.70.0 — the wallet debit rides the SAME transaction:
+                 * debit first (re-clamped to the fresh balance), then freeze
+                 * the ACTUAL amount on the order. A raced/emptied wallet can
+                 * never overdraw — the order simply records the smaller
+                 * wallet share and the remainder stays online.
+                 */
+                $requestedWallet = (int) ($checkout['wallet_paid_amount'] ?? 0);
+
+                if ($requestedWallet > 0 && $bnplGateway === null) {
+                    $requestedWallet = min($requestedWallet, (int) $order->total_amount);
+
+                    $order->forceFill([
+                        'wallet_paid_amount' => CustomerWalletService::debitForOrder($customer, $requestedWallet, $order),
+                    ])->save();
+                }
 
                 $order->items()->createMany($lines->all());
                 $order->ensureShopShipments();
@@ -671,6 +697,17 @@ class Order extends Model
                     ->where('code', $fresh->discount_code)
                     ->where('used_count', '>', 0)
                     ->decrement('used_count');
+            }
+
+            /*
+             * v0.70.0 — PAYMENT FAILED with a wallet share (پرداخت ترکیبی):
+             * the customer's wallet was ALREADY debited at order creation —
+             * every non-paid exit (verify failure, gateway error, the
+             * stale-pending reaper) must put that money BACK into the
+             * customer wallet (idempotent — one refund row per order).
+             */
+            if ($fresh->wallet_paid_amount > 0) {
+                CustomerWalletService::refundOrder($fresh, 'بازگشت وجه سفارش #'.WalletService::orderCode($fresh).' — پرداخت آنلاین ناموفق بود');
             }
 
             return true;
@@ -1021,6 +1058,15 @@ class Order extends Model
                     }
                 }
             }
+
+            /*
+             * v0.70.0 — CUSTOMER REFUND (owner request: «در صورت کنسل شدن
+             * سفارش، هزینه به کیف پول واریز شود»): the canceled slice's
+             * total goes straight back into the CUSTOMER's wallet — the
+             * internal-ledger path needs no bank transfer, no admin
+             * payout. Idempotent per (order, shop).
+             */
+            CustomerWalletService::refundSlice($this, $shopId, (int) $shipment->total);
         });
 
         $this->syncOverallShipment();

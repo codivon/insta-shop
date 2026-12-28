@@ -76,6 +76,32 @@
                     <x-icon name="chevron-left" class="size-3.5" />
                 </span>
             </a>
+            <a href="{{ route('shop.wallet') }}" wire:navigate
+               class="flex w-full items-center justify-between p-4 text-right transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <span class="flex items-center gap-2.5 text-xs font-bold">
+                    <span class="grid size-9 place-items-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+                        <x-icon name="wallet" class="size-4.5" />
+                    </span>
+                    کیف پول من
+                </span>
+                <span class="flex items-center gap-1 text-[10px] text-slate-400">
+                    واریز، برداشت و پرداخت سفارش
+                    <x-icon name="chevron-left" class="size-3.5" />
+                </span>
+            </a>
+            <a href="{{ route('shop.cards') }}" wire:navigate
+               class="flex w-full items-center justify-between p-4 text-right transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <span class="flex items-center gap-2.5 text-xs font-bold">
+                    <span class="grid size-9 place-items-center rounded-xl bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
+                        <x-icon name="credit-card" class="size-4.5" />
+                    </span>
+                    کارت بانکی من
+                </span>
+                <span class="flex items-center gap-1 text-[10px] text-slate-400">
+                    مقصد برداشت کیف پول
+                    <x-icon name="chevron-left" class="size-3.5" />
+                </span>
+            </a>
             <a href="{{ route('shop.support') }}" wire:navigate
                class="flex w-full items-center justify-between p-4 text-right transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <span class="flex items-center gap-2.5 text-xs font-bold">

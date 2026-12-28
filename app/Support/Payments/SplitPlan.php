@@ -104,6 +104,48 @@ final class SplitPlan
     }
 
     /**
+     * v0.70.0 — THE WALLET ALLOCATION of a (possibly mixed-paid) order —
+     * the SINGLE source of truth shared by SplitPlan::forOrder (gateway
+     * shares) AND WalletService::creditOrder (settlement snapshot), so
+     * both sides always describe the SAME money.
+     *
+     * The customer-wallet part of a mixed order (orders.wallet_paid_amount)
+     * is allocated across the per-shop shipment slices IN ORDER: each
+     * slice absorbs min(sliceTotal, remaining wallet) — sliceTotal =
+     * goodsNet + shipping (the slice's payable share; پس‌کرایه shipping
+     * rides cash and the discount is already inside goodsNet).
+     *
+     * @return array<int, array{wallet: int, online: int}> shop_id → {wallet share, online share}
+     */
+    public static function walletSlices(Order $order): array
+    {
+        $slices = OrderShipment::query()
+            ->where('order_id', $order->id)
+            ->whereNotNull('shop_id')
+            ->orderBy('id')
+            ->get();
+
+        $remaining = max(0, (int) $order->wallet_paid_amount);
+        $allocation = [];
+
+        foreach ($slices as $slice) {
+            $shopId = (int) $slice->shop_id;
+            $goodsNet = max(0, (int) $slice->items_total - (int) $slice->discount_amount);
+            $sliceTotal = $goodsNet + max(0, (int) $slice->shipping_cost);
+
+            $walletShare = min($sliceTotal, $remaining);
+            $remaining -= $walletShare;
+
+            $allocation[$shopId] = [
+                'wallet' => $walletShare,
+                'online' => max(0, $sliceTotal - $walletShare),
+            ];
+        }
+
+        return $allocation;
+    }
+
+    /**
      * Build the split plan for an order — NULL means «the standard flow»:
      * the whole amount lands in the platform merchant account and every
      * seller's share is credited to the in-app wallet after verification
@@ -119,7 +161,20 @@ final class SplitPlan
      *   payout     = max(0, goodsNet + shipping − commission)
      * These shares become the gateway's split destinations.
      *
-     * @return array{gateway: string, shares: list<array{shop_id: int, shop_name: string, seller_id: int, destination: string, amount: int, items_total: int, discount_amount: int, shipping_cost: int}>}|null
+     * v0.70.0 — MIXED PAYMENT (پرداخت ترکیبی, owner's worked example):
+     * order 5,000,000 — 2,000,000 paid from the customer wallet, 3,000,000
+     * online, 10% commission → seller receives 4,500,000 total, platform
+     * keeps 500,000. The ONLINE slice (3M) rides تسهیم: the gateway sends
+     * the seller onlineShare − FULL commission (2.5M) and the commission
+     * stays in the platform merchant account. The wallet slice (2M) never
+     * touched the gateway — it is credited to the SELLER WALLET directly
+     * by WalletService::creditOrder (internal ledger). The FULL commission
+     * is always computed on the whole goodsNet (never only the online
+     * part), and when the commission is bigger than a slice's online
+     * share, the excess is deducted from that slice's WALLET credit — the
+     * seller's total payout never exceeds goodsNet + shipping − commission.
+     *
+     * @return array{gateway: string, shares: list<array{shop_id: int, shop_name: string, seller_id: int, destination: string, amount: int, items_total: int, discount_amount: int, shipping_cost: int, wallet_share: int, online_share: int}>}|null
      */
     public static function forOrder(Order $order, string $gateway): ?array
     {
@@ -137,6 +192,7 @@ final class SplitPlan
             ->whereNotNull('shop_id')
             ->get();
 
+        $walletByShop = self::walletSlices($order);
         $plan = [];
 
         foreach ($slices as $slice) {
@@ -163,9 +219,20 @@ final class SplitPlan
             $goodsNet = max(0, (int) $slice->items_total - (int) $slice->discount_amount);
             $shipping = max(0, (int) $slice->shipping_cost);
             $commission = $goodsNet > 0 ? $seller->commissionFor($goodsNet) : 0;
-            $payout = max(0, $goodsNet + $shipping - $commission);
 
-            if ($payout <= 0) {
+            // v0.70.0 — the wallet/online split of THIS slice (0 wallet when
+            // the order was paid online in full)
+            $walletShare = (int) ($walletByShop[(int) $shop->id]['wallet'] ?? 0);
+            $onlineShare = max(0, $goodsNet + $shipping - $walletShare);
+
+            // تسهیم only carries the ONLINE money: the gateway sends the
+            // seller what remains of the online share after the FULL
+            // commission; when the commission exceeds the online share the
+            // split share clips to zero (WalletService then deducts the
+            // excess from the seller's wallet credit instead).
+            $payout = max(0, $onlineShare - $commission);
+
+            if ($payout <= 0 && $walletShare <= 0) {
                 continue; // commission swallows the whole share — nothing to split
             }
 
@@ -181,16 +248,20 @@ final class SplitPlan
                 return null;
             }
 
-            $plan[] = [
-                'shop_id' => (int) $shop->id,
-                'shop_name' => (string) $shop->name,
-                'seller_id' => (int) $seller->id,
-                'destination' => $destination,
-                'amount' => $payout,
-                'items_total' => (int) $slice->items_total,
-                'discount_amount' => (int) $slice->discount_amount,
-                'shipping_cost' => $shipping,
-            ];
+            if ($payout > 0) {
+                $plan[] = [
+                    'shop_id' => (int) $shop->id,
+                    'shop_name' => (string) $shop->name,
+                    'seller_id' => (int) $seller->id,
+                    'destination' => $destination,
+                    'amount' => $payout,
+                    'items_total' => (int) $slice->items_total,
+                    'discount_amount' => (int) $slice->discount_amount,
+                    'shipping_cost' => $shipping,
+                    'wallet_share' => $walletShare,
+                    'online_share' => $onlineShare,
+                ];
+            }
         }
 
         if ($plan === []) {

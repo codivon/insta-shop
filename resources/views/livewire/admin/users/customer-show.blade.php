@@ -164,4 +164,144 @@
             @endforelse
         </div>
     @endif
+
+    {{-- ══════════════ wallet (v0.70.0 — کیف پول مشتری) ══════════════ --}}
+    @if ($tab === 'wallet')
+        {{-- balance + card + manual adjust --}}
+        <div class="grid gap-3 lg:grid-cols-3">
+            <div class="rounded-2xl bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-500 p-5 text-white shadow-lg shadow-emerald-600/20">
+                <div class="flex items-center justify-between">
+                    <span class="flex items-center gap-2 text-[11px] font-bold opacity-90">
+                        <x-icon name="wallet" class="size-4" />
+                        موجودی کیف پول مشتری
+                    </span>
+                </div>
+                <div class="mt-3 text-2xl font-black">{{ \App\Support\Fmt::money($wallet->balance) }} <span class="text-sm font-bold opacity-80">تومان</span></div>
+                <p class="mt-3 text-[10px] font-semibold leading-5 opacity-90">
+                    واریز از درگاه، بازگشت وجه لغو سفارش و پرداخت سفارش‌ها همه در همین دفتر ثبت می‌شوند.
+                </p>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <h3 class="flex items-center gap-2 text-xs font-extrabold">
+                    <x-icon name="credit-card" class="size-4 text-sky-500" />
+                    کارت بانکی مشتری (مقصد برداشت)
+                </h3>
+                @if ($walletCard)
+                    <div class="mt-3 space-y-1.5 text-[11px] font-bold">
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">صاحب کارت</span>
+                            <span>{{ $walletCard->holder_name }}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">شماره کارت</span>
+                            <span dir="ltr">{{ $walletCard->maskedCard() }}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">بانک / شبا</span>
+                            <span class="truncate ps-2" dir="ltr">{{ $walletCard->bankName() }} — {{ $walletCard->formattedSheba() }}</span>
+                        </div>
+                    </div>
+                @else
+                    <p class="mt-3 text-[10.5px] font-bold text-amber-600 dark:text-amber-400">کارت بانکی ثبت نشده — مشتری برای برداشت باید کارت ثبت کند.</p>
+                @endif
+            </div>
+
+            {{-- manual adjustment (افزایش/کاهش دستی) --}}
+            <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <h3 class="flex items-center gap-2 text-xs font-extrabold">
+                    <x-icon name="sliders" class="size-4 text-violet-500" />
+                    ثبت تراکنش دستی (افزایش / کاهش)
+                </h3>
+                <div class="mt-3 grid grid-cols-2 gap-1.5">
+                    <button type="button" wire:click="$set('adjustDirection', 'deposit')" wire:key="adj-dep"
+                            class="rounded-xl px-2 py-2 text-[10.5px] font-extrabold transition {{ $adjustDirection === 'deposit' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300' }}">
+                        افزایش (+)
+                    </button>
+                    <button type="button" wire:click="$set('adjustDirection', 'withdraw')" wire:key="adj-wd"
+                            class="rounded-xl px-2 py-2 text-[10.5px] font-extrabold transition {{ $adjustDirection === 'withdraw' ? 'bg-rose-600 text-white shadow-md shadow-rose-600/25' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300' }}">
+                        کاهش (−)
+                    </button>
+                </div>
+                <input type="text" inputmode="numeric" wire:model="adjustAmount" placeholder="مبلغ (تومان)"
+                       class="mt-2.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-extrabold outline-none transition focus:border-violet-400 dark:border-slate-700 dark:bg-slate-800">
+                @error('adjustAmount') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                <input type="text" wire:model="adjustNote" placeholder="توضیح (اختیاری — برای مشتری نمایش داده می‌شود)" maxlength="200"
+                       class="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs outline-none transition focus:border-violet-400 dark:border-slate-700 dark:bg-slate-800">
+                <button type="button" wire:click="submitAdjust" wire:loading.attr="disabled" wire:target="submitAdjust"
+                        class="mt-2.5 w-full rounded-xl bg-violet-600 py-2.5 text-[11px] font-extrabold text-white shadow-md shadow-violet-600/25 transition hover:bg-violet-700 disabled:opacity-60">
+                    ثبت تراکنش
+                </button>
+            </div>
+        </div>
+
+        {{-- pending withdrawals queue --}}
+        @if ($pendingWithdrawals->isNotEmpty())
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm dark:border-amber-900 dark:bg-amber-950/30">
+                <h3 class="flex items-center gap-2 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                    <x-icon name="clock" class="size-4" />
+                    درخواست‌های برداشت در انتظار تأیید ({{ \App\Support\Fmt::fa($pendingWithdrawals->count()) }})
+                </h3>
+                <div class="mt-3 space-y-2">
+                    @foreach ($pendingWithdrawals as $ptx)
+                        <div wire:key="cwd-{{ $ptx->id }}" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 shadow-sm dark:bg-slate-900">
+                            <div class="min-w-0">
+                                <div class="text-[11.5px] font-extrabold">{{ \App\Support\Fmt::money($ptx->amount) }} تومان</div>
+                                <div class="mt-0.5 text-[9.5px] font-bold text-slate-400" dir="ltr">
+                                    {{ \App\Support\Banking::maskCard((string) $ptx->card_number) }} — {{ \App\Support\Banking::bankName((string) $ptx->card_number) }}
+                                </div>
+                                <div class="mt-0.5 text-[9px] text-slate-400">{{ $ptx->created_at?->locale('fa')->timezone('Asia/Tehran')->format('Y/m/d — H:i') }}</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" wire:click="approveWithdraw({{ $ptx->id }})" wire:loading.attr="disabled" wire:target="approveWithdraw({{ $ptx->id }})"
+                                        class="rounded-xl bg-emerald-600 px-4 py-2 text-[10.5px] font-extrabold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:opacity-60">
+                                    تأیید و پرداخت
+                                </button>
+                                <button type="button" wire:click="rejectWithdraw({{ $ptx->id }})" wire:loading.attr="disabled" wire:target="rejectWithdraw({{ $ptx->id }})"
+                                        class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-[10.5px] font-extrabold text-rose-600 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400">
+                                    رد (بازگشت مبلغ)
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        {{-- ledger --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h3 class="flex items-center gap-2 text-xs font-extrabold">
+                <x-icon name="list" class="size-4 text-slate-400" />
+                گردش حساب کیف پول مشتری
+            </h3>
+            <div class="mt-3 overflow-x-auto">
+                <table class="w-full min-w-[560px] text-right">
+                    <thead>
+                        <tr class="border-b border-slate-100 text-[10px] font-extrabold text-slate-400 dark:border-slate-800">
+                            <th class="pb-2">نوع</th>
+                            <th class="pb-2">مبلغ</th>
+                            <th class="pb-2">وضعیت</th>
+                            <th class="pb-2">شرح</th>
+                            <th class="pb-2">تاریخ</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-50 dark:divide-slate-800/60">
+                        @forelse ($walletTransactions as $wtx)
+                            <tr wire:key="wtx-{{ $wtx->id }}">
+                                <td class="py-2.5"><span class="rounded-full px-2 py-0.5 text-[9px] font-extrabold {{ $wtx->typeClasses() }}">{{ $wtx->typeLabel() }}</span></td>
+                                <td class="py-2.5 text-[11px] font-extrabold {{ $wtx->isSpend() ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400' }}" dir="ltr">{{ $wtx->amountLabel() }}</td>
+                                <td class="py-2.5"><span class="rounded-full px-2 py-0.5 text-[9px] font-extrabold {{ $wtx->statusClasses() }}">{{ $wtx->statusLabel() }}</span></td>
+                                <td class="max-w-[280px] truncate py-2.5 text-[10px] text-slate-500 dark:text-slate-400">{{ $wtx->description }}</td>
+                                <td class="py-2.5 text-[9.5px] text-slate-400">{{ $wtx->created_at?->locale('fa')->timezone('Asia/Tehran')->format('Y/m/d — H:i') }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="py-6 text-center text-[11px] text-slate-400">هنوز گردشی ثبت نشده است.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 </div>
