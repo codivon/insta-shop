@@ -744,16 +744,24 @@ document.addEventListener('alpine:init', () => {
        ipChatThread — ticket chat (admin / seller / customer)
 
        The page NEVER scrolls: the header and the reply composer are
-       pinned and ONLY the message list scrolls. The list always rests
-       on the newest message — on first paint (incl. after wire:navigate)
-       and after every Livewire commit of the ticket component (reply
-       sent, ticket closed/reopened…). The textarea only commits on real
-       actions (wire:model is deferred), so typing never yanks the user
-       back to the bottom.
+       pinned and ONLY the message list scrolls. The list rests on the
+       newest message — on first paint (incl. after wire:navigate) and
+       after every Livewire commit of the ticket component (reply sent,
+       ticket closed/reopened, v0.77.0 poll refresh…) — but ONLY while
+       the reader is near the bottom: a poll landing while they scrolled
+       up to re-read history must not yank them back down. It also
+       re-applies the composer auto-grow after each morph (the morph
+       strips the inline height and would otherwise collapse a grown
+       composer mid-typing on every poll). The textarea only commits on
+       real actions (wire:model is deferred), so typing never yanks the
+       user back to the bottom.
        Usage: <div x-data="ipChatThread"> … <div x-ref="msgs" …>
        ═════════════════════════════════════════════════════════════ */
     Alpine.data('ipChatThread', () => ({
+        lastCount: null,
+
         init() {
+            this.lastCount = this.msgCount();
             this.toBottom();
             // settle again once webfonts finished swapping (heights shift)
             if (document.fonts?.ready) {
@@ -761,9 +769,46 @@ document.addEventListener('alpine:init', () => {
             }
 
             // re-run after the DOM morph of every commit of THIS component
+            // (submit, close, v0.77.0 poll refresh…)
             this.$wire.$hook('commit', ({ succeed }) => {
-                succeed(() => this.toBottom());
+                succeed(() => this.afterMorph());
             });
+        },
+
+        afterMorph() {
+            this.$nextTick(() => {
+                // the morph re-applies the server's textarea (no inline height),
+                // which would collapse a grown composer mid-typing every poll —
+                // re-apply the same auto-grow the x-on:input handler does
+                const ta = this.$el.querySelector('textarea');
+
+                if (ta) {
+                    ta.style.height = 'auto';
+                    ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+                }
+
+                // v0.77.0 — stick to bottom ONLY when the reader is already
+                // resting at (or near) the bottom. A poll landing while they
+                // scrolled up to re-read history must NOT yank them down;
+                // their place is preserved and the new message waits below.
+                const el = this.$refs.msgs;
+                const nearBottom = el
+                    ? (el.scrollHeight - el.scrollTop - el.clientHeight) < 96
+                    : true;
+
+                if (nearBottom) {
+                    this.toBottom();
+                }
+
+                this.lastCount = this.msgCount();
+            });
+        },
+
+        msgCount() {
+            const el = this.$refs.msgs;
+
+            // each message row carries wire:key="msg-{id}"; the empty-state <p> doesn't
+            return el ? el.querySelectorAll('[wire\\:key]').length : 0;
         },
 
         toBottom() {

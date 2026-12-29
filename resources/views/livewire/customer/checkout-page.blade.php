@@ -74,6 +74,11 @@
                           let s = 0, p = false
                           const gw = this.$el.querySelector('input[name=gateway]:checked')
                           if (gw) this.gw = gw.value
+                          {{-- v0.77.0 — seeds are init-once; server re-renders (address pick,
+                               address save, ineligible-item removal, discount apply…) morph the
+                               data-* attrs. Re-reading them here converges Alpine with the server
+                               after EVERY commit, not just form `change` events. --}}
+                          this.total = Number(this.$el.dataset.total || this.total)
                           {{-- v0.72.0 — the wallet tick rides the same zero-roundtrip recalc as the
                                carriers: the change event bubbles here from the form, and the checkbox
                                keeps its deferred wire:model (its $wire value rides the next commit —
@@ -91,7 +96,14 @@
                   }"
                   x-on:change="recalc()"
                   x-on:discount-updated.window="discount = Number($event.detail?.amount ?? $el.dataset.discount ?? 0); recalc()"
-                  data-discount="{{ $liveDiscount[0] }}">
+                  {{-- v0.77.0 — the OTHER half of the morph-divergence fix: after every commit's
+                       morph, recalc() re-reads the real DOM/data attrs so Alpine totals agree with
+                       the server HTML again. Without it, pickAddress/saveAddress/removeIneligible
+                       commits left the wallet rows and pay-button label frozen on stale seeds
+                       (the discount flow was the only one that re-synced, via its own event). --}}
+                  x-init="$wire.$hook('commit', ({ succeed }) => succeed(() => $nextTick(() => recalc())))"
+                  data-discount="{{ $liveDiscount[0] }}"
+                  data-total="{{ $total }}">
                 {{-- ── delivery: آدرس منتخب از دفترچه (73) ── --}}
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div class="flex items-center gap-2">
@@ -422,7 +434,11 @@
 
                     {{-- ── کیف پول مالونا (v0.70.0 — W3/W4: پرداخت کامل یا ترکیبی) ── --}}
                     @if ($walletBalance > 0)
-                        <div wire:key="ck-wallet" x-show="! isBnpl" class="mt-4">
+                        {{-- v0.77.0 — the hide-state is also SERVER-rendered now: any commit-driven
+                             morph (discount/address/…) re-applied whatever the server HTML said, and
+                             a hardcoded style="display:none" froze the rows in the hidden state even
+                             with the tick still on (the BNPL fee row already used this pattern). --}}
+                        <div wire:key="ck-wallet" x-show="! isBnpl" @if (\App\Support\Payments\PaymentService::isBnplGateway($gateway)) style="display:none" @endif class="mt-4">
                             <p class="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold">
                                 <x-icon name="wallet" class="size-3.5 text-emerald-500" />
                                 کیف پول مالونا
@@ -449,13 +465,13 @@
                                     </span>
 
                                     {{-- کامل: کل مبلغ از کیف پول — درگاه لازم نیست --}}
-                                    <span x-show="walletBalance >= payable" class="mt-1 flex items-center gap-1 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                                    <span x-show="walletBalance >= payable" @if (! ($walletBalance >= $payable)) style="display:none" @endif class="mt-1 flex items-center gap-1 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
                                         <x-icon name="check" class="size-3 shrink-0" />
                                         موجودی شما کل مبلغ سفارش را پوشش می‌دهد — کل پرداخت از کیف پول انجام می‌شود و درگاه بانکی لازم نیست.
                                     </span>
 
                                     {{-- ترکیبی: از کیف پول X — آنلاین Y (مبلغ دقیق در همین صفحه) --}}
-                                    <span x-show="walletBalance < payable" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] font-bold text-slate-400 dark:text-slate-500">
+                                    <span x-show="walletBalance < payable" @if (! ($walletBalance < $payable)) style="display:none" @endif class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] font-bold text-slate-400 dark:text-slate-500">
                                         <span>موجودی کل مبلغ را پوشش نمی‌دهد — بخش اول از کیف پول و باقی‌مانده آنلاین از درگاه پرداخت می‌شود.</span>
                                     </span>
                                 </span>
@@ -637,14 +653,14 @@
                             <span class="text-sm font-extrabold text-primary-600 dark:text-primary-400" x-text="fa(payable) + ' تومان'">{{ \App\Support\Fmt::money($payable) }}</span>
                         </div>
                         {{-- پرداخت ترکیبی (v0.70.0 — W4): سهم کیف پول و مبلغ دقیق پرداخت آنلاین --}}
-                        <div x-show="walletApplied > 0" style="display:none" class="flex items-center justify-between text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400" aria-live="polite">
+                        <div x-show="walletApplied > 0" @if (! ($walletApplied > 0)) style="display:none" @endif class="flex items-center justify-between text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400" aria-live="polite">
                             <span class="flex items-center gap-1">
                                 <x-icon name="wallet" class="size-3 shrink-0" />
                                 پرداخت از کیف پول
                             </span>
                             <span class="font-extrabold" x-text="'− ' + fa(walletApplied) + ' تومان'"></span>
                         </div>
-                        <div x-show="walletApplied > 0 && onlinePayable > 0" style="display:none" class="flex items-center justify-between text-[10.5px] font-bold text-amber-600 dark:text-amber-400" aria-live="polite">
+                        <div x-show="walletApplied > 0 && onlinePayable > 0" @if (! ($walletApplied > 0 && $onlinePayable > 0)) style="display:none" @endif class="flex items-center justify-between text-[10.5px] font-bold text-amber-600 dark:text-amber-400" aria-live="polite">
                             <span class="flex items-center gap-1">
                                 <x-icon name="credit-card" class="size-3 shrink-0" />
                                 مبلغ قابل پرداخت آنلاین (از درگاه)
@@ -658,12 +674,12 @@
                             class="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-600 py-3.5 text-xs font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:bg-primary-700 active:scale-[0.98] disabled:opacity-60">
                         <span wire:loading.remove wire:target="placeOrder" class="flex items-center gap-2">
                             {{-- پرداخت کامل از کیف پول: بدون مبلغ آنلاین --}}
-                            <span x-show="walletApplied > 0 && onlinePayable <= 0" class="flex items-center gap-2">
+                            <span x-show="walletApplied > 0 && onlinePayable <= 0" @if (! ($walletApplied > 0 && $onlinePayable <= 0)) style="display:none" @endif class="flex items-center gap-2">
                                 <x-icon name="wallet" class="size-4" />
                                 پرداخت از کیف پول ({{ \App\Support\Fmt::moneyShort($payable) }} تومان)
                             </span>
                             {{-- ترکیبی/بدون کیف پول: مبلغ آنلاین دقیق --}}
-                            <span x-show="! (walletApplied > 0 && onlinePayable <= 0)" class="flex items-center gap-2">
+                            <span x-show="! (walletApplied > 0 && onlinePayable <= 0)" @if ($walletApplied > 0 && $onlinePayable <= 0) style="display:none" @endif class="flex items-center gap-2">
                                 <x-icon name="credit-card" class="size-4" />
                                 پرداخت <span x-text="fa(walletApplied > 0 ? onlinePayable : payable) + ' تومان'">{{ \App\Support\Fmt::money($payable) }}</span>
                             </span>

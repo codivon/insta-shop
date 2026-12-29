@@ -93,6 +93,79 @@ class CheckoutWalletToggleTest extends TestCase
         $this->assertSame('pending', $order->status, 'the order must ride the normal gateway hand-off');
     }
 
+    /* ── v0.77.0 — the hide-state of every wallet UI element must be
+       SERVER-rendered too. v0.72.0 made the tick reactive, but the rows kept a
+       hardcoded style="display:none" and relied on x-show to un-hide them: any
+       commit-driven morph that is NOT preceded by a form `change` event
+       (applyDiscount, pickAddress, saveAddressForm, removeIneligibleItems)
+       re-applied the hidden state while the tick was still on — the wallet rows
+       and the pay-button label froze until the next recalc. The blade now
+       renders style="display:none" only when the SERVER state says hidden, so
+       the morphed HTML and Alpine agree at morph time (the BNPL fee-row
+       pattern). These tests pin the four quadrants server-side. ── */
+
+    public function test_ticked_full_coverage_renders_the_wallet_rows_visible_server_side(): void
+    {
+        $this->toppedUpCustomer(500000);
+
+        $html = $this->normalizedHtml(fn ($t) => $t->set('useWallet', true));
+
+        // wallet-applied row visible, online-only row hidden (onlinePayable = 0)
+        $this->assertStringNotContainsString('x-show="walletApplied > 0" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="walletApplied > 0 && onlinePayable > 0" style="display:none"', $html);
+
+        // pay button: the wallet label visible, the gateway label hidden
+        $this->assertStringNotContainsString('x-show="walletApplied > 0 && onlinePayable <= 0" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="! (walletApplied > 0 && onlinePayable <= 0)" style="display:none"', $html);
+
+        // hint spans: full-coverage hint visible, partial hint hidden
+        $this->assertStringNotContainsString('x-show="walletBalance >= payable" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="walletBalance < payable" style="display:none"', $html);
+    }
+
+    public function test_ticked_partial_coverage_renders_both_split_rows_visible_server_side(): void
+    {
+        $this->toppedUpCustomer(10000);
+
+        $html = $this->normalizedHtml(fn ($t) => $t->set('useWallet', true));
+
+        // both split rows visible; pay button shows the ONLINE amount only
+        $this->assertStringNotContainsString('x-show="walletApplied > 0" style="display:none"', $html);
+        $this->assertStringNotContainsString('x-show="walletApplied > 0 && onlinePayable > 0" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="walletApplied > 0 && onlinePayable <= 0" style="display:none"', $html);
+        $this->assertStringNotContainsString('x-show="! (walletApplied > 0 && onlinePayable <= 0)" style="display:none"', $html);
+
+        // hint spans: partial hint visible, full-coverage hint hidden
+        $this->assertStringContainsString('x-show="walletBalance >= payable" style="display:none"', $html);
+        $this->assertStringNotContainsString('x-show="walletBalance < payable" style="display:none"', $html);
+    }
+
+    public function test_unticked_wallet_renders_its_rows_hidden_server_side(): void
+    {
+        $this->toppedUpCustomer(10000); // partial coverage → the tick ships OFF
+
+        $html = $this->normalizedHtml();
+
+        // the whole wallet block is visible, but every derived row is hidden
+        $this->assertStringContainsString('x-show="walletApplied > 0" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="walletApplied > 0 && onlinePayable > 0" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="walletApplied > 0 && onlinePayable <= 0" style="display:none"', $html);
+        $this->assertStringContainsString('x-show="walletBalance >= payable" style="display:none"', $html);
+        $this->assertStringNotContainsString('x-show="walletBalance < payable" style="display:none"', $html);
+    }
+
+    /** Render the checkout page (optionally after a mutation) and collapse whitespace for stable assertions. */
+    private function normalizedHtml(?\Closure $mutate = null): string
+    {
+        $testable = Livewire::test(CheckoutPage::class);
+
+        if ($mutate !== null) {
+            $mutate($testable);
+        }
+
+        return (string) preg_replace('/\s+/', ' ', $testable->html());
+    }
+
     /** One shop fixture (goods 50,000) + a zero-cost carrier + topped-up wallet. */
     private function toppedUpCustomer(int $amount): array
     {

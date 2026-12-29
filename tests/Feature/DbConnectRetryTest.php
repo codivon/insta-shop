@@ -81,7 +81,9 @@ class DbConnectRetryTest extends TestCase
 
         $connector = new RetryingMySqlConnector;
         $calls = 0;
-        $pdo = $this->createMock(PDO::class);
+        // a real in-memory PDO (not a mock): it is only a return sentinel for
+        // the closure — a PHPUnit mock without expectations raises a notice
+        $pdo = new PDO('sqlite::memory:');
 
         $result = $connector->retryingConnection(function () use (&$calls, $pdo) {
             if (++$calls < 3) {

@@ -3,7 +3,16 @@
   scroll). Header + composer are pinned; ONLY the message list
   scrolls and it always rests on the newest message (ipChatThread).
 ═════════════════════════════════════════════════════════════ --}}
-<div class="ip-fade-up flex h-full min-h-0 flex-1 flex-col" x-data="ipChatThread">
+{{-- v0.77.0 — LIVE THREAD: wire:poll visible 15s refreshes the page so a seller/
+     customer reply lands in the open thread without a manual refresh. Safe
+     against the v0.17.15 AbortError class: under Livewire v4.4.8 an incoming
+     POLL commit is the one that gets cancelled when a real user action
+     (submitReply/reopenTicket) is in flight (vendor interceptAction:
+     «type === 'poll' → action.cancel()») — the user's send is never aborted by
+     the poll, and typing rides every commit via deferred wire:model, so the
+     morph returns the exact same text. Only polls while on-screen (.visible);
+     in a hidden tab it throttles itself. --}}
+<div class="ip-fade-up flex h-full min-h-0 flex-1 flex-col" x-data="ipChatThread" wire:poll.visible.15s="$refresh">
     {{-- ───────── Compact pinned header ───────── --}}
     <div class="shrink-0 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex items-center gap-2">
