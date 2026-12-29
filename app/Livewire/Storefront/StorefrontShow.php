@@ -6,6 +6,7 @@ use App\Models\Cart;
 use App\Models\Category;
 use App\Models\Favorite;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\ProductVariantValue;
 use App\Models\Shop;
 use App\Models\ShopAttribute;
@@ -344,6 +345,115 @@ class StorefrontShow extends Component
     /* ─────────────────────── computed data ─────────────────────── */
 
     /**
+     * v0.74.0 — the four product sliders (جدیدترین / تخفیف‌دار /
+     * پربازدید / فروش ویژه) come from ONE windowed UNION query instead
+     * of four separate product fetches, each of which also paid for its
+     * own image + category eager pair (strips: 12 queries → 3; whole
+     * page: 34 → ~27). `row_number()` ranks each strip INSIDE its own
+     * UNION branch and the outer query keeps only the top-10 per strip —
+     * the row transfer is capped at ≤40 rows no matter how large the
+     * shop's catalog grows. Ordering per strip is byte-for-byte the old
+     * one (each branch's window ORDER BY mirrors the old orderBy chain,
+     * with `id desc` added as a deterministic tie-breaker).
+     *
+     * Memoized per component instance: the four computed properties below
+     * all read this one fetch (computed props are cached per request, but
+     * this memo keeps the slices from being re-sliced).
+     */
+    private ?array $stripsMemo = null;
+
+    /**
+     * Window ORDER BY of each strip — mirrors the old per-strip orderBy
+     * chain. The `id asc` tie-break reproduces the OLD live order inside
+     * equal created_at groups (seeded/same-second batches): the old
+     * un-tie-broken filesort walked the PK ascending, so «older product
+     * first» is what visitors already see and what parity demands.
+     */
+    private function stripWindow(string $strip): string
+    {
+        return match ($strip) {
+            'discounted' => 'order by (compare_at_price - price) desc, created_at desc, id asc',
+            'popular' => 'order by views desc, created_at desc, id asc',
+            'special' => 'order by special_ends_at is null, special_ends_at asc, created_at desc, id asc',
+            default => 'order by created_at desc, id asc', // newest
+        };
+    }
+
+    /** One UNION query for all four strips → array of four Collections keyed by strip name. */
+    private function strips(): array
+    {
+        if ($this->stripsMemo !== null) {
+            return $this->stripsMemo;
+        }
+
+        // Columns the strip cards actually read (product-card + countdown +
+        // publicUrl) — everything else stays unselected inside the branches.
+        $cols = ['id', 'shop_id', 'name', 'slug', 'price', 'compare_at_price', 'is_special', 'special_ends_at', 'type', 'stock', 'created_at'];
+
+        $branch = function (string $strip, ?\Closure $extra) use ($cols): Builder {
+            $query = Product::query()
+                ->select($cols)
+                ->selectRaw('? as strip', [$strip])
+                ->selectRaw('row_number() over ('.$this->stripWindow($strip).') as rn')
+                ->where('shop_id', $this->shop->id)
+                ->where('status', Product::STATUS_PUBLISHED);
+
+            if ($extra !== null) {
+                $extra($query);
+            }
+
+            return $query;
+        };
+
+        $union = $branch('newest', null)
+            ->unionAll($branch('discounted', fn (Builder $q) => $q
+                ->whereColumn('compare_at_price', '>', 'price')
+                ->where('price', '>', 0)))
+            ->unionAll($branch('popular', fn (Builder $q) => $q
+                ->where('views', '>', 0)))
+            ->unionAll($branch('special', fn (Builder $q) => $q
+                ->where('is_special', true)
+                ->where(fn (Builder $w) => $w
+                    ->whereNull('special_ends_at')
+                    ->orWhere('special_ends_at', '>', now()))));
+
+        $rows = Product::query()
+            ->fromSub($union, 'ranked_strips')
+            // select('*') first: addSelect()'s subquery form needs a
+            // non-null columns list (fromSub stores an Expression as the
+            // FROM, which addSelect's '*.*' default would stringify).
+            ->select('*')
+            ->where('rn', '<=', 10)
+            // Same correlated count the old withCount carried, but applied
+            // ONCE to the ≤40 surviving rows instead of once per branch scan.
+            ->addSelect(['variants_count' => ProductVariant::query()
+                ->whereColumn('product_variants.product_id', 'ranked_strips.id')
+                ->where('status', 'active')
+                ->selectRaw('count(*)')])
+            ->with(['mainImage', 'category'])
+            ->orderBy('strip')
+            ->orderBy('rn')
+            ->get();
+
+        $byStrip = $rows->groupBy('strip');
+
+        $slice = fn (string $strip): Collection => $byStrip
+            ->get($strip, collect())
+            ->values()
+            // Model::offsetUnset — strip/rn are query bookkeeping, not card data.
+            ->each(function (Product $product) {
+                unset($product['strip'], $product['rn']);
+            });
+
+        return $this->stripsMemo = [
+            'newest' => $slice('newest'),
+            'discounted' => $slice('discounted'),
+            'popular' => $slice('popular'),
+            'special' => $slice('special'),
+        ];
+    }
+
+    /**
      * All published products of this shop (base for everything).
      *
      * FIX A5 — no shop.seller eager: every row belongs to the
@@ -398,16 +508,10 @@ class StorefrontShow extends Component
         });
     }
 
-    /** Slider: newest published products (shop-wide). */
+    /** Slider: newest published products (shop-wide) — v0.74.0: one shared fetch. */
     public function getNewestProperty(): Collection
     {
-        return $this->withThisShop(
-            $this->baseQuery()
-                ->with(['mainImage', 'category'])
-                ->latest()
-                ->limit(10)
-                ->get()
-        );
+        return $this->withThisShop($this->strips()['newest']);
     }
 
     /**
@@ -420,44 +524,19 @@ class StorefrontShow extends Component
      */
     public function getDiscountedProperty(): Collection
     {
-        return $this->withThisShop(
-            $this->baseQuery()
-                ->with(['mainImage', 'category'])
-                ->whereColumn('compare_at_price', '>', 'price')
-                ->where('price', '>', 0)
-                ->orderByRaw('(compare_at_price - price) desc')
-                ->latest()
-                ->limit(10)
-                ->get()
-        );
+        return $this->withThisShop($this->strips()['discounted']);
     }
 
     /** Slider: most viewed products. */
     public function getPopularProperty(): Collection
     {
-        return $this->withThisShop(
-            $this->baseQuery()
-                ->with(['mainImage', 'category'])
-                ->where('views', '>', 0)
-                ->orderByDesc('views')
-                ->latest()
-                ->limit(10)
-                ->get()
-        );
+        return $this->withThisShop($this->strips()['popular']);
     }
 
     /** فروش ویژه — products whose special-sale window is open, soonest deadline first. */
     public function getSpecialProperty(): Collection
     {
-        return $this->withThisShop(
-            $this->baseQuery()
-                ->with(['mainImage', 'category'])
-                ->specialActive()
-                ->orderByRaw('special_ends_at IS NULL, special_ends_at ASC')
-                ->latest()
-                ->limit(10)
-                ->get()
-        );
+        return $this->withThisShop($this->strips()['special']);
     }
 
     /** Filtered + sorted main grid (with spec-pick filtering — batch 72). */

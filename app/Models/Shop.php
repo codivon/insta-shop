@@ -85,12 +85,20 @@ class Shop extends Model
      */
     public function usedCategories(): Builder
     {
+        // v0.74.0 — ONLY_FULL_GROUP_BY-safe. Laravel's strict connection
+        // mode sets ONLY_FULL_GROUP_BY on EVERY app connection and MariaDB
+        // (unlike MySQL 5.7+) has NO primary-key functional-dependency
+        // detection, so «SELECT categories.* GROUP BY categories.id» was
+        // error 1055 → the whole storefront page 500'd on MariaDB hosts
+        // (production MySQL tolerated it silently). Every real consumer
+        // reads id/name (+ sort for ordering) only; the two admin
+        // computed props that fetched full models never render them.
         return Category::query()
             ->join('products', 'products.category_id', '=', 'categories.id')
             ->where('products.shop_id', $this->id)
             ->where('products.status', Product::STATUS_PUBLISHED)
-            ->groupBy('categories.id')
-            ->selectRaw('categories.*, count(products.id) as shop_products_count')
+            ->groupBy('categories.id', 'categories.name', 'categories.sort')
+            ->selectRaw('categories.id, categories.name, categories.sort, count(products.id) as shop_products_count')
             ->orderBy('categories.sort')
             ->orderBy('categories.id');
     }
