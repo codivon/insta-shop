@@ -181,7 +181,9 @@ class CustomerWalletDepositService
                 'type' => CustomerWalletTransaction::TYPE_DEPOSIT,
                 'amount' => (int) $fresh->amount,
                 'status' => CustomerWalletTransaction::STATUS_DONE,
-                'description' => 'واریز به کیف پول از درگاه ('.$fresh->gateway.') — کد رهگیری '.mb_substr($reference, 0, 60),
+                // v0.76.0 — Persian gateway label, never the raw slug
+                'description' => 'واریز به کیف پول از طریق '.(PaymentService::GATEWAYS[$fresh->gateway] ?? $fresh->gateway)
+                    .' — کد رهگیری '.mb_substr($reference, 0, 60),
             ]);
 
             $fresh->forceFill([

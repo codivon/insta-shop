@@ -373,6 +373,27 @@
                     </p>
                 </div>
 
+                {{-- تسهیم bank-leg box (v0.76.0) — this row is the gateway's
+                     DIRECT payment to the seller's bank destination; it never
+                     joins the wallet balance and must say so explicitly --}}
+                @if ($txDetail->isSplit())
+                    <div class="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-[11px] leading-5 dark:border-sky-900 dark:bg-sky-950/25">
+                        <p class="flex items-center gap-1.5 font-extrabold text-sky-700 dark:text-sky-300">
+                            <x-icon name="card" class="size-4 shrink-0" />
+                            تسهیم مستقیم به حساب بانکی
+                        </p>
+                        @if ($this->txSettlementDestination($txDetail))
+                            <div class="mt-1.5 flex items-center justify-between gap-3">
+                                <span class="shrink-0 font-bold text-slate-400">مقصد واریز</span>
+                                <span dir="ltr" class="font-black">{{ $this->txSettlementDestination($txDetail) }}</span>
+                            </div>
+                        @endif
+                        <p class="mt-1.5 font-semibold text-slate-500 dark:text-slate-400">
+                            این مبلغ مستقیماً از درگاه پرداخت به حساب بانکی فروشگاه واریز شده است و به موجودی کیف پول اضافه نمی‌شود.
+                        </p>
+                    </div>
+                @endif
+
                 {{-- deposit breakdown — the order's settlement snapshot
                      (orders.commissions, written by WalletService::creditOrder)
                      reconciles exactly: کالا − کمیسیون + ارسال = واریز.
@@ -406,8 +427,22 @@
                             </span>
                             <span class="font-black text-amber-600 dark:text-amber-400">{{ \App\Support\Fmt::fa($txDetail->commission) }} تومان</span>
                         </div>
+                        @if ($this->txWalletShare($txDetail) !== null)
+                            {{-- v0.76.0 — mixed payment composition (پرداخت ترکیبی): which part
+                                 came from the customer wallet and which part the gateway split --}}
+                            <div class="flex items-center justify-between text-[11px]">
+                                <span class="font-bold text-slate-400">سهم کیف‌پولی مشتری — به کیف پول شما</span>
+                                <span class="font-black text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::fa($this->txWalletShare($txDetail)) }} تومان</span>
+                            </div>
+                            @if ($this->txOnlineSplit($txDetail) > 0)
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-bold text-slate-400">سهم آنلاین — تسهیم به حساب بانکی</span>
+                                    <span class="font-black text-sky-600 dark:text-sky-400">{{ \App\Support\Fmt::fa($this->txOnlineSplit($txDetail)) }} تومان</span>
+                                </div>
+                            @endif
+                        @endif
                         <div class="flex items-center justify-between border-t border-dashed border-slate-200 pt-1.5 text-[11px] dark:border-slate-700">
-                            <span class="font-bold text-slate-400">سهم خالص فروشگاه شما</span>
+                            <span class="font-bold text-slate-400">{{ $this->txWalletShare($txDetail) !== null ? 'بخش واریزشده به کیف پول' : 'سهم خالص فروشگاه شما' }}</span>
                             <span class="font-black text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::fa($txDetail->amount) }} تومان</span>
                         </div>
                     </div>

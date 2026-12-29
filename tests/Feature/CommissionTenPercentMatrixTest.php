@@ -2,19 +2,23 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Customer\CheckoutPage;
 use App\Models\BankCard;
+use App\Models\Carrier;
 use App\Models\CustomerWallet;
 use App\Models\CustomerWalletTransaction;
 use App\Models\Order;
 use App\Models\Setting;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Support\Banking;
 use App\Support\Payments\PaymentService;
 use App\Support\Payments\SplitPlan;
 use App\Support\Wallet\CustomerWalletService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\CreatesCheckoutFixtures;
 use Tests\TestCase;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 
 /**
  * THE OWNER'S ACCEPTANCE MATRIX (this session's directive):
@@ -145,7 +149,7 @@ class CommissionTenPercentMatrixTest extends TestCase
     /** A zero-cost carrier per shop (CheckoutPage auto-picks the first one). */
     protected function giveZeroCarrier(object $shop): void
     {
-        \App\Models\Carrier::create([
+        Carrier::create([
             'shop_id' => $shop->id,
             'title' => 'حامل تستی',
             'is_active' => true,
@@ -156,7 +160,7 @@ class CommissionTenPercentMatrixTest extends TestCase
     /** Drive the REAL checkout page (the user journey) with the wallet tick. */
     protected function checkoutWithWallet(bool $useWallet = true): object
     {
-        return \Livewire\Livewire::test(\App\Livewire\Customer\CheckoutPage::class)
+        return Livewire::test(CheckoutPage::class)
             ->set('receiver_name', 'مشتری تستی')
             ->set('delivery_phone', '09123456789')
             ->set('delivery_address', 'تهران، خیابان تست، پلاک ۱۲')
@@ -244,8 +248,8 @@ class CommissionTenPercentMatrixTest extends TestCase
         $b = $this->createTenPercentShop(['price' => 40000]);
 
         // per-shop carriers with REAL costs — checkout auto-picks them
-        \App\Models\Carrier::create(['shop_id' => $a['shop']->id, 'title' => 'حامل الف', 'is_active' => true, 'base_price' => 12000]);
-        \App\Models\Carrier::create(['shop_id' => $b['shop']->id, 'title' => 'حامل ب', 'is_active' => true, 'base_price' => 8000]);
+        Carrier::create(['shop_id' => $a['shop']->id, 'title' => 'حامل الف', 'is_active' => true, 'base_price' => 12000]);
+        Carrier::create(['shop_id' => $b['shop']->id, 'title' => 'حامل ب', 'is_active' => true, 'base_price' => 8000]);
 
         $customer = $this->createCustomerFixture();
         $this->fillCart($customer, $a['product'], 1);   // 80000
@@ -315,8 +319,8 @@ class CommissionTenPercentMatrixTest extends TestCase
         $a = $this->createTenPercentShop(['price' => 60000]);
         $b = $this->createTenPercentShop(['price' => 60000]);
 
-        \App\Models\Carrier::create(['shop_id' => $a['shop']->id, 'title' => 'حامل الف', 'is_active' => true, 'base_price' => 6000]);
-        \App\Models\Carrier::create(['shop_id' => $b['shop']->id, 'title' => 'حامل ب', 'is_active' => true, 'base_price' => 4000]);
+        Carrier::create(['shop_id' => $a['shop']->id, 'title' => 'حامل الف', 'is_active' => true, 'base_price' => 6000]);
+        Carrier::create(['shop_id' => $b['shop']->id, 'title' => 'حامل ب', 'is_active' => true, 'base_price' => 4000]);
 
         $customer = $this->createCustomerFixture();
         $this->fillCart($customer, $a['product'], 1);
@@ -405,7 +409,25 @@ class CommissionTenPercentMatrixTest extends TestCase
 
         $this->assertTrue($wa === null || (int) $wa->balance === 0, 'no wallet deposit on the pure split path');
         $this->assertTrue($wb === null || (int) $wb->balance === 0);
-        $this->assertSame(0, WalletTransaction::query()->where('order_id', $order->id)->count());
+
+        /*
+         * v0.76.0 — owner request «هر جدول تراکنش بانکی یا کیف پول باید
+         * توضیحات کامل داشته باشند»: the تسهیم bank leg now leaves ONE
+         * TYPE_SPLIT receipt row per seller — the full breakdown + gateway +
+         * destination — while the wallet balances stay untouched (asserted
+         * above). Before this change the pure split path left NO row at all.
+         */
+        $splitRows = WalletTransaction::query()->where('order_id', $order->id)->get();
+        $this->assertSame(2, $splitRows->count(), 'one تسهیم receipt per seller');
+        $this->assertSame(['split', 'split'], $splitRows->pluck('type')->all());
+        $this->assertSame([105000, 59000], $splitRows->sortBy(fn ($r) => (int) $r->amount === 105000 ? 0 : 1)->pluck('amount')->map(fn ($a) => (int) $a)->all());
+
+        $splitRowA = $splitRows->firstWhere('amount', 105000);
+        $this->assertStringContainsString('تسهیم مستقیم', (string) $splitRowA->description);
+        $this->assertStringContainsString('وارد موجودی کیف پول نمی‌شود', (string) $splitRowA->description);
+        $this->assertStringContainsString(Banking::shebaTail($shebaA), (string) $splitRowA->description);
+        $this->assertStringContainsString('ارسال', (string) $splitRowA->description);
+        $this->assertTrue(mb_strlen((string) $splitRowA->description) <= 255, 'description fits the column');
 
         // the settlement snapshot still records everything (settlement=sheba)
         $rowA = $this->snapshotRow($order, $a['shop']->id);
@@ -481,10 +503,21 @@ class CommissionTenPercentMatrixTest extends TestCase
         $this->assertSame(200000, (int) $wa->balance, 'seller A got the wallet part internally');
         $this->assertTrue($wb === null || (int) $wb->balance === 0, 'seller B was fully settled by تسهیم');
 
-        $txA = WalletTransaction::query()->where('order_id', $order->id)->where('wallet_id', $wa->id)->first();
+        $txA = WalletTransaction::query()->where('order_id', $order->id)
+            ->where('wallet_id', $wa->id)
+            // v0.76.0 — the wallet also holds the تسهیم bank-leg receipt; the deposit row is the one asserted here
+            ->where('type', WalletTransaction::TYPE_DEPOSIT)
+            ->first();
         $this->assertNotNull($txA);
         $this->assertSame(200000, (int) $txA->amount);
         $this->assertStringContainsString('کیف‌پولی مشتری', (string) $txA->description);
+
+        // v0.76.0 — seller A also sees the تسهیم bank-leg receipt (70000 to the sheba)
+        $splitA = WalletTransaction::query()->where('order_id', $order->id)
+            ->where('wallet_id', $wa->id)->where('type', WalletTransaction::TYPE_SPLIT)->first();
+        $this->assertNotNull($splitA);
+        $this->assertSame(70000, (int) $splitA->amount);
+        $this->assertStringContainsString('سهم آنلاین از سفارش', (string) $splitA->description);
 
         // snapshot: both sides of the money recorded per shop
         $rowA = $this->snapshotRow($order, $a['shop']->id);

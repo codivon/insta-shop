@@ -143,13 +143,15 @@
             <span class="text-[10.5px] font-bold text-slate-400">{{ \App\Support\Fmt::fa($shops->count()) }} فروشگاه</span>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[720px] text-right text-xs">
+            <table class="w-full min-w-[860px] text-right text-xs">
                 <thead>
                     <tr class="border-b border-slate-100 bg-slate-50/60 text-[10.5px] text-slate-400 dark:border-slate-800 dark:bg-slate-800/40">
                         <th class="px-5 py-3 font-semibold">فروشگاه</th>
                         <th class="px-3 py-3 font-semibold">سفارش‌ها</th>
                         <th class="px-3 py-3 font-semibold">مبالغ مشمول</th>
                         <th class="px-3 py-3 font-semibold">کمیسیون</th>
+                        <th class="px-3 py-3 font-semibold">به کارت (تسهیم)</th>
+                        <th class="px-3 py-3 font-semibold">به کیف پول</th>
                         <th class="px-5 py-3 font-semibold">سهم فروشنده</th>
                     </tr>
                 </thead>
@@ -160,11 +162,13 @@
                             <td class="px-3 py-3.5">{{ \App\Support\Fmt::fa($shop->orders) }}</td>
                             <td class="px-3 py-3.5">{{ \App\Support\Fmt::money($shop->goods) }}</td>
                             <td class="px-3 py-3.5 font-bold text-primary-600 dark:text-primary-400">{{ \App\Support\Fmt::money($shop->commission) }}</td>
-                            <td class="px-5 py-3.5 font-extrabold text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::money($shop->payout) }}</td>
+                            <td class="px-3 py-3.5 font-bold text-sky-600 dark:text-sky-400">{{ \App\Support\Fmt::money($shop->bank) }}</td>
+                            <td class="px-3 py-3.5 font-bold text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::money($shop->wallet) }}</td>
+                            <td class="px-5 py-3.5 font-extrabold">{{ \App\Support\Fmt::money($shop->payout) }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-5 py-12 text-center">
+                            <td colspan="7" class="px-5 py-12 text-center">
                                 <span class="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-300 dark:bg-slate-800 dark:text-slate-600">
                                     <x-icon name="store" class="size-6" />
                                 </span>

@@ -217,6 +217,8 @@
                         <option value="all">همه</option>
                         <option value="deposit">واریز فروش</option>
                         <option value="withdrawal">برداشت</option>
+                        <option value="split">تسهیم به کارت</option>
+                        <option value="bnpl">تسویه اقساطی</option>
                     </select>
                 </label>
                 <label class="block">

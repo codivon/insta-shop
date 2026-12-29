@@ -432,6 +432,63 @@ class WalletPage extends Component
         return (bool) ($this->txCommissionSlice($tx)['commission_capped'] ?? false);
     }
 
+    /* ── v0.76.0 — «توضیحات کامل» modal helpers (owner request) ───────────
+     * Mixed (کیف پول + آنلاین) and تسهیم settlements surface their payment
+     * composition in the details modal — straight from the order's
+     * settlement snapshot, never back-computed. */
+
+    /** The slice's customer-wallet share (null = legacy row or no wallet share). */
+    public function txWalletShare(WalletTransaction $tx): ?int
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        return $slice === null || ! array_key_exists('wallet_paid_share', $slice)
+            ? null
+            : max(0, (int) $slice['wallet_paid_share']);
+    }
+
+    /** The slice's تسهیم bank-leg amount (null = not a split settlement). */
+    public function txOnlineSplit(WalletTransaction $tx): ?int
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        if ($slice === null || ($slice['settlement'] ?? '') !== 'sheba') {
+            return null;
+        }
+
+        return max(0, (int) ($slice['online_split_amount'] ?? $slice['payout'] ?? 0));
+    }
+
+    /** The slice's TOTAL net payout (goods + shipping − commission) — null without a snapshot. */
+    public function txNetPayout(WalletTransaction $tx): ?int
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        return $slice === null ? null : max(0, (int) ($slice['payout'] ?? 0));
+    }
+
+    /** Masked تسهیم destination of the shop's slice («شبا IR…1234» / PayPing identity) — null when absent. */
+    public function txSettlementDestination(WalletTransaction $tx): ?string
+    {
+        $slice = $this->txCommissionSlice($tx);
+
+        if ($slice === null || ($slice['settlement'] ?? '') !== 'sheba') {
+            return null;
+        }
+
+        $destination = trim((string) ($slice['sheba'] ?? ''));
+
+        if ($destination === '') {
+            return null;
+        }
+
+        $gateway = (string) ($tx->order?->gateway ?? '');
+
+        return $gateway === 'payping'
+            ? 'هویت پی‌پینگ '.substr($destination, 0, 4).'***'.substr($destination, -3)
+            : 'شبا IR…'.Banking::shebaTail($destination);
+    }
+
     /* ───────────────────────── data ───────────────────────── */
 
     protected function wallet(): Wallet

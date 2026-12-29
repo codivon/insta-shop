@@ -20,6 +20,13 @@ class WalletTransaction extends Model
 
     public const TYPE_BNPL = 'bnpl'; // v0.30.0 — تسویهٔ ماهانهٔ سفارش اقساطی (دیجی‌پی/اسنپ‌پی/ترب‌پی)
 
+    /* v0.76.0 — سهم تسهیم‌شده: the ONLINE share of a تسهیم order that the
+     * gateway sent DIRECTLY to the seller's bank destination. It never
+     * enters the wallet balance — the row is the BANK-SIDE receipt so
+     * sellers and admins see both legs (card + wallet) of every paid
+     * order in the transaction tables (owner request). */
+    public const TYPE_SPLIT = 'split';
+
     public const STATUS_DONE = 'done';
 
     public const STATUS_PENDING = 'pending';
@@ -54,6 +61,12 @@ class WalletTransaction extends Model
         return $this->type === self::TYPE_WITHDRAWAL;
     }
 
+    /** Whether this row is the تسهیم bank-leg receipt (money straight to the seller's card). */
+    public function isSplit(): bool
+    {
+        return $this->type === self::TYPE_SPLIT;
+    }
+
     /** Whether this row SPENDS wallet money (withdrawals + plan/bump purchases). */
     public function isSpend(): bool
     {
@@ -68,6 +81,7 @@ class WalletTransaction extends Model
             self::TYPE_PLAN => 'خرید اشتراک',
             self::TYPE_BUMP => 'خرید نردبان',
             self::TYPE_BNPL => 'تسویه اقساطی',
+            self::TYPE_SPLIT => 'تسهیم به کارت',
             default => 'درخواست برداشت',
         };
     }
@@ -91,10 +105,10 @@ class WalletTransaction extends Model
         };
     }
 
-    /** Formatted amount with a leading sign for deposits. */
+    /** Formatted amount with a leading sign for incoming rows (deposits + تسهیم receipts). */
     public function amountLabel(): string
     {
-        return ($this->isDeposit() ? '+' : '−').Fmt::money($this->amount);
+        return ($this->isDeposit() || $this->isSplit() ? '+' : '−').Fmt::money($this->amount);
     }
 
     /** Chip classes of the transaction type. */
@@ -104,6 +118,7 @@ class WalletTransaction extends Model
             self::TYPE_DEPOSIT => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
             self::TYPE_PLAN => 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300',
             self::TYPE_BUMP => 'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
+            self::TYPE_SPLIT => 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
             default => 'bg-slate-100 text-slate-700 dark:bg-slate-950/60 dark:text-slate-300',
         };
     }

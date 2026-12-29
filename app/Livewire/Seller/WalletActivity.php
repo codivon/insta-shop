@@ -189,8 +189,10 @@ class WalletActivity extends Component
         $txQuery = WalletTransaction::query()->where('wallet_id', $wallet->id);
 
         // all-time stats — the ledger date filter does NOT touch them
+        // v0.76.0 — «مجموع درآمد» includes the تسهیم bank-leg receipts: that
+        // money IS the seller's income even though it never joined the balance
         $stats = [
-            'income' => (int) (clone $txQuery)->where('type', WalletTransaction::TYPE_DEPOSIT)->sum('amount'),
+            'income' => (int) (clone $txQuery)->whereIn('type', [WalletTransaction::TYPE_DEPOSIT, WalletTransaction::TYPE_SPLIT])->sum('amount'),
             'withdrawn' => (int) (clone $txQuery)->where('type', WalletTransaction::TYPE_WITHDRAWAL)->where('status', WalletTransaction::STATUS_DONE)->sum('amount'),
             'pending' => $this->pendingWithdrawals($wallet->id),
         ];
@@ -434,8 +436,13 @@ class WalletActivity extends Component
                         continue;
                     }
 
-                    if ($row->type === WalletTransaction::TYPE_DEPOSIT) {
+                    if ($row->type === WalletTransaction::TYPE_DEPOSIT || $row->type === WalletTransaction::TYPE_SPLIT) {
+                        // v0.76.0 — تسهیم bank-leg receipts are income too (same definition as the stats card)
                         $buckets[$key]['deposit'] = ($buckets[$key]['deposit'] ?? 0) + (int) $row->value;
+                    } elseif ($row->type === WalletTransaction::TYPE_BNPL) {
+                        // v0.76.0 FIX — a BNPL settlement is a delayed DEPOSIT,
+                        // it never was a withdrawal (the old else-branch counted it)
+                        continue;
                     } else {
                         // pending + done withdrawals (non-rejected): money actually leaving the wallet
                         $buckets[$key]['withdrawal'] = ($buckets[$key]['withdrawal'] ?? 0) + (int) $row->value_ok;

@@ -11,6 +11,7 @@ use App\Models\WalletTransaction;
 use App\Support\Banking;
 use App\Support\Fmt;
 use App\Support\Payments\BnplSettlements;
+use App\Support\Payments\PaymentService;
 use App\Support\Payments\SplitPlan;
 use App\Support\SellerNotifier;
 use App\Support\Sms\SmsTemplates;
@@ -180,22 +181,37 @@ final class WalletService
                     /*
                      * تسهیم WITHOUT any wallet share (pure online split — the
                      * v0.27.0 path): the share left the gateway directly for
-                     * the seller's bank destination — no wallet entry, only
-                     * the explicit notification.
+                     * the seller's bank destination.
+                     *
+                     * v0.76.0 — owner request «هر جدول تراکنش بانکی یا کیف پول
+                     * باید توضیحات کامل داشته باشند»: the bank leg now leaves
+                     * a TYPE_SPLIT ledger row — the full breakdown + gateway
+                     * + destination — so the seller's transaction table shows
+                     * the money that never touched the wallet. Balance is
+                     * NOT incremented (it is a bank receipt, not wallet cash).
                      */
                     $gateway = self::splitGateway($order);
                     $destinationRaw = $seller !== null ? SplitPlan::sellerDestination($gateway, $seller) : null;
+                    $destination = self::destinationClause($destinationRaw, $gateway);
+                    $commissionCarried = max(0, min($commission, $onlineShare));
 
-                    $destination = $destinationRaw !== null && $destinationRaw !== ''
-                        ? ($gateway === 'payping' ? $destinationRaw : Banking::formatSheba($destinationRaw))
-                        : 'حساب تسهیم شما در درگاه';
+                    self::recordSplitLeg(
+                        $order,
+                        Wallet::ensureForSeller($sellerId),
+                        $onlineSplitAmount,
+                        $commissionCarried,
+                        'سهم فروش از سفارش #'.self::orderCode($order)
+                            .' — '.self::goodsClause((int) $slice->items_total, (int) $slice->discount_amount, $shipping)
+                            .self::commissionClause($commission, $commissionType, $commissionValue, $commissionCapped)
+                            .' — تسهیم مستقیم از طریق '.self::gatewayLabelOf($gateway).' به '.$destination.' واریز شد — این مبلغ وارد موجودی کیف پول نمی‌شود',
+                    );
 
                     SellerNotifier::notify(
                         $sellerId,
                         'wallet.deposit',
                         'واریز مستقیم به حساب شما 💳 '.Fmt::money($onlineSplitAmount),
                         self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped)
-                            .' — مستقیماً از درگاه پرداخت به '.$destination.' واریز شد.',
+                            .' — مستقیماً از درگاه پرداخت به '.($destinationRaw !== null && $destinationRaw !== '' ? ($gateway === 'payping' ? $destinationRaw : Banking::formatSheba($destinationRaw)) : 'حساب تسهیم شما در درگاه').' واریز شد.',
                         route('seller.orders'),
                         'wallet',
                     );
@@ -218,6 +234,7 @@ final class WalletService
                 $exists = WalletTransaction::query()
                     ->where('wallet_id', $wallet->id)
                     ->where('order_id', $order->id)
+                    ->where('type', WalletTransaction::TYPE_DEPOSIT)
                     ->exists();
 
                 if ($exists) {
@@ -226,9 +243,25 @@ final class WalletService
 
                 $wallet->increment('balance', $sellerWalletCredit);
 
-                $mixedDescription = 'سهم کیف‌پولی مشتری از سفارش #'.self::orderCode($order)
-                    .' — سهم پرداخت با کیف پول مشتری: '.Fmt::money($walletShare)
-                    .'، سهم آنلاین (تسهیم به شبا): '.Fmt::money($onlineSplitAmount);
+                $gateway = self::splitGateway($order);
+                $destinationRaw = $seller !== null ? SplitPlan::sellerDestination($gateway, $seller) : null;
+                $destination = self::destinationClause($destinationRaw, $gateway);
+
+                /*
+                 * v0.76.0 — the FULL payment composition in the description:
+                 * which part came from the customer wallet (this row), which
+                 * part the gateway split to the seller's bank destination,
+                 * and through which gateway — so the seller never has to
+                 * guess how the order was settled.
+                 */
+                $mixedDescription = 'سهم فروش از سفارش #'.self::orderCode($order)
+                    .' — پرداخت ترکیبی: سهم کیف‌پولی مشتری '.Fmt::money($walletShare)
+                    .($sellerWalletCredit === $walletShare
+                        ? ' به کیف پول شما واریز شد'
+                        : ' به کیف پول شما واریز شد (پس از کسر مازاد کمیسیون: '.Fmt::money(max(0, $walletShare - $sellerWalletCredit)).')')
+                    .($onlineSplitAmount > 0
+                        ? '؛ سهم آنلاین پس از کسر کمیسیون، '.Fmt::money($onlineSplitAmount).' به '.$destination.' از طریق '.self::gatewayLabelOf($gateway).' واریز شد'
+                        : '؛ کمیسیون، کل سهم آنلاین این سفارش را پوشش داد');
 
                 WalletTransaction::query()->create([
                     'wallet_id' => $wallet->id,
@@ -237,8 +270,20 @@ final class WalletService
                     'commission' => max(0, $commission - max(0, $onlineShare - $commission)),
                     'status' => WalletTransaction::STATUS_DONE,
                     'order_id' => $order->id,
-                    'description' => $mixedDescription,
+                    'description' => mb_substr($mixedDescription, 0, 255),
                 ]);
+
+                if ($onlineSplitAmount > 0) {
+                    self::recordSplitLeg(
+                        $order,
+                        $wallet,
+                        $onlineSplitAmount,
+                        max(0, min($commission, $onlineShare)),
+                        'سهم آنلاین از سفارش #'.self::orderCode($order)
+                            .' — '.self::goodsClause((int) $slice->items_total, (int) $slice->discount_amount, $shipping)
+                            .' — تسهیم پس از کسر کمیسیون '.Fmt::money(max(0, min($commission, $onlineShare))).' از طریق '.self::gatewayLabelOf($gateway).' به '.$destination.' واریز شد — این مبلغ وارد موجودی کیف پول نمی‌شود',
+                    );
+                }
 
                 SellerNotifier::notify(
                     $sellerId,
@@ -257,6 +302,7 @@ final class WalletService
             $exists = WalletTransaction::query()
                 ->where('wallet_id', $wallet->id)
                 ->where('order_id', $order->id)
+                ->where('type', WalletTransaction::TYPE_DEPOSIT)
                 ->exists();
 
             if ($exists) {
@@ -265,8 +311,14 @@ final class WalletService
 
             $wallet->increment('balance', $sellerWalletCredit);
 
+            /*
+             * v0.76.0 — the deposit description now also states HOW the
+             * order was paid: full-online through which gateway, or the
+             * mixed wallet+online composition — alongside the classic
+             * goods/discount/shipping/commission breakdown.
+             */
             $depositText = self::depositDescription($order, (int) $slice->items_total, (int) $slice->discount_amount, $shipping, $commission, $commissionType, $commissionValue, $commissionCapped)
-                .($walletPaid > 0 && $walletShare > 0 ? ' — بخشی از پرداخت این سفارش با کیف پول مشتری انجام شد' : '');
+                .self::walletPathComposition($order, $walletShare, $onlineShare);
 
             WalletTransaction::query()->create([
                 'wallet_id' => $wallet->id,
@@ -275,7 +327,7 @@ final class WalletService
                 'commission' => $commission,
                 'status' => WalletTransaction::STATUS_DONE,
                 'order_id' => $order->id,
-                'description' => $depositText,
+                'description' => mb_substr($depositText, 0, 255),
             ]);
 
             // seller notification: «واریز به کیف پول»
@@ -323,21 +375,119 @@ final class WalletService
      */
     private static function depositDescription(Order $order, int $itemsTotal, int $discount, int $shipping, int $commission, string $type, int $value, bool $commissionCapped = false): string
     {
-        $code = self::orderCode($order);
-        $base = 'سهم فروش از سفارش #'.$code.' — کالا: '.Fmt::money($itemsTotal)
+        return 'سهم فروش از سفارش #'.self::orderCode($order)
+            .' — '.self::goodsClause($itemsTotal, $discount, $shipping)
+            .self::commissionClause($commission, $type, $value, $commissionCapped);
+    }
+
+    /* ───── v0.76.0 — «توضیحات کامل» building blocks (owner request) ─────
+     * Every wallet/bank transaction row carries a self-contained Persian
+     * explanation: WHAT the money is, HOW the order was paid (wallet vs
+     * online, through which gateway), WHERE the تسهیم share landed and
+     * WHY the commission looks the way it does — so sellers and admins
+     * never have to reconstruct the settlement by hand. */
+
+    /** «کالا: X − تخفیف: D + ارسال: S» — the goods breakdown clause. */
+    private static function goodsClause(int $itemsTotal, int $discount, int $shipping): string
+    {
+        return 'کالا: '.Fmt::money($itemsTotal)
             .' − تخفیف: '.Fmt::money($discount)
             .' + ارسال: '.Fmt::money($shipping);
+    }
 
+    /** The commission clause — zero, percent or fixed, + the ceiling note. */
+    private static function commissionClause(int $commission, string $type, int $value, bool $commissionCapped): string
+    {
         if ($commission <= 0) {
-            return $base.' — بدون کمیسیون'.($commissionCapped ? ' — سقف کمیسیون اعمال شد' : '');
+            return ' — بدون کمیسیون'.($commissionCapped ? ' — سقف کمیسیون اعمال شد' : '');
         }
 
         $label = $type === 'fixed'
             ? 'مبلغ ثابت '.Fmt::money($value)
             : Fmt::toFa($value).'٪';
 
-        return $base.' — کمیسیون ('.$label.'): '.Fmt::money($commission).' کسر شد'
+        return ' — کمیسیون ('.$label.'): '.Fmt::money($commission).' کسر شد'
             .($commissionCapped ? ' — سقف کمیسیون اعمال شد' : '');
+    }
+
+    /** Persian label of a gateway key (the raw key as a last resort). */
+    private static function gatewayLabelOf(string $gateway): string
+    {
+        return PaymentService::GATEWAYS[$gateway] ?? $gateway;
+    }
+
+    /**
+     * Masked split-destination clause for descriptions — «شبا IR…۱۲۳۴»
+     * for sheba gateways, «هویت پی‌پینگ 0912***789» for PayPing identities.
+     */
+    private static function destinationClause(?string $destination, string $gateway): string
+    {
+        $destination = trim((string) $destination);
+
+        if ($destination === '') {
+            return 'حساب تسهیم شما در درگاه';
+        }
+
+        if ($gateway === 'payping') {
+            return 'هویت پی‌پینگ '.substr($destination, 0, 4).'***'.substr($destination, -3);
+        }
+
+        return 'شبا IR…'.Banking::shebaTail($destination);
+    }
+
+    /**
+     * The payment-composition clause of a WALLET-PATH deposit (non-split
+     * orders): full-online vs the mixed wallet+online composition, always
+     * naming the gateway the online part came through.
+     */
+    private static function walletPathComposition(Order $order, int $walletShare, int $onlineShare): string
+    {
+        $gateway = self::gatewayLabelOf(self::splitGateway($order));
+
+        if ($walletShare <= 0) {
+            return ' — پرداخت آنلاین کامل از طریق '.$gateway.'؛ سهم خالص به کیف پول واریز شد';
+        }
+
+        return ' — پرداخت ترکیبی: '.Fmt::money($walletShare).' از کیف پول مشتری + '
+            .Fmt::money($onlineShare).' آنلاین از طریق '.$gateway
+            .'؛ سهم خالص به کیف پول واریز شد';
+    }
+
+    /**
+     * v0.76.0 — THE BANK-LEG LEDGER ROW: on a تسهیم order the seller's
+     * online share never enters the platform — the gateway sends it
+     * straight to the seller's bank destination. Until now that money
+     * left NO trace in the transaction tables (only a notification). The
+     * TYPE_SPLIT row is that trace: amount = the split share, commission =
+     * the cut the online leg carried, description = the full breakdown
+     * + gateway + destination + the explicit note that it never joins the
+     * wallet balance. Idempotent per (wallet, order, type).
+     */
+    private static function recordSplitLeg(Order $order, Wallet $wallet, int $amount, int $commissionCarried, string $description): void
+    {
+        if ($amount <= 0) {
+            return;
+        }
+
+        $exists = WalletTransaction::query()
+            ->where('wallet_id', $wallet->id)
+            ->where('order_id', $order->id)
+            ->where('type', WalletTransaction::TYPE_SPLIT)
+            ->exists();
+
+        if ($exists) {
+            return; // idempotent — a retried finalize never double-records
+        }
+
+        WalletTransaction::query()->create([
+            'wallet_id' => $wallet->id,
+            'type' => WalletTransaction::TYPE_SPLIT,
+            'amount' => $amount,
+            'commission' => $commissionCarried,
+            'status' => WalletTransaction::STATUS_DONE,
+            'order_id' => $order->id,
+            'description' => mb_substr($description, 0, 255),
+        ]);
     }
 
     /**
@@ -396,7 +546,7 @@ final class WalletService
             ->update([
                 'status' => WalletTransaction::STATUS_DONE,
                 'admin_note' => $adminNote !== '' && $adminNote !== null ? trim($adminNote) : null,
-                'description' => 'برداشت تأییدشده — '.($tx->card_number ? 'کارت '.Banking::maskCard($tx->card_number) : (string) $tx->sheba),
+                'description' => 'برداشت تأییدشده — '.Fmt::money($tx->amount).' به '.($tx->card_number ? 'کارت '.Banking::maskCard($tx->card_number) : (string) $tx->sheba).' واریز شد',
             ]);
 
         if ($claimed === 0) {

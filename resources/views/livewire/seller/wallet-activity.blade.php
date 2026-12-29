@@ -175,10 +175,12 @@
                     class="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-right shadow-sm transition hover:border-primary-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-primary-800">
                 <span class="grid size-10 shrink-0 place-items-center rounded-xl {{ $tx->isDeposit()
                         ? 'bg-emerald-50 text-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-400'
-                        : ($tx->type === 'plan'
-                            ? 'bg-violet-50 text-violet-500 dark:bg-violet-950/50 dark:text-violet-400'
-                            : 'bg-amber-50 text-amber-500 dark:bg-amber-950/50 dark:text-amber-400') }}">
-                    <x-icon name="{{ $tx->isDeposit() ? 'arrow-down-left' : ($tx->type === 'plan' ? 'crown' : 'arrow-up-right') }}" class="size-4.5" />
+                        : ($tx->isSplit()
+                            ? 'bg-sky-50 text-sky-500 dark:bg-sky-950/50 dark:text-sky-400'
+                            : ($tx->type === 'plan'
+                                ? 'bg-violet-50 text-violet-500 dark:bg-violet-950/50 dark:text-violet-400'
+                                : 'bg-amber-50 text-amber-500 dark:bg-amber-950/50 dark:text-amber-400')) }}">
+                    <x-icon name="{{ $tx->isDeposit() ? 'arrow-down-left' : ($tx->isSplit() ? 'card' : ($tx->type === 'plan' ? 'crown' : 'arrow-up-right')) }}" class="size-4.5" />
                 </span>
 
                 <div class="min-w-0 flex-1">
@@ -196,13 +198,19 @@
                             · سفارش #{{ \App\Support\Fmt::fa($tx->order->id) }}
                         @endif
                     </div>
+                    @if ($tx->description)
+                        {{-- v0.76.0 — «توضیحات کامل» در خودِ ردیف: ترکیب پرداخت (کیف پول/آنلاین/تسهیم) + مقصد — متن کامل در مودال جزئیات --}}
+                        <div class="mt-0.5 truncate text-[9px] font-semibold {{ $tx->isSplit() ? 'text-sky-400/90' : 'text-slate-400' }}">
+                            {{ \Illuminate\Support\Str::limit($tx->description, 72) }}
+                        </div>
+                    @endif
                 </div>
 
                 <div class="shrink-0 text-left">
-                    <div class="text-[11.5px] font-black {{ $tx->isDeposit() ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}" dir="ltr">
+                    <div class="text-[11.5px] font-black {{ $tx->isDeposit() ? 'text-emerald-600 dark:text-emerald-400' : ($tx->isSplit() ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400') }}" dir="ltr">
                         {{ $tx->amountLabel() }}
                     </div>
-                    @if ($tx->isDeposit() && $tx->commission > 0)
+                    @if (($tx->isDeposit() || $tx->isSplit()) && $tx->commission > 0)
                         <div class="text-[8.5px] font-bold text-amber-500/90">کمیسیون: {{ \App\Support\Fmt::money($tx->commission) }}</div>
                     @endif
                 </div>

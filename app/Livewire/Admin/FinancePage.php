@@ -40,7 +40,7 @@ class FinancePage extends Component
     /* ── ledger filters ── */
     public string $search = '';
 
-    public string $typeFilter = 'all'; // all | deposit | withdrawal
+    public string $typeFilter = 'all'; // all | deposit | withdrawal | split | bnpl
 
     public string $statusFilter = 'all'; // all | done | pending | rejected
 

@@ -707,7 +707,8 @@ class Order extends Model
              * customer wallet (idempotent — one refund row per order).
              */
             if ($fresh->wallet_paid_amount > 0) {
-                CustomerWalletService::refundOrder($fresh, 'بازگشت وجه سفارش #'.WalletService::orderCode($fresh).' — پرداخت آنلاین ناموفق بود');
+                CustomerWalletService::refundOrder($fresh, 'بازگشت وجه سفارش #'.WalletService::orderCode($fresh)
+                    .' — پرداخت آنلاین ناموفق بود؛ '.Fmt::money((int) $fresh->wallet_paid_amount).' به کیف پول شما بازگشت');
             }
 
             return true;
@@ -1053,7 +1054,8 @@ class Order extends Model
                             'commission' => 0,
                             'status' => WalletTransaction::STATUS_DONE,
                             'order_id' => $this->id,
-                            'description' => 'لغو سهم فروشگاه از سفارش #'.WalletService::orderCode($this).' — بازگشت وجه به مشتری',
+                            'description' => 'لغو سهم فروشگاه «'.($shop->name ?? '—').'» از سفارش #'.WalletService::orderCode($this)
+                                .' — بازگشت '.Fmt::money($payBack).' به مشتری',
                         ]);
                     }
                 }

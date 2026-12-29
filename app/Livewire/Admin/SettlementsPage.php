@@ -90,15 +90,31 @@ class SettlementsPage extends Component
             ->get(['id', 'commissions', 'paid_at']);
 
         return $orders->flatMap(function ($order) {
-            return collect($order->commissions ?? [])->map(fn (array $row) => (object) [
-                'order_id' => (int) $order->id,
-                'paid_at' => $order->paid_at,
-                'shop_id' => (int) ($row['shop_id'] ?? 0),
-                'shop_name' => (string) ($row['shop_name'] ?? '—'),
-                'items_total' => (int) ($row['items_total'] ?? 0),
-                'commission' => (int) ($row['commission_amount'] ?? 0),
-                'payout' => (int) ($row['payout'] ?? 0),
-            ]);
+            return collect($order->commissions ?? [])->map(function (array $row) use ($order) {
+                /*
+                 * v0.76.0 — HOW the money moved per settlement (owner request):
+                 *   settlement=sheba → the bank leg (تسهیم) got the online share
+                 *     (online_split_amount on mixed rows; the whole payout on
+                 *     pure-split rows) and the rest went to the seller wallet;
+                 *   no settlement key → classic wallet-path deposit.
+                 */
+                $payout = (int) ($row['payout'] ?? 0);
+                $bank = ($row['settlement'] ?? '') === 'sheba'
+                    ? min($payout, (int) ($row['online_split_amount'] ?? $payout))
+                    : 0;
+
+                return (object) [
+                    'order_id' => (int) $order->id,
+                    'paid_at' => $order->paid_at,
+                    'shop_id' => (int) ($row['shop_id'] ?? 0),
+                    'shop_name' => (string) ($row['shop_name'] ?? '—'),
+                    'items_total' => (int) ($row['items_total'] ?? 0),
+                    'commission' => (int) ($row['commission_amount'] ?? 0),
+                    'payout' => $payout,
+                    'bank_amount' => $bank,
+                    'wallet_amount' => max(0, $payout - $bank),
+                ];
+            });
         })->when($this->shopId > 0, fn ($c) => $c->filter(fn ($r) => $r->shop_id === $this->shopId))->values();
     }
 
@@ -170,6 +186,10 @@ class SettlementsPage extends Component
                 'goods' => (int) $group->sum('items_total'),
                 'commission' => (int) $group->sum('commission'),
                 'payout' => (int) $group->sum('payout'),
+                // v0.76.0 — the two settlement legs per shop: تسهیم to the
+                // bank destination vs the in-app wallet credit
+                'bank' => (int) $group->sum('bank_amount'),
+                'wallet' => (int) $group->sum('wallet_amount'),
             ])
             ->sortByDesc('payout')
             ->values();
@@ -189,10 +209,10 @@ class SettlementsPage extends Component
         return response()->streamDownload(function () use ($shops) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['shop', 'orders', 'goods', 'commission', 'payout']);
+            fputcsv($out, ['shop', 'orders', 'goods', 'commission', 'payout', 'to_card_split', 'to_wallet']);
 
             foreach ($shops as $s) {
-                fputcsv($out, Csv::row([$s->shop_name, $s->orders, $s->goods, $s->commission, $s->payout]));
+                fputcsv($out, Csv::row([$s->shop_name, $s->orders, $s->goods, $s->commission, $s->payout, $s->bank, $s->wallet]));
             }
 
             fclose($out);

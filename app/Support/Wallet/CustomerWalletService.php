@@ -7,8 +7,10 @@ use App\Models\CustomerBankCard;
 use App\Models\CustomerWallet;
 use App\Models\CustomerWalletTransaction;
 use App\Models\Order;
+use App\Models\Shop;
 use App\Support\Banking;
 use App\Support\Fmt;
+use App\Support\Payments\PaymentService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -63,6 +65,17 @@ final class CustomerWalletService
 
         $fresh->decrement('balance', $debit);
 
+        /*
+         * v0.76.0 — the FULL payment composition in the description: how
+         * much left the wallet, whether that matched the request, and how
+         * the REST of the order is being paid (online through which
+         * gateway) — mirrors the seller-side composition clauses so both
+         * ledgers tell the same story (owner request).
+         */
+        $gateway = (string) ($order->gateway ?? '');
+        $gatewayLabel = PaymentService::GATEWAYS[$gateway] ?? $gateway;
+        $onlineRemainder = max(0, (int) $order->total_amount - $debit);
+
         CustomerWalletTransaction::query()->create([
             'customer_wallet_id' => $fresh->id,
             'customer_id' => $customer->id,
@@ -70,8 +83,12 @@ final class CustomerWalletService
             'amount' => $debit,
             'status' => CustomerWalletTransaction::STATUS_DONE,
             'order_id' => $order->id,
-            'description' => 'پرداخت سفارش #'.WalletService::orderCode($order)
-                .($debit < $amount ? ' — بخشی از مبلغ سفارش از کیف پول پرداخت شد' : ''),
+            'description' => mb_substr('پرداخت سفارش #'.WalletService::orderCode($order)
+                .' — '.Fmt::money($debit).' از کیف پول پرداخت شد'
+                .($debit < $amount ? ' (تقاضای اولیه: '.Fmt::money($amount).')' : '')
+                .($onlineRemainder > 0
+                    ? '؛ مابقی '.Fmt::money($onlineRemainder).' آنلاین از طریق '.$gatewayLabel
+                    : '؛ کل مبلغ سفارش از کیف پول پرداخت شد'), 0, 255),
         ]);
 
         return $debit;
@@ -146,6 +163,8 @@ final class CustomerWalletService
 
         $wallet->increment('balance', $amount);
 
+        $shopName = (string) (Shop::query()->find($shopId)?->name ?? 'فروشگاه');
+
         CustomerWalletTransaction::query()->create([
             'customer_wallet_id' => $wallet->id,
             'customer_id' => $order->customer_id,
@@ -154,7 +173,8 @@ final class CustomerWalletService
             'status' => CustomerWalletTransaction::STATUS_DONE,
             'order_id' => $order->id,
             'meta' => ['shop_id' => $shopId],
-            'description' => 'بازگشت وجه لغو سهم فروشگاه از سفارش #'.WalletService::orderCode($order),
+            'description' => 'بازگشت وجه لغو سهم «'.$shopName.'» از سفارش #'.WalletService::orderCode($order)
+                .' — کل مبلغ این سهم به کیف پول شما بازگشت',
         ]);
     }
 
@@ -205,7 +225,7 @@ final class CustomerWalletService
             ->update([
                 'status' => CustomerWalletTransaction::STATUS_DONE,
                 'admin_note' => $adminNote !== '' && $adminNote !== null ? trim($adminNote) : null,
-                'description' => 'برداشت تأییدشده — کارت '.Banking::maskCard((string) $tx->card_number),
+                'description' => 'برداشت تأییدشده — '.Fmt::money($tx->amount).' به کارت '.Banking::maskCard((string) $tx->card_number).' واریز شد',
             ]);
 
         return $claimed > 0;
