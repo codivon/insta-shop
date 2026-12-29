@@ -5,12 +5,8 @@ namespace App\Livewire\Admin;
 use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Models\ActivityLog;
 use App\Models\Banner;
-use App\Models\Customer;
 use App\Models\Order;
-use App\Models\Product;
-use App\Models\Seller;
 use App\Models\SellerSubscription;
-use App\Models\Shop;
 use App\Models\Story;
 use App\Models\StoryView;
 use App\Support\Fmt;
@@ -18,6 +14,7 @@ use App\Support\SchemaReady;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -33,22 +30,28 @@ class Dashboard extends Component
     protected static string $permission = 'admin.dashboard';
 
     // ── Computed stats ───────────────────────────────────────────────
-    // Every aggregate below goes through Cache::remember with a 60s TTL —
-    // the dashboard re-runs these GROUP BY queries on every render and on
-    // slow shared hosting they were the biggest page-load cost (N9).
+    // Every aggregate below goes through ONE batched cache entry with a 60s
+    // TTL — the dashboard re-runs these GROUP BY queries on every render and
+    // on slow shared hosting they were the biggest page-load cost (N9).
     private const STATS_TTL = 60;
 
-    // v2: JSON-ONLY payloads. config/cache.php ships «serializable_classes =>
-    // false» (gadget-chain hardening), so any OBJECT read back from cache
-    // unserializes to __PHP_Incomplete_Class — the chart Collection crashed
-    // every dashboard load with «Return value must be of type ...Collection,
-    // __PHP_Incomplete_Class returned». Strings survive the round-trip
-    // untouched; the new key namespace also orphans any poisoned old entry.
-    private function cached(string $key, callable $compute): mixed
+    // v4: ONE BATCHED cache key. v3 cached each stat under its own key —
+    // with CACHE_STORE=database (shared-hosting default) a warm dashboard
+    // still cost ~13 `select * from cache` round trips per render (measured
+    // 21 queries total on MariaDB, 13 of them cache reads). All stats now
+    // live in a single JSON blob: one cache read when warm, one write when
+    // cold. Same JSON-ONLY discipline as v2 (config/cache.php ships
+    // «serializable_classes => false», so objects must never enter cache —
+    // every payload below is a plain array).
+    private ?array $statsMemo = null;
+
+    private function stats(): array
     {
-        // v3: chart payloads gained the «short» day label — bumping the
-        // namespace orphans v2 entries that would render without it.
-        $cacheKey = 'admin.dash.v3.'.$key;
+        if ($this->statsMemo !== null) {
+            return $this->statsMemo;
+        }
+
+        $cacheKey = 'admin.dash.v4.all';
 
         try {
             $hit = Cache::get($cacheKey);
@@ -60,200 +63,188 @@ class Dashboard extends Component
                     $decoded = null; // corrupted payload → recompute below
                 }
 
-                if (is_array($decoded)) {
-                    return $decoded;
+                if (is_array($decoded) && array_key_exists('sellers', $decoded)) {
+                    return $this->statsMemo = $decoded;
                 }
             }
 
-            $fresh = $compute();
+            $fresh = $this->computeStats();
 
             Cache::put($cacheKey, json_encode($fresh, JSON_UNESCAPED_UNICODE), self::STATS_TTL);
 
-            return $fresh;
+            return $this->statsMemo = $fresh;
         } catch (\Throwable) {
-            return $compute(); // cache store unavailable → compute directly
+            return $this->statsMemo = $this->computeStats(); // cache store unavailable
         }
     }
 
-    public function getSellersProperty(): array
+    /** Cold path: every dashboard aggregate, re-aligned into one array. */
+    private function computeStats(): array
     {
-        return $this->cached('sellers', function (): array {
-            $byStatus = Seller::query()
-                ->selectRaw('status, count(*) as total')
-                ->groupBy('status')
-                ->pluck('total', 'status');
+        $hist = $this->statusHistograms();
 
-            return [
-                'total' => (int) $byStatus->sum(),
-                'pending' => (int) ($byStatus['pending'] ?? 0),
-                'approved' => (int) ($byStatus['approved'] ?? 0),
-            ];
-        });
+        return [
+            'sellers' => $this->histogramCell($hist['sellers'] ?? [], ['pending', 'approved']),
+            'customers' => $this->histogramCell($hist['customers'] ?? [], ['blocked']),
+            'shops' => $this->histogramCell($hist['shops'] ?? [], ['active']),
+            'products' => $this->histogramCell($hist['products'] ?? [], ['published', 'draft']),
+            'orderStats' => $this->computeOrderStats($hist['orders'] ?? []),
+            'chart' => $this->computeChart(),
+            'storyChart' => $this->computeStoryChart(),
+            'storyStats' => $this->computeStoryStats(),
+            'revenue' => $this->computeRevenue(),
+            'revenueChart' => $this->computeRevenueChart(),
+            'banners' => (int) Banner::query()->where('is_active', true)->count(),
+        ];
     }
 
-    public function getCustomersProperty(): array
+    /** One cell of the combined status histogram (per table). */
+    private function histogramCell(array $byStatus, array $needed): array
     {
-        return $this->cached('customers', function (): array {
-            $byStatus = Customer::query()
-                ->selectRaw('status, count(*) as total')
-                ->groupBy('status')
-                ->pluck('total', 'status');
+        $cell = ['total' => array_sum(array_map(fn ($v) => (int) ($v['total'] ?? 0), $byStatus))];
 
-            return [
-                'total' => (int) $byStatus->sum(),
-                'blocked' => (int) ($byStatus['blocked'] ?? 0),
-            ];
-        });
+        foreach ($needed as $status) {
+            $cell[$status] = (int) ($byStatus[$status]['total'] ?? 0);
+        }
+
+        return $cell;
     }
 
-    public function getShopsProperty(): array
+    /** All five «status → count» histograms in ONE UNION ALL query.
+     *  Plain DB::table (stdClass rows) — no model hydration, and the same
+     *  column shape on every branch keeps MySQL, MariaDB and SQLite happy.
+     *  The orders branch also carries per-status amount sums so the
+     *  «paid amount» KPI needs no extra query. */
+    private function statusHistograms(): array
     {
-        return $this->cached('shops', function (): array {
-            $byStatus = Shop::query()
-                ->selectRaw('status, count(*) as total')
-                ->groupBy('status')
-                ->pluck('total', 'status');
+        $union = DB::table('sellers')
+            ->selectRaw("'sellers' as k, status, count(*) as total, 0 as amount")
+            ->groupBy('status')
+            ->unionAll(DB::table('customers')
+                ->selectRaw("'customers' as k, status, count(*) as total, 0 as amount")
+                ->groupBy('status'))
+            ->unionAll(DB::table('shops')
+                ->selectRaw("'shops' as k, status, count(*) as total, 0 as amount")
+                ->groupBy('status'))
+            ->unionAll(DB::table('products')
+                ->selectRaw("'products' as k, status, count(*) as total, 0 as amount")
+                ->groupBy('status'))
+            ->unionAll(DB::table('orders')
+                ->selectRaw("'orders' as k, status, count(*) as total, coalesce(sum(total_amount),0) as amount")
+                ->groupBy('status'));
 
-            return [
-                'total' => (int) $byStatus->sum(),
-                'active' => (int) ($byStatus['active'] ?? 0),
-            ];
-        });
+        $out = [];
+
+        foreach ($union->get() as $row) {
+            $out[$row->k][$row->status] = ['total' => (int) $row->total, 'amount' => (int) $row->amount];
+        }
+
+        return $out;
     }
 
-    public function getProductsProperty(): array
+    private function computeOrderStats(array $orders): array
     {
-        return $this->cached('products', function (): array {
-            $byStatus = Product::query()
-                ->selectRaw('status, count(*) as total')
-                ->groupBy('status')
-                ->pluck('total', 'status');
+        // Per-status totals (and the paid amount) already come from the
+        // five-table UNION histogram — only «today» needs its own query.
+        $today = DB::table('orders')
+            ->whereDate('created_at', Carbon::today())
+            ->selectRaw('count(*) as total, coalesce(sum(case when status = ? then total_amount else 0 end),0) as paid_amount', ['paid'])
+            ->first();
 
-            return [
-                'total' => (int) $byStatus->sum(),
-                'published' => (int) ($byStatus['published'] ?? 0),
-                'draft' => (int) ($byStatus['draft'] ?? 0),
-            ];
-        });
-    }
-
-    public function getOrderStatsProperty(): array
-    {
-        return $this->cached('orderStats', function (): array {
-            $byStatus = Order::query()
-                ->selectRaw('status, count(*) as total, coalesce(sum(total_amount),0) as amount')
-                ->groupBy('status')
-                ->get()
-                ->keyBy('status');
-
-            $paidAmount = (int) ($byStatus['paid']->amount ?? 0);
-
-            $today = Order::query()
-                ->whereDate('created_at', Carbon::today())
-                ->selectRaw('count(*) as total, coalesce(sum(case when status = ? then total_amount else 0 end),0) as paid_amount', ['paid'])
-                ->first();
-
-            return [
-                'total' => (int) $byStatus->sum('total'),
-                'paid' => (int) ($byStatus['paid']->total ?? 0),
-                'pending' => (int) ($byStatus['pending']->total ?? 0),
-                'paidAmount' => $paidAmount,
-                'todayCount' => (int) ($today->total ?? 0),
-                'todayPaid' => (int) ($today->paid_amount ?? 0),
-            ];
-        });
+        return [
+            'total' => array_sum(array_map(fn ($v) => $v['total'], $orders)),
+            'paid' => (int) ($orders['paid']['total'] ?? 0),
+            'pending' => (int) ($orders['pending']['total'] ?? 0),
+            'paidAmount' => (int) ($orders['paid']['amount'] ?? 0),
+            'todayCount' => (int) ($today->total ?? 0),
+            'todayPaid' => (int) ($today->paid_amount ?? 0),
+        ];
     }
 
     /** Orders per day for the last 7 days (count + paid amount).
-     *  Computes a PLAIN ARRAY (JSON-cache friendly) and wraps it in a
-     *  Collection so the view keeps its ->sum()/->max() API. */
-    public function getChartProperty(): Collection
+     *  PLAIN ARRAY (JSON-cache friendly) — the computed property wraps it
+     *  in a Collection so the view keeps its ->sum()/->max() API. */
+    private function computeChart(): array
     {
-        return collect($this->cached('chart', function (): array {
-            $from = Carbon::today()->subDays(6);
+        $from = Carbon::today()->subDays(6);
 
-            $rows = Order::query()
-                ->whereBetween('created_at', [$from->copy()->startOfDay(), Carbon::today()->endOfDay()])
-                ->selectRaw("date(created_at) as day, count(*) as orders,
-                    coalesce(sum(case when status = 'paid' then total_amount else 0 end),0) as amount")
-                ->groupBy('day')
-                ->get()
-                ->keyBy(fn ($row) => (string) $row->day);
+        $rows = Order::query()
+            ->whereBetween('created_at', [$from->copy()->startOfDay(), Carbon::today()->endOfDay()])
+            ->selectRaw("date(created_at) as day, count(*) as orders,
+                coalesce(sum(case when status = 'paid' then total_amount else 0 end),0) as amount")
+            ->groupBy('day')
+            ->get()
+            ->keyBy(fn ($row) => (string) $row->day);
 
-            $out = [];
+        $out = [];
 
-            for ($i = 0; $i < 7; $i++) {
-                $day = $from->copy()->addDays($i);
-                $key = $day->toDateString();
-                $row = $rows[$key] ?? null;
-                $dayName = $day->locale('fa')->dayName;
+        for ($i = 0; $i < 7; $i++) {
+            $day = $from->copy()->addDays($i);
+            $key = $day->toDateString();
+            $row = $rows[$key] ?? null;
+            $dayName = $day->locale('fa')->dayName;
 
-                $out[] = [
-                    'label' => $dayName,
-                    // Single letter («چ») for narrow mobile columns — full
-                    // weekday names can't shrink below ~45px each and were
-                    // blowing the chart outside its card on phones.
-                    'short' => mb_substr($dayName, 0, 1),
-                    'orders' => (int) ($row->orders ?? 0),
-                    'amount' => (int) ($row->amount ?? 0),
-                    'today' => $i === 6,
-                ];
-            }
-
-            return $out;
-        }));
-    }
-
-    /** Story views per day for the last 14 days (from story_views records).
-     *  Same JSON-cache discipline as the orders chart above. */
-    public function getStoryChartProperty(): Collection
-    {
-        return collect($this->cached('storyChart', function (): array {
-            if (! SchemaReady::check('story_views')) {
-                return [];
-            }
-            $from = Carbon::today()->subDays(13);
-
-            $rows = StoryView::query()
-                ->whereBetween('created_at', [$from->copy()->startOfDay(), Carbon::today()->endOfDay()])
-                ->selectRaw('date(created_at) as day, count(*) as views')
-                ->groupBy('day')
-                ->get()
-                ->keyBy(fn ($row) => (string) $row->day);
-
-            $out = [];
-
-            for ($i = 0; $i < 14; $i++) {
-                $day = $from->copy()->addDays($i);
-                $key = $day->toDateString();
-                $row = $rows[$key] ?? null;
-                $dayName = $day->locale('fa')->dayName;
-
-                $out[] = [
-                    'label' => $dayName,
-                    // Mobile-friendly single letter — see orders chart above.
-                    'short' => mb_substr($dayName, 0, 1),
-                    'views' => (int) ($row->views ?? 0),
-                    'today' => $i === 13,
-                ];
-            }
-
-            return $out;
-        }));
-    }
-
-    public function getStoryStatsProperty(): array
-    {
-        return $this->cached('storyStats', function (): array {
-            if (! SchemaReady::check('stories')) {
-                return ['running' => 0, 'views' => 0];
-            }
-
-            return [
-                'running' => Story::query()->where('status', Story::STATUS_APPROVED)->running()->count(),
-                'views' => (int) Story::query()->sum('views'),
+            $out[] = [
+                'label' => $dayName,
+                // Single letter («چ») for narrow mobile columns — full
+                // weekday names can't shrink below ~45px each and were
+                // blowing the chart outside its card on phones.
+                'short' => mb_substr($dayName, 0, 1),
+                'orders' => (int) ($row->orders ?? 0),
+                'amount' => (int) ($row->amount ?? 0),
+                'today' => $i === 6,
             ];
-        });
+        }
+
+        return $out;
+    }
+
+    /** Story views per day for the last 14 days (from story_views records). */
+    private function computeStoryChart(): array
+    {
+        if (! SchemaReady::check('story_views')) {
+            return [];
+        }
+
+        $from = Carbon::today()->subDays(13);
+
+        $rows = StoryView::query()
+            ->whereBetween('created_at', [$from->copy()->startOfDay(), Carbon::today()->endOfDay()])
+            ->selectRaw('date(created_at) as day, count(*) as views')
+            ->groupBy('day')
+            ->get()
+            ->keyBy(fn ($row) => (string) $row->day);
+
+        $out = [];
+
+        for ($i = 0; $i < 14; $i++) {
+            $day = $from->copy()->addDays($i);
+            $key = $day->toDateString();
+            $row = $rows[$key] ?? null;
+            $dayName = $day->locale('fa')->dayName;
+
+            $out[] = [
+                'label' => $dayName,
+                // Mobile-friendly single letter — see orders chart above.
+                'short' => mb_substr($dayName, 0, 1),
+                'views' => (int) ($row->views ?? 0),
+                'today' => $i === 13,
+            ];
+        }
+
+        return $out;
+    }
+
+    private function computeStoryStats(): array
+    {
+        if (! SchemaReady::check('stories')) {
+            return ['running' => 0, 'views' => 0];
+        }
+
+        return [
+            'running' => Story::query()->where('status', Story::STATUS_APPROVED)->running()->count(),
+            'views' => (int) Story::query()->sum('views'),
+        ];
     }
 
     /* ───────── v0.23.0 — درآمد پلتفرم (اعداد + نمودار) ───────── */
@@ -263,91 +254,140 @@ class Dashboard extends Component
      * subscription sales. All-time for the hero number, last 30 days for
      * the trend hint. Plain array → JSON-cache friendly.
      */
-    public function getRevenueProperty(): array
+    private function computeRevenue(): array
     {
-        return $this->cached('revenue', function (): array {
-            $commission = Order::query()
-                ->where('status', 'paid')
-                ->whereNotNull('commissions')
-                ->get(['commissions'])
-                ->sum(fn ($order) => (int) collect($order->commissions ?? [])->sum('commission_amount'));
+        $commission = Order::query()
+            ->where('status', 'paid')
+            ->whereNotNull('commissions')
+            ->get(['commissions'])
+            ->sum(fn ($order) => (int) collect($order->commissions ?? [])->sum('commission_amount'));
 
-            $subscription = (int) SellerSubscription::query()->where('price_paid', '>', 0)->sum('price_paid');
+        $subscription = (int) SellerSubscription::query()->where('price_paid', '>', 0)->sum('price_paid');
 
-            $from30 = Carbon::today()->subDays(29)->startOfDay();
+        $from30 = Carbon::today()->subDays(29)->startOfDay();
 
-            $commission30 = Order::query()
-                ->where('status', 'paid')
-                ->whereNotNull('commissions')
-                ->whereBetween('paid_at', [$from30, now()])
-                ->get(['commissions'])
-                ->sum(fn ($order) => (int) collect($order->commissions ?? [])->sum('commission_amount'));
+        $commission30 = Order::query()
+            ->where('status', 'paid')
+            ->whereNotNull('commissions')
+            ->whereBetween('paid_at', [$from30, now()])
+            ->get(['commissions'])
+            ->sum(fn ($order) => (int) collect($order->commissions ?? [])->sum('commission_amount'));
 
-            $subscription30 = (int) SellerSubscription::query()
-                ->where('price_paid', '>', 0)
-                ->whereBetween('created_at', [$from30, now()])
-                ->sum('price_paid');
+        $subscription30 = (int) SellerSubscription::query()
+            ->where('price_paid', '>', 0)
+            ->whereBetween('created_at', [$from30, now()])
+            ->sum('price_paid');
 
-            return [
-                'total' => (int) $commission + $subscription,
-                'commission' => (int) $commission,
-                'subscription' => $subscription,
-                'total30' => (int) $commission30 + $subscription30,
-            ];
-        });
+        return [
+            'total' => (int) $commission + $subscription,
+            'commission' => (int) $commission,
+            'subscription' => $subscription,
+            'total30' => (int) $commission30 + $subscription30,
+        ];
     }
 
-    /** 14-day STACKED revenue chart (commission + subscription), cached like the other charts. */
+    /** 14-day STACKED revenue chart (commission + subscription). */
+    private function computeRevenueChart(): array
+    {
+        $from = Carbon::today()->subDays(13);
+        $window = [$from->copy()->startOfDay(), now()];
+
+        $commissionByDay = Order::query()
+            ->where('status', 'paid')
+            ->whereNotNull('commissions')
+            ->whereBetween('paid_at', $window)
+            ->get(['paid_at', 'commissions'])
+            ->groupBy(fn ($order) => $order->paid_at?->format('Y-m-d'))
+            ->map(fn ($dayOrders) => (int) $dayOrders
+                ->flatMap(fn ($order) => collect($order->commissions ?? []))
+                ->sum('commission_amount'));
+
+        $subscriptionByDay = SellerSubscription::query()
+            ->where('price_paid', '>', 0)
+            ->whereBetween('created_at', $window)
+            ->get(['created_at', 'price_paid'])
+            ->groupBy(fn ($row) => $row->created_at?->format('Y-m-d'))
+            ->map(fn ($rows) => (int) $rows->sum('price_paid'));
+
+        $out = [];
+
+        for ($i = 0; $i < 14; $i++) {
+            $day = $from->copy()->addDays($i);
+            $key = $day->toDateString();
+            $dayName = $day->locale('fa')->minDayName;
+            $commission = (int) ($commissionByDay[$key] ?? 0);
+            $subscription = (int) ($subscriptionByDay[$key] ?? 0);
+
+            $out[] = [
+                'label' => $dayName.' '.Fmt::toFa($day->day),
+                'short' => mb_substr($dayName, 0, 1),
+                'commission' => $commission,
+                'subscription' => $subscription,
+                'total' => $commission + $subscription,
+                'today' => $i === 13,
+            ];
+        }
+
+        return $out;
+    }
+
+    /* ─────────────── computed properties (batched reads) ─────────────── */
+
+    public function getSellersProperty(): array
+    {
+        return $this->stats()['sellers'];
+    }
+
+    public function getCustomersProperty(): array
+    {
+        return $this->stats()['customers'];
+    }
+
+    public function getShopsProperty(): array
+    {
+        return $this->stats()['shops'];
+    }
+
+    public function getProductsProperty(): array
+    {
+        return $this->stats()['products'];
+    }
+
+    public function getOrderStatsProperty(): array
+    {
+        return $this->stats()['orderStats'];
+    }
+
+    /** Collection wrapper preserved for the view's ->sum()/->max() API. */
+    public function getChartProperty(): Collection
+    {
+        return collect($this->stats()['chart']);
+    }
+
+    public function getStoryChartProperty(): Collection
+    {
+        return collect($this->stats()['storyChart']);
+    }
+
+    public function getStoryStatsProperty(): array
+    {
+        return $this->stats()['storyStats'];
+    }
+
+    public function getRevenueProperty(): array
+    {
+        return $this->stats()['revenue'];
+    }
+
     public function getRevenueChartProperty(): Collection
     {
-        return collect($this->cached('revenueChart', function (): array {
-            $from = Carbon::today()->subDays(13);
-            $window = [$from->copy()->startOfDay(), now()];
-
-            $commissionByDay = Order::query()
-                ->where('status', 'paid')
-                ->whereNotNull('commissions')
-                ->whereBetween('paid_at', $window)
-                ->get(['paid_at', 'commissions'])
-                ->groupBy(fn ($order) => $order->paid_at?->format('Y-m-d'))
-                ->map(fn ($dayOrders) => (int) $dayOrders
-                    ->flatMap(fn ($order) => collect($order->commissions ?? []))
-                    ->sum('commission_amount'));
-
-            $subscriptionByDay = SellerSubscription::query()
-                ->where('price_paid', '>', 0)
-                ->whereBetween('created_at', $window)
-                ->get(['created_at', 'price_paid'])
-                ->groupBy(fn ($row) => $row->created_at?->format('Y-m-d'))
-                ->map(fn ($rows) => (int) $rows->sum('price_paid'));
-
-            $out = [];
-
-            for ($i = 0; $i < 14; $i++) {
-                $day = $from->copy()->addDays($i);
-                $key = $day->toDateString();
-                $dayName = $day->locale('fa')->minDayName;
-                $commission = (int) ($commissionByDay[$key] ?? 0);
-                $subscription = (int) ($subscriptionByDay[$key] ?? 0);
-
-                $out[] = [
-                    'label' => $dayName.' '.Fmt::toFa($day->day),
-                    'short' => mb_substr($dayName, 0, 1),
-                    'commission' => $commission,
-                    'subscription' => $subscription,
-                    'total' => $commission + $subscription,
-                    'today' => $i === 13,
-                ];
-            }
-
-            return $out;
-        }));
+        return collect($this->stats()['revenueChart']);
     }
 
     /** Active home visuals (hero slides + banner cards) for the dashboard tile. */
     public function getBannersProperty(): int
     {
-        return (int) $this->cached('banners', fn (): int => (int) Banner::query()->where('is_active', true)->count());
+        return (int) $this->stats()['banners'];
     }
 
     public function getRecentOrdersProperty(): Collection
