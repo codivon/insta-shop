@@ -326,7 +326,7 @@
                 <div class="rounded-2xl bg-slate-50 px-3.5 py-2.5 text-[11px] dark:bg-slate-800/60">
                     <div class="flex items-center justify-between">
                         <span class="text-slate-400">مبلغ واریز</span>
-                        <span class="font-black text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::money((int) $depositAmount) }} تومان</span>
+                        <span class="font-black text-emerald-600 dark:text-emerald-400">{{ \App\Support\Fmt::moneyShort((int) $depositAmount) }} تومان</span>
                     </div>
                 </div>
             @endif

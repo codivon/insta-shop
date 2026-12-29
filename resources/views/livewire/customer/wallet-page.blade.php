@@ -33,11 +33,11 @@
                     </span>
                     @if ($pendingSum > 0)
                         <span class="rounded-full bg-white/20 px-2.5 py-1 text-[9.5px] font-extrabold">
-                            {{ \App\Support\Fmt::money($pendingSum) }} تومان در انتظار برداشت
+                            {{ \App\Support\Fmt::moneyShort($pendingSum) }} تومان در انتظار برداشت
                         </span>
                     @endif
                 </div>
-                <div class="mt-3 text-2xl font-extrabold tracking-tight">{{ \App\Support\Fmt::money($wallet->balance) }} <span class="text-sm font-bold opacity-80">تومان</span></div>
+                <div class="mt-3 text-2xl font-extrabold tracking-tight">{{ \App\Support\Fmt::moneyShort($wallet->balance) }} <span class="text-sm font-bold opacity-80">تومان</span></div>
 
                 <div class="mt-4 grid grid-cols-2 gap-2.5">
                     <button type="button" wire:click="openDeposit"

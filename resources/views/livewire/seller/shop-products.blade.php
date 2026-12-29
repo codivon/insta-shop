@@ -225,7 +225,7 @@
                     </span>
                     <span class="min-w-0">
                         <span class="block truncate text-xs font-extrabold">{{ $buyProduct->name }}</span>
-                        <span class="mt-0.5 block text-[10px] text-slate-400">{{ \App\Support\Fmt::money($buyProduct->price) }} تومان</span>
+                        <span class="mt-0.5 block text-[10px] text-slate-400">{{ \App\Support\Fmt::moneyShort($buyProduct->price) }} تومان</span>
                     </span>
                 </div>
 

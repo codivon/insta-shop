@@ -176,7 +176,7 @@
                         موجودی کیف پول مشتری
                     </span>
                 </div>
-                <div class="mt-3 text-2xl font-black">{{ \App\Support\Fmt::money($wallet->balance) }} <span class="text-sm font-bold opacity-80">تومان</span></div>
+                <div class="mt-3 text-2xl font-black">{{ \App\Support\Fmt::moneyShort($wallet->balance) }} <span class="text-sm font-bold opacity-80">تومان</span></div>
                 <p class="mt-3 text-[10px] font-semibold leading-5 opacity-90">
                     واریز از درگاه، بازگشت وجه لغو سفارش و پرداخت سفارش‌ها همه در همین دفتر ثبت می‌شوند.
                 </p>
@@ -246,7 +246,7 @@
                     @foreach ($pendingWithdrawals as $ptx)
                         <div wire:key="cwd-{{ $ptx->id }}" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 shadow-sm dark:bg-slate-900">
                             <div class="min-w-0">
-                                <div class="text-[11.5px] font-extrabold">{{ \App\Support\Fmt::money($ptx->amount) }} تومان</div>
+                                <div class="text-[11.5px] font-extrabold">{{ \App\Support\Fmt::money($ptx->amount) }}</div>
                                 <div class="mt-0.5 text-[9.5px] font-bold text-slate-400" dir="ltr">
                                     {{ \App\Support\Banking::maskCard((string) $ptx->card_number) }} — {{ \App\Support\Banking::bankName((string) $ptx->card_number) }}
                                 </div>

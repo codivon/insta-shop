@@ -199,7 +199,7 @@
 
                 @if ((int) $days > 0 && (int) $price > 0)
                     <p class="rounded-xl bg-orange-50 px-3 py-2 text-[10px] font-bold text-orange-700 dark:bg-orange-950/30 dark:text-orange-300">
-                        پیش‌نمایش: با این طرح، نردبانِ {{ \App\Support\Fmt::toFa((int) $days) }} روزه {{ \App\Support\Fmt::money((int) $price) }} تومان از کیف پول فروشنده کسر می‌شود.
+                        پیش‌نمایش: با این طرح، نردبانِ {{ \App\Support\Fmt::toFa((int) $days) }} روزه {{ \App\Support\Fmt::moneyShort((int) $price) }} تومان از کیف پول فروشنده کسر می‌شود.
                     </p>
                 @endif
 

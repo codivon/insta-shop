@@ -427,7 +427,7 @@
                                 <x-icon name="wallet" class="size-3.5 text-emerald-500" />
                                 کیف پول مالونا
                                 <span class="ms-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-extrabold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                                    موجودی: {{ \App\Support\Fmt::money($walletBalance) }} تومان
+                                    موجودی: {{ \App\Support\Fmt::moneyShort($walletBalance) }} تومان
                                 </span>
                             </p>
 
@@ -660,7 +660,7 @@
                             {{-- پرداخت کامل از کیف پول: بدون مبلغ آنلاین --}}
                             <span x-show="walletApplied > 0 && onlinePayable <= 0" class="flex items-center gap-2">
                                 <x-icon name="wallet" class="size-4" />
-                                پرداخت از کیف پول ({{ \App\Support\Fmt::money($payable) }} تومان)
+                                پرداخت از کیف پول ({{ \App\Support\Fmt::moneyShort($payable) }} تومان)
                             </span>
                             {{-- ترکیبی/بدون کیف پول: مبلغ آنلاین دقیق --}}
                             <span x-show="! (walletApplied > 0 && onlinePayable <= 0)" class="flex items-center gap-2">
