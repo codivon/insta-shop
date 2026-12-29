@@ -166,6 +166,16 @@ class CheckoutPage extends Component
         foreach ($this->shopGroups as $group) {
             $this->autoPickCarrier((int) $group['shop']->id, $group['carriers']);
         }
+
+        /*
+         * v0.72.0 — the wallet option defaults ON when the balance covers the
+         * WHOLE payable (the W4 «کل پرداخت از کیف پول — درگاه لازم نیست» path),
+         * OFF for partial coverage (explicit opt-in — nobody's stored money is
+         * touched without a visible tick). Either way the customer can
+         * tick/untick it client-side (zero roundtrip — the form-level
+         * x-on:change=recalc() re-seeds the Alpine state from the checkbox).
+         */
+        $this->useWallet = $this->walletBalance > 0 && $this->walletBalance >= $this->payable;
     }
 
     /* ───────────────────── address selection (73) ───────────────────── */

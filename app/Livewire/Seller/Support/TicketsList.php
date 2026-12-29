@@ -6,6 +6,7 @@ use App\Models\Seller;
 use App\Models\SupportTicket;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**

@@ -53,10 +53,16 @@
                       bnplFees: @js($bnplFees),
                       bnplKeys: @js(array_keys($bnplGateways)),
                       walletBalance: {{ $walletBalance }},
+                      {{-- v0.72.0 — the wallet tick is NOW reactive Alpine state: seed = the server default
+                           (mount: ON when balance covers the whole payable), recalc() re-reads the real
+                           checkbox on every form change → the deduction row / online amount / pay-button
+                           label update INSTANTLY on tick & untick (the old getters read the raw DOM —
+                           non-reactive — so tapping the checkbox changed nothing until a refresh). --}}
+                      useWallet: {{ $useWallet ? 'true' : 'false' }},
                       get bnplFee() { return Number(this.bnplFees[this.gw] ?? 0) },
                       get isBnpl() { return this.bnplKeys.includes(this.gw) },
                       get payable() { return Math.max(0, this.total + this.bnplFee + this.ship - this.discount) },
-                      get walletUse() { const el = this.$el.querySelector('input[name=use-wallet]'); return el ? el.checked : false },
+                      get walletUse() { return this.useWallet },
                       get walletApplied() { return (this.walletUse && ! this.isBnpl && this.walletBalance > 0) ? Math.min(this.walletBalance, this.payable) : 0 },
                       get onlinePayable() { return Math.max(0, this.payable - this.walletApplied) },
                       fa(n) {
@@ -68,6 +74,12 @@
                           let s = 0, p = false
                           const gw = this.$el.querySelector('input[name=gateway]:checked')
                           if (gw) this.gw = gw.value
+                          {{-- v0.72.0 — the wallet tick rides the same zero-roundtrip recalc as the
+                               carriers: the change event bubbles here from the form, and the checkbox
+                               keeps its deferred wire:model (its $wire value rides the next commit —
+                               placeOrder — so the server re-computes the share itself). --}}
+                          const w = this.$el.querySelector('input[name=use-wallet]')
+                          if (w) this.useWallet = w.checked
                           this.$el.querySelectorAll('input[name^=carrier-]:checked').forEach((r) => {
                               if (r.dataset.postpaid === '1') { p = true; return }
                               s += Number(r.dataset.cost || 0)

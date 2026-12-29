@@ -10,6 +10,7 @@ use App\Models\Wallet;
 use App\Support\Fmt;
 use App\Support\FreeTier;
 use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**

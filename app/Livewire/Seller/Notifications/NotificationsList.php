@@ -4,6 +4,7 @@ namespace App\Livewire\Seller\Notifications;
 
 use App\Models\SellerNotification;
 use Livewire\Attributes\Lazy;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
