@@ -86,6 +86,7 @@ use App\Livewire\Seller\AttributeManager;
 use App\Livewire\Seller\Auth\PhoneAuth;
 use App\Livewire\Seller\BankCardsPage;
 use App\Livewire\Seller\BumpPage;
+use App\Livewire\Seller\CatalogIndex;
 use App\Livewire\Seller\DiscountForm;
 use App\Livewire\Seller\DiscountIndex;
 use App\Livewire\Seller\FilteringManager;
@@ -397,6 +398,12 @@ Route::prefix('seller')->name('seller.')->group(function () {
 
         Route::get('/shop/attributes', AttributeManager::class)->name('shop.attributes');
         Route::get('/products/create', ProductForm::class)->name('products.create');
+
+        // ── کاتالوگ مشترک (v0.78.0): جلوگیری از محصول تکراری — فروشنده کالای
+        //    موجود را می‌بیند و با «شما هم بفروشید» فقط تنوع‌های خودش را اضافه می‌کند ──
+        Route::get('/catalog', CatalogIndex::class)->name('catalog');
+        Route::get('/products/join/{join}', ProductForm::class)->name('products.join')->whereNumber('join');
+
         Route::get('/products/{product}/edit', ProductForm::class)->name('products.edit');
 
         // ── Downloadable product files (private disk, seller-only) ──

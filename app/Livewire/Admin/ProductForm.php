@@ -25,10 +25,11 @@ class ProductForm extends SellerProductForm
 
     protected static string $permission = 'admin.products';
 
-    public function mount(?Product $product = null): void
+    public function mount(?Product $product = null, ?Product $join = null): void
     {
         // Any platform shop: picked via query string, falls back to the
-        // first shop so the page never boots into a crash.
+        // first shop so the page never boots into a crash. ($join is part
+        // of the seller-form signature (کاتالوگ مشترک) — admin never uses it.)
         $this->shopId = (int) (request()->query('shop', 0));
 
         if ($product !== null) {

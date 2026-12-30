@@ -453,6 +453,39 @@
             </div>
         </div>
 
+        {{-- ── فروشندگان دیگر این کالا (کاتالوگ مشترک — v0.78.0) ── --}}
+        @if ($otherOffers->isNotEmpty())
+            <div class="mt-5">
+                <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                    <div class="mb-2 flex items-center gap-2">
+                        <x-icon name="store" class="size-4 text-primary-500" />
+                        <h3 class="text-xs font-extrabold">فروشندگان دیگر این کالا</h3>
+                        <span class="text-[10px] font-bold text-slate-400">{{ \App\Support\Fmt::toFa($otherOffers->count()) }} فروشنده</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        @foreach ($otherOffers as $offer)
+                            <a href="{{ $offer->publicUrl() }}" wire:navigate wire:key="other-offer-{{ $offer->id }}"
+                               class="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3 py-2.5 transition hover:border-primary-300 hover:bg-primary-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-primary-700 dark:hover:bg-primary-950/20">
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary-600 text-[9px] font-black text-white">
+                                        {{ mb_substr($offer->shop?->name ?: 'ف', 0, 1) }}
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="block truncate text-[10.5px] font-extrabold leading-4">{{ $offer->shop?->name ?: 'فروشگاه' }}</span>
+                                        <span class="block text-[9px] font-bold text-slate-400">همین کالا در فروشگاه دیگر</span>
+                                    </span>
+                                </span>
+                                <span class="flex shrink-0 items-center gap-1.5">
+                                    <span class="text-[10.5px] font-extrabold text-primary-600 dark:text-primary-400">از {{ \App\Support\Fmt::moneyShort($offer->price) }}</span>
+                                    <x-icon name="chevron-left" class="size-3.5 text-slate-400" />
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        @endif
+
         {{-- ── محصولات مرتبط (related products slider) ── --}}
         @if ($related->isNotEmpty())
             <div class="mt-5">

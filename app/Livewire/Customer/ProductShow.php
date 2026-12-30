@@ -685,6 +685,28 @@ class ProductShow extends Component
             ->get();
     }
 
+    /**
+     * کاتالوگ مشترک (v0.78.0) — «فروشندگان دیگر این کالا»: همهٔ اعضای
+     * منتشرشدهٔ گروهِ کاتالوگِ همین محصول (ریشه + اعضا، به‌جز خودِ کالا)
+     * از فروشگاه‌های عمومی‌نمایان، مرتب بر ارزان‌ترین. مشتری می‌فهمد این
+     * کالا را چند فروشنده می‌فروشند و با یک کلیک به صفحهٔ آن‌ها می‌رود.
+     */
+    public function getOtherOffersProperty(): Collection
+    {
+        $rootId = $this->product->rootId();
+
+        return Product::query()
+            ->where('status', 'published')
+            ->where('type', 'physical')
+            ->whereKeyNot($this->product->id)
+            ->where(fn ($q) => $q->whereKey($rootId)->orWhere('canonical_product_id', $rootId))
+            ->whereHas('shop', fn ($q) => $q->publiclyVisible())
+            ->with(['shop:id,name,instagram_username,seller_id', 'shop.seller:id,instagram_username'])
+            ->orderBy('price')
+            ->limit(4)
+            ->get(['id', 'shop_id', 'canonical_product_id', 'name', 'price', 'slug']);
+    }
+
     public function render()
     {
         return view('livewire.customer.product-show', [
@@ -705,6 +727,7 @@ class ProductShow extends Component
             'purchaseCap' => $this->purchaseCap,
             'isDownloadable' => $this->isDownloadable,
             'related' => $this->related,
+            'otherOffers' => $this->otherOffers,
         ])->title($this->product->name)
             ->layoutData(['seo' => $this->seoData()]);
     }

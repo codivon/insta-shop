@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
-#[Fillable(['phone', 'instagram_username', 'full_name', 'status', 'phone_verified_at', 'commission_type', 'commission_value'])]
+#[Fillable(['phone', 'instagram_username', 'full_name', 'status', 'phone_verified_at', 'commission_type', 'commission_value', 'catalog_hint_dismissed_at'])]
 #[Hidden(['remember_token'])]
 class Seller extends Authenticatable
 {
@@ -19,6 +19,7 @@ class Seller extends Authenticatable
             'phone_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'commission_value' => 'integer',
+            'catalog_hint_dismissed_at' => 'datetime',
         ];
     }
 

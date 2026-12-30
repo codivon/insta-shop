@@ -1,41 +1,49 @@
 <div class="ip-fade-up"
      x-data="{
-        tab: 'info',
+        tab: '{{ $joinMode ? 'pricing' : 'info' }}',
         catOpen: false,
         rootOpen: false,
         catQuery: '',
+        hintOpen: {{ $showCatalogHint ? 'true' : 'false' }},
      }"
      x-effect="if (tab === 'pricing' && $wire.productType === 'downloadable') tab = 'files'"
      x-on:scroll-specs-bottom.window="$nextTick(() => { const el = document.getElementById('specs-editor-end'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) })"
-     x-on:product-form-errors.window="tab = $event.detail.tab || 'info'; document.getElementById('pf-error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+     x-on:product-form-errors.window="tab = $wire.joinMode ? 'pricing' : ($event.detail.tab || 'info'); document.getElementById('pf-error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
 
     {{-- ───────── Sticky page header ───────── --}}
     <div class="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/90">
         <div class="flex items-center justify-between px-4 py-3">
             <div class="flex items-center gap-2.5">
-                <a href="{{ route('seller.shop') }}" wire:navigate
+                <a href="{{ $joinMode ? route('seller.catalog') : route('seller.shop') }}" wire:navigate
                    class="grid size-10 place-items-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:border-primary-300 hover:text-primary-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                   aria-label="بازگشت به فروشگاه من">
+                   aria-label="بازگشت">
                     <x-icon name="arrow-right" class="size-5" />
                 </a>
                 <div>
-                    <div class="text-sm font-extrabold leading-5">{{ $productId ? 'ویرایش محصول' : 'افزودن محصول' }}</div>
-                    <div class="text-[11px] text-slate-400">{{ $productType === 'downloadable' ? 'محصول دانلودی' : 'محصول فیزیکی' }}</div>
+                    <div class="text-sm font-extrabold leading-5">
+                        {{ $joinMode ? 'شما هم بفروشید' : ($productId ? 'ویرایش محصول' : 'افزودن محصول') }}
+                    </div>
+                    <div class="text-[11px] text-slate-400">
+                        {{ $joinMode ? 'پیوستن به کالای کاتالوگ — فقط قیمت و تنوع‌ها' : ($productType === 'downloadable' ? 'محصول دانلودی' : 'محصول فیزیکی') }}
+                    </div>
                 </div>
             </div>
             <x-seller-notif-bell class="ms-auto" />
             <x-theme-toggle class="size-10 text-slate-500" />
         </div>
 
-        {{-- ───────── Tabs (دانلودی → تب قیمت‌گذاری نمایش داده نمی‌شود) ───────── --}}
+        {{-- ───────── Tabs (دانلودی → تب قیمت‌گذاری نمایش داده نمی‌شود) ─────────
+             حالت join: فقط تب «قیمت و تنوع‌ها» — اطلاعات محصول از کاتالوگ آمده ───────── --}}
         <div class="flex gap-1 px-4 pb-2" role="tablist" aria-label="بخش‌های فرم محصول">
-            <button type="button" @click="tab = 'info'" :aria-selected="tab === 'info'" role="tab"
-                    class="flex-1 rounded-xl px-2 py-2 text-[11px] font-extrabold transition"
-                    :class="tab === 'info'
-                        ? 'bg-primary-50 text-primary-700 shadow-sm dark:bg-primary-950/60 dark:text-primary-300'
-                        : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'">
-                اطلاعات محصول
-            </button>
+            @unless ($joinMode)
+                <button type="button" @click="tab = 'info'" :aria-selected="tab === 'info'" role="tab"
+                        class="flex-1 rounded-xl px-2 py-2 text-[11px] font-extrabold transition"
+                        :class="tab === 'info'
+                            ? 'bg-primary-50 text-primary-700 shadow-sm dark:bg-primary-950/60 dark:text-primary-300'
+                            : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'">
+                    اطلاعات محصول
+                </button>
+            @endunless
             @if ($productType === 'physical')
                 <button type="button" @click="tab = 'pricing'" :aria-selected="tab === 'pricing'" role="tab"
                         class="flex-1 rounded-xl px-2 py-2 text-[11px] font-extrabold transition"
@@ -60,6 +68,32 @@
 
     <form wire:submit="save" class="px-4 pt-4">
 
+        {{-- ═══════════ کارت مرجع کالای کاتالوگ (فقط حالت join) ═══════════ }}
+        @if ($joinMode && $joinRoot)
+            <div class="mb-3 rounded-2xl border border-primary-200 bg-gradient-to-l from-primary-50/80 to-transparent p-3.5 shadow-sm dark:border-primary-900 dark:from-primary-950/30">
+                <div class="flex items-center gap-3">
+                    <div class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-100 bg-white dark:border-slate-700 dark:bg-slate-800">
+                        @if ($joinRoot->mainImage)
+                            <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($joinRoot->mainImage->path) }}" alt="{{ $joinRoot->name }}" class="size-full object-cover">
+                        @else
+                            <x-icon name="package" class="size-5 text-slate-300" />
+                        @endif
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-[12px] font-extrabold leading-5">{{ $joinRoot->name }}</p>
+                        <p class="mt-0.5 text-[10px] font-bold text-slate-400">
+                            {{ $joinRoot->shop?->name ?: 'فروشگاه مبدأ' }}
+                            · {{ \App\Support\Fmt::toFa($joinRoot->activeVariants->count()) }} تنوع موجود
+                            · {{ \App\Support\Fmt::toFa(1 + $joinRoot->publishedMembers()->count()) }} فروشنده
+                        </p>
+                    </div>
+                </div>
+                <p class="mt-2.5 text-[10px] leading-5 text-slate-500 dark:text-slate-300">
+                    عنوان و دسته از کاتالوگ گرفته شده و تصاویر کپی می‌شوند؛ شما فقط <b class="text-primary-700 dark:text-primary-300">قیمت و تنوع‌های خودتان</b> را اضافه می‌کنید — بعداً از صفحهٔ ویرایش می‌توانید تصاویر اختصاصی بگذارید.
+                </p>
+            </div>
+        @endif
+
         {{-- error summary anchor — the form auto-scrolls here when a save fails --}}
         @if ($errors->isNotEmpty())
             <div id="pf-error-summary" class="mb-3 flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 dark:border-rose-900 dark:bg-rose-950/40">
@@ -71,7 +105,8 @@
             </div>
         @endif
 
-        {{-- ═══════════════ TAB 1 · اطلاعات محصول ═══════════════ --}}
+        {{-- ═══════════════ TAB 1 · اطلاعات محصول (در حالت join مخفی — اطلاعات از کاتالوگ است) ═══════════════ --}}
+        @unless ($joinMode)
         <div x-show="tab === 'info'" x-cloak class="space-y-3">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <h3 class="flex items-center gap-2 text-xs font-extrabold">
@@ -82,9 +117,44 @@
                 <div class="mt-3 space-y-3">
                     <div>
                         <label for="pf-name" class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-300">نام محصول <span class="text-rose-500">*</span></label>
-                        <input id="pf-name" type="text" wire:model.blur="name" maxlength="150" placeholder="مثال: زعفران سرگل قائنات — ۱۰ گرم"
+                        <input id="pf-name" type="text" wire:model.live.debounce.700ms="name" maxlength="150" placeholder="مثال: زعفران سرگل قائنات — ۱۰ گرم"
                                class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-semibold outline-none transition placeholder:text-slate-400 focus:border-primary-400 focus:bg-white focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-800 dark:focus:bg-slate-800">
                         @error('name') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+
+                        {{-- ── بررسی زندهٔ محصول مشابه (v0.78.0): با توقف تایپ،
+                             کالاهای هم‌خانوادهٔ فروشگاه‌های دیگر پیشنهاد می‌شوند ── --}}
+                        @if ($this->similarProducts->isNotEmpty())
+                            <div class="mt-2.5 rounded-2xl border border-amber-300 bg-amber-50/80 p-3 dark:border-amber-800 dark:bg-amber-950/30" wire:key="similar-alert">
+                                <p class="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-700 dark:text-amber-300">
+                                    <x-icon name="alert" class="size-3.5" />
+                                    این کالا در کاتالوگ هست — شما هم می‌توانید بفروشید
+                                </p>
+                                <p class="mt-1 text-[10px] leading-5 text-amber-600/80 dark:text-amber-400/80">
+                                    به‌جای ساختن محصول تکراری، به همان کالا بپیوندید و فقط قیمت و تنوع‌های خودتان را اضافه کنید.
+                                </p>
+                                <div class="mt-2 space-y-1.5">
+                                    @foreach ($this->similarProducts->take(3) as $similar)
+                                        <div class="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-white px-2.5 py-2 dark:border-amber-900/60 dark:bg-slate-900" wire:key="similar-{{ $similar->id }}">
+                                            <div class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-100 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+                                                @if ($similar->mainImage)
+                                                    <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($similar->mainImage->path) }}" alt="" class="size-full object-cover">
+                                                @else
+                                                    <x-icon name="package" class="size-3.5 text-slate-300" />
+                                                @endif
+                                            </div>
+                                            <div class="min-w-0 flex-1">
+                                                <p class="truncate text-[10.5px] font-extrabold">{{ $similar->name }}</p>
+                                                <p class="text-[9px] font-bold text-slate-400">{{ $similar->shop?->name ?: '—' }} · از {{ \App\Support\Fmt::money((int) $similar->price) }}</p>
+                                            </div>
+                                            <a href="{{ route('seller.products.join', $similar->id) }}" wire:navigate
+                                               class="shrink-0 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[9px] font-black text-white shadow-sm transition hover:bg-amber-600">
+                                                شما هم بفروشید
+                                            </a>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                     </div>
 
                     <div>
@@ -417,10 +487,60 @@
                 </div>
             </div>
         </div>
+        @endunless
 
         {{-- ═══════════════ TAB 2 · قیمت و تنوع‌ها (فقط فیزیکی) ═══════════════ --}}
         @if ($productType === 'physical')
             <div x-show="tab === 'pricing'" x-cloak>
+
+                {{-- ── تنوع‌های موجودِ کالای کاتالوگ (فقط حالت join — نمایشی) ── --}}
+                @if ($joinMode && $joinRoot)
+                    <div class="mb-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-700 dark:bg-slate-800/40">
+                        <h3 class="flex items-center gap-2 text-[11px] font-extrabold text-slate-600 dark:text-slate-200">
+                            <x-icon name="layers" class="size-3.5 text-primary-500" />
+                            تنوع‌های فروشندهٔ اصلی این کالا
+                            <span class="rounded-full bg-white px-2 py-0.5 text-[9px] font-black text-slate-500 dark:bg-slate-900">{{ \App\Support\Fmt::fa($joinRoot->activeVariants->count()) }}</span>
+                        </h3>
+                        <p class="mt-1 text-[10px] leading-5 text-slate-400">این‌ها برای آشنایی شماست — تنوع‌های خودتان را با «افزودن تنوع جدید» با قیمت و موجودی خودتان بسازید.</p>
+                        <div class="mt-2 space-y-1.5">
+                            @foreach ($joinRoot->activeVariants->take(10) as $rootVariant)
+                                <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900" wire:key="rootv-{{ $rootVariant->id }}">
+                                    <span class="truncate text-[10px] font-bold text-slate-600 dark:text-slate-300">{{ $rootVariant->label() ?: 'تنوع ساده' }}</span>
+                                    <span class="shrink-0 text-[10px] font-extrabold text-primary-600 dark:text-primary-400">{{ \App\Support\Fmt::money($rootVariant->finalPrice()) }}</span>
+                                </div>
+                            @endforeach
+                            @if ($joinRoot->activeVariants->count() > 10)
+                                <p class="pt-1 text-center text-[9px] font-bold text-slate-400">و {{ \App\Support\Fmt::fa($joinRoot->activeVariants->count() - 10) }} تنوع دیگر…</p>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
+                {{-- ── وضعیت انتشار (فقط حالت join — تب اطلاعات مخفی است) ── --}}
+                @if ($joinMode)
+                    <div class="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-extrabold">وضعیت انتشار</p>
+                            <p class="mt-0.5 text-[9.5px] leading-5 text-slate-400">پیش‌نویس ذخیره کنید و هر وقت آماده بودید منتشر کنید.</p>
+                        </div>
+                        <div class="grid shrink-0 grid-cols-2 gap-1.5" role="group" aria-label="وضعیت انتشار">
+                            <button type="button" wire:click="$set('status', 'draft')"
+                                    class="rounded-xl border px-3 py-2 text-[10px] font-extrabold transition {{ $status === 'draft'
+                                        ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                                        : 'border-slate-200 bg-white text-slate-400 dark:border-slate-600 dark:bg-slate-900' }}">
+                                پیش‌نویس
+                            </button>
+                            <button type="button" wire:click="$set('status', 'published')"
+                                    class="rounded-xl border px-3 py-2 text-[10px] font-extrabold transition {{ $status === 'published'
+                                        ? 'border-emerald-400 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                        : 'border-slate-200 bg-white text-slate-400 dark:border-slate-600 dark:bg-slate-900' }}">
+                                انتشار
+                            </button>
+                        </div>
+                        @error('status') <p class="sr-only">{{ $message }}</p> @enderror
+                    </div>
+                @endif
+
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="flex items-center gap-2 text-xs font-extrabold">
@@ -666,7 +786,7 @@
                 <button type="submit"
                         class="flex-1 rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60"
                         wire:loading.attr="disabled" wire:target="save">
-                    <span wire:loading.remove wire:target="save">{{ $productId ? 'ذخیره تغییرات' : 'افزودن محصول' }}</span>
+                    <span wire:loading.remove wire:target="save">{{ $joinMode ? 'ثبت فروش من از این کالا' : ($productId ? 'ذخیره تغییرات' : 'افزودن محصول') }}</span>
                     <span wire:loading class="flex items-center justify-center gap-2" wire:target="save">
                         <span class="inline-block size-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                         در حال ذخیره...
@@ -1086,5 +1206,56 @@
                 </x-modal-panel>
             </div>
         @endif
+    @endif
+
+    {{-- ═══════════════════ CATALOG HINT (bottom sheet — v0.78.0) ═══════════════════
+         هر ورود به صفحهٔ «افزودن محصول»: قبل از ساختن محصول تکراری، کاتالوگ را
+         بررسی کنید. با تیک «دیگر نمایش نده» برای همیشه خاموش می‌شود. --}}
+    @if ($showCatalogHint)
+        <div x-show="hintOpen" x-cloak class="fixed inset-0 z-[70]" wire:key="catalog-hint">
+            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" @click="hintOpen = false" aria-hidden="true"></div>
+
+            <div x-show="hintOpen"
+                 x-transition:enter="transition ease-out duration-300"
+                 x-transition:enter-start="translate-y-full"
+                 x-transition:enter-end="translate-y-0"
+                 x-transition:leave="transition ease-in duration-200"
+                 x-transition:leave-end="translate-y-full"
+                 class="absolute inset-x-0 bottom-0 mx-auto max-w-[430px] rounded-t-3xl border-t border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+                <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden="true"></div>
+
+                <div class="flex items-start gap-3">
+                    <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-lg shadow-primary-600/25">
+                        <x-icon name="search" class="size-5" />
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="text-sm font-extrabold leading-6">قبل از افزودن محصول، کاتالوگ را بررسی کنید</h3>
+                        <p class="mt-1 text-[11px] leading-6 text-slate-500 dark:text-slate-300">
+                            شاید کالایی که می‌خواهید از قبل در پلتفرم باشد. به‌جای ساختن محصول تکراری،
+                            با <b class="text-primary-600 dark:text-primary-400">«شما هم بفروشید»</b> به همان کالا بپیوندید و
+                            فقط قیمت و تنوع‌های خودتان را اضافه کنید.
+                        </p>
+                    </div>
+                </div>
+
+                <label class="mt-4 flex cursor-pointer items-center gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                    <input type="checkbox" x-on:change="$wire.dismissCatalogHint()"
+                           class="size-4 rounded border-slate-300 accent-primary-600">
+                    دیگر نمایش نده
+                </label>
+
+                <div class="mt-4 flex gap-2">
+                    <a href="{{ route('seller.catalog') }}" wire:navigate @click="hintOpen = false"
+                       class="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 py-3 text-xs font-extrabold text-white shadow-lg shadow-primary-600/25 transition hover:brightness-105">
+                        <x-icon name="layout-grid" class="size-4" />
+                        بررسی کاتالوگ محصولات
+                    </a>
+                    <button type="button" @click="hintOpen = false"
+                            class="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-500 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+                        فعلاً نه
+                    </button>
+                </div>
+            </div>
+        </div>
     @endif
 </div>

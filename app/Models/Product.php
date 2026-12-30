@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\FaNorm;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
-#[Fillable(['shop_id', 'category_id', 'name', 'slug', 'description', 'meta_title', 'meta_description', 'specifications', 'spec_type', 'type', 'price', 'compare_at_price', 'stock', 'weight_grams', 'unit', 'status', 'is_special', 'special_ends_at'])]
+#[Fillable(['shop_id', 'category_id', 'name', 'slug', 'description', 'meta_title', 'meta_description', 'specifications', 'spec_type', 'type', 'price', 'compare_at_price', 'stock', 'weight_grams', 'unit', 'status', 'is_special', 'special_ends_at', 'canonical_product_id'])]
 class Product extends Model
 {
     public const TYPE_PHYSICAL = 'physical';
@@ -29,6 +30,10 @@ class Product extends Model
             if (trim((string) $product->slug) === '') {
                 $product->slug = null; // resolved right after save (needs the id for fallbacks)
             }
+
+            // کاتالوگ مشترک (v0.78.0) — عنوان نرمال‌شده برای جست‌وجو و
+            // تکراریابی: «سوني ۱۲۸» و «سونی ۱۲۸» به یک رشته می‌رسند.
+            $product->name_norm = FaNorm::normalize($product->name);
         });
 
         static::created(function (self $product) {
@@ -141,6 +146,38 @@ class Product extends Model
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
+    }
+
+    /* ═══════════ کاتالوگ مشترک (v0.78.0) ═══════════ */
+
+    /** کالای ریشهٔ کاتالوگ که این عضو به آن پیوسته (NULL = خودش ریشه است). */
+    public function canonical(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'canonical_product_id');
+    }
+
+    /** فروشندگانی که با «شما هم بفروشید» به این کالای ریشه پیوسته‌اند. */
+    public function members(): HasMany
+    {
+        return $this->hasMany(self::class, 'canonical_product_id');
+    }
+
+    /** اعضای منتشرشدهٔ این ریشه (فروشندگان دیگر این کالا). */
+    public function publishedMembers(): HasMany
+    {
+        return $this->members()->where('status', self::STATUS_PUBLISHED);
+    }
+
+    /** شناسهٔ ریشهٔ گروه کاتالوگ: خودِ کالا اگر ریشه است، وگرنه کالای مبدأ. */
+    public function rootId(): int
+    {
+        return (int) ($this->canonical_product_id ?: $this->id);
+    }
+
+    /** فقط ریشه‌های کاتالوگ (کالاهایی که عضو کالای دیگری نیستند). */
+    public function scopeRoots(Builder $query): Builder
+    {
+        return $query->whereNull('canonical_product_id');
     }
 
     /** Purchase-line snapshots that point at this product (survive deletion). */

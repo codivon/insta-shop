@@ -14,6 +14,7 @@ use App\Models\SpecificationTemplate;
 use App\Support\ActivityLogger;
 use App\Support\AdminNotifier;
 use App\Support\CategoryTree;
+use App\Support\FaNorm;
 use App\Support\Fmt;
 use App\Support\FreeTier;
 use App\Support\Growth;
@@ -23,6 +24,7 @@ use App\Support\Seo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -41,6 +43,13 @@ class ProductForm extends Component
     public ?int $productId = null;
 
     public int $shopId = 0;
+
+    /* ── حالت «شما هم بفروشید» (پیوستن به کالای کاتالوگ — v0.78.0) ──
+     * فروشنده از صفحهٔ کاتالوگ با ?join به همین فرم می‌آید؛ اطلاعات محصول
+     * از کالای ریشه قفل و کپی می‌شود و فقط تب «قیمت و تنوع‌ها» فعال است. */
+    public bool $joinMode = false;
+
+    public ?int $joinRootId = null;
 
     /* ── مشخصات محصول ── */
     public string $name = '';
@@ -114,11 +123,32 @@ class ProductForm extends Component
     /** Existing file rows the seller removed */
     public array $removedFileIds = [];
 
-    public function mount(?Product $product = null): void
+    public function mount(?Product $product = null, ?Product $join = null): void
     {
         $shop = $this->shop();
 
         $this->shopId = $shop->id;
+
+        /* ── حالت «شما هم بفروشید» (v0.78.0) ──
+         * پیوند همیشه به «ریشه» برقرار می‌شود: اگر خودِ لینک عضو بود،
+         * به کالای مبدأ آن تا می‌کنیم (گروه‌های تو‌در‌تو ساخته نمی‌شوند). */
+        if ($product === null && $join !== null) {
+            $root = $join->canonical_product_id ? $join->canonical : $join;
+
+            abort_unless($root !== null && $root->exists, 404, 'کالای مبدأ یافت نشد.');
+            abort_unless($root->shop_id !== $shop->id, 404, 'این کالا از قبل متعلق به فروشگاه شماست.');
+            abort_unless($root->status === Product::STATUS_PUBLISHED && $root->type === Product::TYPE_PHYSICAL, 404, 'پیوستن به این کالا ممکن نیست.');
+
+            $this->joinMode = true;
+            $this->joinRootId = (int) $root->id;
+            $this->fillFromJoinRoot($root);
+
+            if ($this->variants === []) {
+                $this->addVariant();
+            }
+
+            return;
+        }
 
         if ($product !== null) {
             abort_unless($product->shop_id === $shop->id, 404, 'محصول یافت نشد.');
@@ -132,7 +162,7 @@ class ProductForm extends Component
             $this->weight = $product->weight_grams ? (string) $product->weight_grams : '';
             $this->unit = (string) ($product->unit ?: 'تعداد');
             $this->status = $product->status;
-            $this->isSpecial = $product->is_special;
+            $this->isSpecial = (bool) $product->is_special;
             $this->specialEndsAt = $product->special_ends_at?->toDateString() ?? '';
             $this->specifications = $product->specifications ?? [];
             $this->specType = (string) ($product->spec_type ?? '');
@@ -185,6 +215,16 @@ class ProductForm extends Component
 
     /* ══════════════════ input normalizers ══════════════════ */
 
+    /**
+     * بررسی زندهٔ محصول مشابه (v0.78.0) — نام به‌صورت live/debounced می‌آید؛
+     * هشدارِ «این کالا در کاتالوگ هست» از computed زیر رندر می‌شود.
+     */
+    public function updatedName(): void
+    {
+        $this->similarMemo = null;
+        $this->similarMemoKey = null;
+    }
+
     public function updatedVariants(mixed $value, ?string $key = null): void
     {
         if ($key === null) {
@@ -231,6 +271,218 @@ class ProductForm extends Component
         if ($this->productType === Product::TYPE_DOWNLOADABLE && $this->files === []) {
             $this->addFile();
         }
+    }
+
+    /* ══════════════════ حالت «شما هم بفروشید» (v0.78.0) ══════════════════ */
+
+    /**
+     * پیش‌پرکردن فرم از کالای ریشهٔ کاتالوگ — عنوان/دسته/توضیحات قفل
+     * می‌شوند و فروشنده فقط تنوع‌های خودش را مدیریت می‌کند (تب قیمت).
+     */
+    protected function fillFromJoinRoot(Product $root): void
+    {
+        $this->name = $root->name;
+        $this->slug = ''; // خودکار ساخته می‌شود (یکتا در فروشگاه خودش)
+        $this->description = (string) $root->description;
+        $this->categoryId = (int) $root->category_id;
+        $this->productType = Product::TYPE_PHYSICAL;
+        $this->weight = $root->weight_grams ? (string) $root->weight_grams : '';
+        $this->unit = (string) ($root->unit ?: 'تعداد');
+        $this->status = Product::STATUS_DRAFT; // پیش‌نویس؛ انتشار با دکمهٔ فرم
+        $this->isSpecial = false;
+        $this->specialEndsAt = '';
+        $this->specifications = $root->specifications ?? [];
+        $this->specType = (string) ($root->spec_type ?? '');
+
+        if ($this->specType !== '') {
+            $template = SpecificationTemplate::query()
+                ->where('shop_id', $this->shop()->id)
+                ->where('title', $this->specType)
+                ->first();
+
+            $this->specTemplateId = (int) ($template?->id ?? 0);
+        }
+    }
+
+    /**
+     * تصاویر کالای ریشه به فروشگاهِ پیوسته کپی می‌شود (فایل واقعی روی
+     * دیسک عمومی) — ویترین مشتریِ فروشندهٔ جدید خالی نمی‌ماند و بعداً
+     * می‌تواند با ویرایش عادی، تصاویر خودش را جایگزین کند. سقف فضای
+     * پلن رعایت می‌شود؛ اگر جا نبود بی‌دردسر همان‌جا می‌ایستیم.
+     */
+    protected function copyJoinPhotos(Product $product): void
+    {
+        $root = Product::query()->find($this->joinRootId);
+
+        if (! $root) {
+            return;
+        }
+
+        $disk = Storage::disk('public');
+        $sort = 0;
+
+        foreach ($root->images()->orderBy('sort')->orderBy('id')->get() as $image) {
+            $bytes = 0;
+
+            if ($disk->exists($image->path)) {
+                $bytes = (int) @filesize($disk->path($image->path));
+            }
+
+            if (FreeTier::storageExceedsCap($this->shop(), $bytes)) {
+                break;
+            }
+
+            $target = 'products/'.$product->id.'/'.basename($image->path);
+
+            if (! $disk->exists($target) && $disk->exists($image->path)) {
+                $disk->copy($image->path, $target);
+            }
+
+            FreeTier::forgetStorage($this->shop());
+
+            ProductImage::query()->create([
+                'product_id' => $product->id,
+                'path' => $target,
+                'sort' => $sort++,
+            ]);
+        }
+    }
+
+    /** کالای ریشه‌ای که فروشنده به آن پیوسته (برای کارت مرجع فرم). */
+    public function getJoinRootProperty(): ?Product
+    {
+        if (! $this->joinMode || ! $this->joinRootId) {
+            return null;
+        }
+
+        return Product::query()
+            ->with(['shop:id,name,instagram_username,seller_id', 'mainImage', 'activeVariants.values.attribute', 'activeVariants.values.value'])
+            ->find($this->joinRootId);
+    }
+
+    /* ══════════════════ بررسی زندهٔ محصول مشابه (v0.78.0) ══════════════════ */
+
+    protected ?Collection $similarMemo = null;
+
+    protected ?string $similarMemoKey = null;
+
+    /**
+     * «قبل از افزودن، چک کنید» — با هر توقفِ تایپ، کالاهای منتشرشدهٔ
+     * فروشگاه‌های دیگر که عنوانشان با نرمالِ متنِ فعلی هم‌خانواده است.
+     * تطبیق: زیررشتهٔ دوطرفه (قوی) یا اشتراک توکن ≥⅓ (هم‌خانوادگی).
+     * نتیجه به ریشهٔ کاتالوگ تا می‌شود تا «شما هم بفروشید» به همان کالا برسد.
+     */
+    public function getSimilarProductsProperty(): Collection
+    {
+        if ($this->joinMode) {
+            return collect();
+        }
+
+        $norm = FaNorm::normalize($this->name);
+        $key = $norm.'|'.$this->shopId.'|'.$this->productId;
+
+        if ($this->similarMemoKey === $key && $this->similarMemo !== null) {
+            return $this->similarMemo;
+        }
+
+        if (mb_strlen($norm) < 3 || ($this->shopId <= 0 && ! $this->productId)) {
+            return $this->similarMemo = collect();
+        }
+
+        $queryTokens = FaNorm::tokens($this->name);
+
+        if ($queryTokens === []) {
+            return $this->similarMemo = collect();
+        }
+
+        $candidates = Product::query()
+            ->where('status', Product::STATUS_PUBLISHED)
+            ->where('type', Product::TYPE_PHYSICAL)
+            ->when($this->shopId > 0, fn ($q) => $q->where('shop_id', '!=', $this->shopId))
+            ->when($this->productId, fn ($q) => $q->whereKeyNot($this->productId))
+            ->where(function ($w) use ($norm, $queryTokens) {
+                $w->where('name_norm', 'like', '%'.$norm.'%');
+
+                foreach ($queryTokens as $token) {
+                    $w->orWhere('name_norm', 'like', '%'.$token.'%');
+                }
+            })
+            ->limit(80)
+            ->get(['id', 'shop_id', 'canonical_product_id', 'name', 'name_norm']);
+
+        if ($candidates->isEmpty()) {
+            return $this->similarMemo = collect();
+        }
+
+        /* امتیازدهی → بهترین عضو هر گروه به ریشهٔ خودش تا می‌شود */
+        $scores = collect();
+
+        foreach ($candidates as $candidate) {
+            $candidateTokens = FaNorm::tokens($candidate->name);
+
+            if ($candidateTokens === []) {
+                continue;
+            }
+
+            $shared = FaNorm::overlap($queryTokens, $candidateTokens);
+            $strong = FaNorm::mutuallyContains($norm, FaNorm::normalize($candidate->name));
+            $need = max(1, (int) ceil(count($queryTokens) / 3));
+            $oneToken = count($queryTokens) === 1 && str_contains(FaNorm::normalize($candidate->name), $norm);
+
+            if (! $strong && ! $oneToken && $shared < $need / count($queryTokens)) {
+                continue;
+            }
+
+            $rootId = $candidate->rootId();
+            $score = ($strong ? 2.0 : 0.0) + $shared;
+
+            if ($score > (float) ($scores[$rootId] ?? 0)) {
+                $scores[$rootId] = $score;
+            }
+        }
+
+        if ($scores->isEmpty()) {
+            return $this->similarMemo = collect();
+        }
+
+        $roots = Product::query()
+            ->with(['shop:id,name', 'mainImage'])
+            ->whereIn('id', $scores->keys()->all())
+            ->get()
+            ->sortByDesc(fn (Product $p) => $scores[$p->id] ?? 0)
+            ->take(4)
+            ->values();
+
+        return $this->similarMemo = $roots;
+    }
+
+    /**
+     * تیک «دیگر نمایش نده» مودال راهنمای کاتالوگ — ماندگار برای این فروشنده.
+     */
+    public function dismissCatalogHint(): void
+    {
+        $seller = auth('seller')->user();
+
+        if ($seller && $seller->catalog_hint_dismissed_at === null) {
+            $seller->forceFill(['catalog_hint_dismissed_at' => now()])->save();
+        }
+
+        $this->skipRender();
+    }
+
+    /**
+     * مودال راهنمای کاتالوگ فقط در «افزودن محصول» و تا وقتی تیک نخورده.
+     * از فروشندهٔ احرازشدهٔ همین درخواست می‌خوانیم — نه رابطهٔ کش‌شدهٔ
+     * فروشگاه — تا بعد از تیک، در همان نشست هم بلافاصله خاموش شود.
+     */
+    public function getShowCatalogHintProperty(): bool
+    {
+        if ($this->productId !== null || $this->joinMode) {
+            return false;
+        }
+
+        return auth('seller')->user() !== null
+            && auth('seller')->user()->catalog_hint_dismissed_at === null;
     }
 
     /* ══════════════════ specifications (گروه‌های مشخصه + نوع مشخصات) ══════════════════ */
@@ -723,6 +975,13 @@ class ProductForm extends Component
                     : null,
             ]);
 
+            /* ── کاتالوگ مشترک (v0.78.0): پیوستن به کالای ریشه ──
+             * فقط در همین مسیر ثبت می‌شود؛ ویرایش عادی هرگز ستون پیوند را
+             * دست نمی‌زند (پیوند یک‌بار در لحظهٔ پیوستن برقرار می‌ماند). */
+            if ($this->joinMode) {
+                $product->forceFill(['canonical_product_id' => $this->joinRootId]);
+            }
+
             /* ── سئوی خودکار (v0.33.0): سمت فروشنده هیچ ورودی لازم نیست —
              *  عنوان/توضیح متا وقتی خالی باشند از نام و توضیحات محصول ساخته
              *  می‌شوند؛ پنل مدیریت می‌تواند در فرم خودش مقادیر اختصاصی بگذارد. */
@@ -735,6 +994,10 @@ class ProductForm extends Component
             $this->syncSpecTemplate();
 
             $this->storePhotos($product);
+
+            if ($this->joinMode && $product->wasRecentlyCreated) {
+                $this->copyJoinPhotos($product);
+            }
 
             if ($this->productType === Product::TYPE_PHYSICAL) {
                 $this->persistVariants($product);
@@ -768,7 +1031,9 @@ class ProductForm extends Component
 
         ActivityLogger::log(
             $this->productId ? 'product.updated' : 'product.created',
-            'محصول «'.$product->name.'» '.($this->productId ? 'ویرایش' : 'ایجاد').($this->status === 'published' ? ' شد (منتشر)' : ' شد (پیش‌نویس)'),
+            $this->joinMode && ! $this->productId
+                ? 'فروشنده به کالای کاتالوگ «'.$product->name.'» پیوست (شما هم بفروشید)'.($this->status === 'published' ? ' — منتشر شد' : ' — پیش‌نویس')
+                : 'محصول «'.$product->name.'» '.($this->productId ? 'ویرایش' : 'ایجاد').($this->status === 'published' ? ' شد (منتشر)' : ' شد (پیش‌نویس)'),
             subject: $product,
             before: $originalStatus ? ['status' => $originalStatus] : [],
             after: ['status' => $this->status],
@@ -785,7 +1050,9 @@ class ProductForm extends Component
             );
         }
 
-        $this->dispatch('panel-toast', type: 'success', message: $this->productId ? 'محصول به‌روزرسانی شد.' : 'محصول جدید اضافه شد.');
+        $this->dispatch('panel-toast', type: 'success', message: $this->joinMode && ! $this->productId
+            ? 'به کالای کاتالوگ پیوستید — تنوع‌های شما ثبت شد.'
+            : ($this->productId ? 'محصول به‌روزرسانی شد.' : 'محصول جدید اضافه شد.'));
 
         $this->redirect($this->afterSaveUrl(), navigate: true);
     }
@@ -1198,7 +1465,9 @@ class ProductForm extends Component
             'shopAttributes' => $this->attributesWithValues,
             'selectedCategoryLabel' => $this->selectedCategoryLabel(),
             'specTemplates' => $this->specTemplates,
-        ])->title($this->productId ? 'ویرایش محصول' : 'افزودن محصول');
+            'joinRoot' => $this->joinRoot,
+            'showCatalogHint' => $this->showCatalogHint,
+        ])->title($this->joinMode ? 'شما هم بفروشید' : ($this->productId ? 'ویرایش محصول' : 'افزودن محصول'));
     }
 
     /** Category hooks ─ global tree helpers shared with the admin form. */
