@@ -86,6 +86,20 @@
                                         <div class="max-w-56">
                                             <span class="block truncate text-xs font-bold">{{ $product->name }}</span>
                                             <span class="block text-[10px] text-slate-400">{{ \App\Support\JDate::date($product->created_at) }}</span>
+                                            @php $memberInfo = $memberRoots[$product->id] ?? null; @endphp
+                                            @if ($memberInfo)
+                                                <a href="{{ route('admin.catalog', ['focus' => $memberInfo['root']]) }}" wire:navigate
+                                                   class="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[9.5px] font-extrabold text-sky-600 transition hover:bg-sky-100 dark:bg-sky-950/40 dark:text-sky-400"
+                                                   title="عضو گروه کاتالوگ مشترک — رفتن به کنترل گروه">
+                                                    <x-icon name="copy" class="size-2.5" /> عضو گروه: {{ $memberInfo['rootName'] ?: '#'.$memberInfo['root'] }}
+                                                </a>
+                                            @elseif (($rootCounts[$product->id] ?? 0) > 0)
+                                                <a href="{{ route('admin.catalog', ['focus' => $product->id]) }}" wire:navigate
+                                                   class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary-50 px-2 py-0.5 text-[9.5px] font-extrabold text-primary-600 transition hover:bg-primary-100 dark:bg-primary-950/40 dark:text-primary-400"
+                                                   title="ریشهٔ گروه کاتالوگ مشترک — رفتن به کنترل گروه">
+                                                    <x-icon name="layers" class="size-2.5" /> ریشهٔ گروه ({{ \App\Support\Fmt::fa($rootCounts[$product->id]) }} فروشنده)
+                                                </a>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>

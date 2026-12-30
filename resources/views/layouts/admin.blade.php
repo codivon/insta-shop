@@ -109,6 +109,7 @@
                             ['route' => 'admin.shops',      'icon' => 'store',   'label' => 'فروشگاه‌ها',  'match' => 'admin.shops',       'badge' => null],
                             ['route' => 'admin.categories', 'icon' => 'layers',  'label' => 'دسته‌بندی‌ها', 'match' => 'admin.categories',  'badge' => null],
                             ['route' => 'admin.products',   'icon' => 'package', 'label' => 'محصولات',    'match' => 'admin.products',    'badge' => null],
+                            ['route' => 'admin.catalog',    'icon' => 'copy',    'label' => 'کاتالوگ مشترک', 'match' => 'admin.catalog',  'badge' => null],
                             ['route' => 'admin.discounts',  'icon' => 'tag',     'label' => 'کدهای تخفیف', 'match' => 'admin.discounts',   'badge' => null],
                             ['route' => 'admin.stories',    'icon' => 'zap',     'label' => 'استوری‌ها',   'match' => 'admin.stories',     'badge' => $pendingStories],
                         ], fn ($item) => $can($item['route']))),

@@ -377,12 +377,41 @@ class ProductsIndex extends Component
 
     public function render()
     {
+        $products = $this->products;
+
+        /* ── کاتالوگ مشترک (v0.79.0): کدام ردیف عضو/ریشهٔ یک گروه است؟
+         * دو تجمیعِ گروهی برای کل صفحه (بدون N+1) — بجِ «عضو گروه» با لینک
+         * به صفحهٔ کنترل کاتالوگ مشترک روی هر ردیف نشان داده می‌شود. */
+        $ids = $products->pluck('id')->all();
+
+        $memberRows = $ids === [] ? collect() : Product::query()
+            ->whereIn('id', $ids)
+            ->whereNotNull('canonical_product_id')
+            ->get(['id', 'canonical_product_id']);
+
+        $rootNames = $memberRows->isEmpty() ? collect() : Product::query()
+            ->whereIn('id', $memberRows->pluck('canonical_product_id')->unique())
+            ->pluck('name', 'id');
+
+        $memberRoots = $memberRows->mapWithKeys(fn (Product $p) => [
+            $p->id => ['root' => (int) $p->canonical_product_id, 'rootName' => (string) ($rootNames[$p->canonical_product_id] ?? '')],
+        ]);
+
+        $rootCounts = $ids === [] ? collect() : Product::query()
+            ->whereIn('canonical_product_id', $ids)
+            ->whereNotNull('canonical_product_id')
+            ->groupBy('canonical_product_id')
+            ->selectRaw('canonical_product_id, count(*) as members')
+            ->pluck('members', 'canonical_product_id');
+
         return view('livewire.admin.products-index', [
-            'products' => $this->products,
+            'products' => $products,
             'stats' => $this->stats,
             'shopOptions' => $this->shopOptions,
             'formCategories' => $this->formCategories,
             'hasMore' => $this->hasMore,
+            'memberRoots' => $memberRoots,
+            'rootCounts' => $rootCounts,
         ])->title('مدیریت محصولات')
             ->layout('layouts.admin-slot', ['breadcrumb' => 'مدیریت کل — محصولات']);
     }

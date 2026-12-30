@@ -51,6 +51,7 @@ use App\Livewire\Admin\ProfilePage as AdminProfilePage;
 use App\Livewire\Admin\Settings\SettingsHub;
 use App\Livewire\Admin\Settings\SmsTemplatesCenter;
 use App\Livewire\Admin\SettlementsPage;
+use App\Livewire\Admin\SharedCatalogPage;
 use App\Livewire\Admin\ShopsIndex;
 use App\Livewire\Admin\ShopsShow;
 use App\Livewire\Admin\SliderPage;
@@ -274,6 +275,10 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
         Route::get('/products/create', AdminProductForm::class)->name('products.create');
         Route::get('/products/{product}/edit', AdminProductForm::class)->name('products.edit');
         Route::get('/discounts', DiscountsIndex::class)->name('discounts');
+
+        // ── کاتالوگ مشترک (v0.79.0): کنترل گروه‌های محصول تکراری + تنوع‌های
+        //    فروشندگان پیوسته — ادغام/جداسازی گروه، فعال/غیرفعال/حذف تنوع ──
+        Route::get('/catalog', SharedCatalogPage::class)->name('catalog');
 
         // ── Stories (استوری‌های فروشگاه‌ها — Instagram-style) ──
         Route::get('/stories', StoriesPage::class)->name('stories');
