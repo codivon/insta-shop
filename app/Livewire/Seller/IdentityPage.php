@@ -133,6 +133,29 @@ class IdentityPage extends Component
         return SellerIdentity::missingRequired($this->verification);
     }
 
+    /**
+     * v0.85.0 — نوارِ پیشرفتِ صفحه: از total مواردِ اجباری چند مورد کامل شده
+     * (فیلدهای شخصی اجباری + مدارکِ فعالِ اجباری).
+     *
+     * @return array{done: int, total: int}
+     */
+    public function getProgressProperty(): array
+    {
+        $required = SellerIdentity::personalRequired();
+        $total = count(array_filter($required));
+
+        foreach (SellerIdentity::documentFields(onlyActive: true) as $field) {
+            if ($field['required']) {
+                $total++;
+            }
+        }
+
+        return [
+            'done' => max(0, $total - count($this->missing)),
+            'total' => $total,
+        ];
+    }
+
     public function getBirthYearsProperty(): array
     {
         $out = [];
@@ -287,19 +310,18 @@ class IdentityPage extends Component
         $rules['birthMonth'] = ['nullable', 'string'];
         $rules['birthDay'] = ['nullable', 'string'];
 
-        // فیلدهای متن/عدد فعال — فرمت هر کدام طبق تایپش
+        // فیلدهای مدارکِ فعال — فرمتِ هر پاسخ طبق تایپش (v0.85.0: موبایل/ایمیل/
+        // لینک/متن بلند هم تایپ داریم و بر اساس تایپ در همین‌جا اعتبارسنجی می‌شود)
         foreach ($this->documentFields as $field) {
-            if ($field['type'] === 'text') {
-                $rules['docValues.'.$field['id']] = ['nullable', 'string', 'max:200'];
-            } elseif ($field['type'] === 'number') {
-                $rules['docValues.'.$field['id']] = ['nullable', 'string', 'max:20'];
-            } else {
+            if ($field['type'] === 'image') {
                 $rules['docFiles.'.$field['id']] = [
                     'nullable',
                     'file',
                     'mimes:png,jpg,jpeg,webp,pdf',
                     'max:4096',
                 ];
+            } else {
+                $rules['docValues.'.$field['id']] = SellerIdentity::valueRulesFor($field['type'], $field['label']);
             }
         }
 
@@ -316,12 +338,12 @@ class IdentityPage extends Component
         ];
 
         foreach ($this->documentFields as $field) {
-            if (isset($field['type']) && $field['type'] === 'text') {
-                $messages['docValues.'.$field['id'].'.max'] = '«'.$field['label'].'» حداکثر ۲۰۰ کاراکتر است.';
+            if ($field['type'] === 'image') {
+                continue;
             }
 
-            if (isset($field['type']) && $field['type'] === 'number') {
-                $messages['docValues.'.$field['id'].'.max'] = '«'.$field['label'].'» حداکثر ۲۰ رقم است.';
+            foreach (SellerIdentity::valueMessagesFor($field['type'], $field['label']) as $ruleKey => $message) {
+                $messages['docValues.'.$field['id'].'.'.$ruleKey] = $message;
             }
         }
 
@@ -392,9 +414,11 @@ class IdentityPage extends Component
     }
 
     /**
-     * Persist the document answers of the ACTIVE fields: text/number into
-     * value, image uploads onto the private disk (old file replaced and
-     * deleted). label/type are snapshotted from the CURRENT admin config.
+     * Persist the document answers of the ACTIVE fields: text-family types
+     * into value (normalized per type — latin digits for number, canonical
+     * 0-mobile, trimmed email/url), image uploads onto the private disk
+     * (old file replaced and deleted). label/type are snapshotted from the
+     * CURRENT admin config.
      */
     private function syncDocumentAnswers(SellerVerification $verification): void
     {
@@ -430,16 +454,13 @@ class IdentityPage extends Component
                 continue;
             }
 
-            // متن / عدد — خالی شدن فیلد، پاسخ قبلی را هم پاک می‌کند
-            $raw = isset($this->docValues[$field['id']]) ? trim((string) $this->docValues[$field['id']]) : '';
-
-            if ($field['type'] === 'number') {
-                $raw = Fmt::toLatin($raw);
-            }
+            // انواعِ متنی (متن/متن بلند/عدد/موبایل/ایمیل/لینک) — خالی شدن فیلد،
+            // پاسخ قبلی را هم پاک می‌کند تا کامل‌بودن از حقیقت بخواند
+            $raw = SellerIdentity::normalizeValueFor($field['type'], $this->docValues[$field['id']] ?? '');
 
             if ($raw === '') {
                 if ($answer->exists) {
-                    $answer->delete(); // ردیف بی‌مقدار نباشد — کامل‌بودن از حقیقت بخواند
+                    $answer->delete(); // ردیف بی‌مقدار نباشد
                 }
 
                 continue;
@@ -448,7 +469,7 @@ class IdentityPage extends Component
             $answer->fill([
                 'label' => $field['label'],
                 'type' => $field['type'],
-                'value' => mb_substr($raw, 0, 200),
+                'value' => mb_substr($raw, 0, SellerIdentity::valueCapFor($field['type'])),
             ])->save();
         }
     }
@@ -468,6 +489,7 @@ class IdentityPage extends Component
             'personalRequired' => $this->personalRequired,
             'documentFields' => $this->documentFields,
             'missing' => $this->missing,
+            'progress' => $this->progress,
             'birthYears' => $this->birthYears,
         ])->title('اطلاعات شخصی');
     }

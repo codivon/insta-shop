@@ -140,7 +140,7 @@
                         @foreach ($verificationView['docs'] as $doc)
                             <div class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" wire:key="vdoc-{{ $doc['id'] }}">
                                 <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ $doc['type'] === 'image' ? 'bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' : 'bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400' }}">
-                                    <x-icon name="{{ $doc['type'] === 'image' ? 'image' : 'file-text' }}" class="size-4" />
+                                    <x-icon name="{{ \App\Support\SellerIdentity::typeIcon($doc['type']) }}" class="size-4" />
                                 </span>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-1.5 text-[11px] font-extrabold">
@@ -157,6 +157,18 @@
                                             <span class="text-slate-400">پاسخی ثبت نشده</span>
                                         @elseif ($doc['type'] === 'image')
                                             {{ $doc['answer']->file_path ? 'فایل آپلودشده ↓' : 'بدون فایل' }}
+                                        @elseif ($doc['type'] === 'url' && trim((string) $doc['answer']->value) !== '')
+                                            <a href="{{ \App\Support\SellerIdentity::urlWithScheme($doc['answer']->value) }}" target="_blank" rel="noopener"
+                                               class="inline-flex max-w-full items-center gap-1 font-bold text-primary-600 underline decoration-primary-300 underline-offset-2 dark:text-primary-400" dir="ltr">
+                                                <span class="truncate">{{ \Illuminate\Support\Str::limit($doc['answer']->value, 44) }}</span>
+                                                <x-icon name="external-link" class="size-3 shrink-0" />
+                                            </a>
+                                        @elseif ($doc['type'] === 'email' && trim((string) $doc['answer']->value) !== '')
+                                            <span dir="ltr">{{ $doc['answer']->displayValue() }}</span>
+                                        @elseif ($doc['type'] === 'textarea' && trim((string) $doc['answer']->value) !== '')
+                                            <span class="line-clamp-3 block whitespace-pre-line leading-5">{{ $doc['answer']->displayValue() }}</span>
+                                        @elseif ($doc['type'] === 'mobile' && trim((string) $doc['answer']->value) !== '')
+                                            <span dir="ltr">{{ $doc['answer']->displayValue() }}</span>
                                         @else
                                             {{ $doc['answer']->value !== null && $doc['answer']->value !== '' ? $doc['answer']->displayValue() : 'خالی' }}
                                         @endif

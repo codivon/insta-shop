@@ -282,7 +282,7 @@
             </div>
         </div>
 
-        {{-- ── دریافت مدارک و مجوزها — احراز هویت فروشنده (v0.84.0) ── --}}
+        {{-- ── دریافت مدارک و مجوزها — احراز هویت فروشنده (v0.84.0 · لحظه‌ای در v0.85.0) ── --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-3">
@@ -297,111 +297,165 @@
                     </div>
                 </div>
                 <label class="relative inline-flex shrink-0 cursor-pointer items-center">
-                    <input type="checkbox" wire:model="verificationEnabled" class="peer sr-only">
+                    <input type="checkbox" wire:model.live="verificationEnabled" class="peer sr-only">
                     <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
                     <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
                 </label>
             </div>
 
             @if ($verificationEnabled)
-                {{-- ── فیلدهای اطلاعات شخصی ── --}}
-                <div class="mt-5">
-                    <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">اطلاعات شخصی</h4>
+                {{-- ── فیلدهای اطلاعات شخصی — ذخیرهٔ لحظه‌ای ── --}}
+                <div class="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                            <x-icon name="user" class="size-4 text-teal-500" />
+                            اطلاعات شخصی
+                        </h4>
+                        <span class="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-1 text-[9px] font-black text-teal-700 dark:bg-teal-950/40 dark:text-teal-300">
+                            <span wire:loading wire:target="verificationPersonal" class="size-2.5 animate-spin rounded-full border border-teal-400 border-t-transparent"></span>
+                            ذخیرهٔ خودکار
+                        </span>
+                    </div>
                     <p class="mt-1 text-[10px] leading-5 text-slate-400">
-                        چهار فیلد پایه همیشه در صفحهٔ «اطلاعات شخصی» فروشنده هست؛ فقط تعیین کنید کدام‌ها اجباری باشند. کد ملی با الگوریتم رسمی کنترل می‌شود.
+                        چهار فیلد پایه همیشه در صفحهٔ «اطلاعات شخصی» فروشنده هست؛ فقط تعیین کنید کدام‌ها اجباری باشند — هر کلید همان لحظه ذخیره می‌شود.
                     </p>
                     <div class="mt-3 grid gap-2 sm:grid-cols-2">
                         @foreach (\App\Support\SellerIdentity::PERSONAL_FIELDS as $key => $label)
-                            <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 transition dark:border-slate-700">
-                                <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">{{ $label }}</span>
-                                <span class="relative inline-flex shrink-0 items-center">
-                                    <input type="checkbox" wire:model="verificationPersonal.{{ $key }}" class="peer sr-only">
-                                    <span class="h-5 w-9 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
-                                    <span class="absolute start-0.5 top-0.5 size-4 rounded-full bg-white shadow transition peer-checked:start-[1.125rem]"></span>
-                                </span>
-                                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                                    اجباری
-                                </span>
-                            </label>
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 transition dark:border-slate-700 dark:bg-slate-900" wire:key="pf-{{ $key }}">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ ($verificationPersonal[$key] ?? false) ? 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-300' : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500' }}">
+                                        <x-icon name="{{ \App\Support\SellerIdentity::PERSONAL_FIELD_ICONS[$key] ?? 'user' }}" class="size-4" />
+                                    </span>
+                                    <div>
+                                        <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200">{{ $label }}</div>
+                                        <div class="mt-0.5 text-[9px] font-black {{ ($verificationPersonal[$key] ?? false) ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500' }}">
+                                            {{ ($verificationPersonal[$key] ?? false) ? 'اجباری' : 'اختیاری' }}
+                                        </div>
+                                    </div>
+                                </div>
+                                <label class="relative inline-flex shrink-0 cursor-pointer items-center">
+                                    <input type="checkbox" wire:model.live="verificationPersonal.{{ $key }}" class="peer sr-only">
+                                    <span class="h-5.5 w-10 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
+                                    <span class="absolute start-0.5 top-0.5 size-4.5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                                </label>
+                            </div>
                         @endforeach
                     </div>
                 </div>
 
                 {{-- ── مدارک و مجوزها ── --}}
-                <div class="mt-5">
-                    <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">مدارک و مجوزها</h4>
+                <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                            <x-icon name="file-text" class="size-4 text-teal-500" />
+                            مدارک و مجوزها
+                        </h4>
+                        <button type="button" wire:click="saveDocuments" wire:loading.attr="disabled" wire:target="saveDocuments"
+                                class="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-[10px] font-extrabold text-white shadow-sm transition hover:bg-teal-700 active:scale-95 disabled:opacity-60">
+                            <span wire:loading wire:target="saveDocuments" class="size-3 animate-spin rounded-full border border-white/40 border-t-white"></span>
+                            <span wire:loading.remove wire:target="saveDocuments"><x-icon name="check" class="size-3.5" /></span>
+                            ذخیرهٔ مدارک
+                        </button>
+                    </div>
                     <p class="mt-1 text-[10px] leading-5 text-slate-400">
-                        هر چیزی که از فروشنده می‌خواهید وارد یا آپلود کند اینجا اضافه کنید — مثلاً «شماره دوم» با تایپ عدد یا «تصویر کد ملی» با تایپ تصویر. اجباری‌بودن هر مورد جداگانه کنترل می‌شود.
+                        هر چیزی که از فروشنده می‌خواهید وارد یا آپلود کند اینجا اضافه کنید — بر اساس تایپِ هر مورد، در پنل فروشنده اعتبارسنجی می‌شود (موبایل با الگوی ۰۹…، ایمیل معتبر، لینک معتبر، فقط عدد و تصویر تا ۴ مگابایت).
                     </p>
 
                     <div class="mt-3 space-y-2">
                         @forelse ($verificationDocuments as $index => $doc)
-                            <div wire:key="doc-{{ $doc['id'] ?? $index }}" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/50">
-                                <input type="text" wire:model.blur="verificationDocuments.{{ $index }}.label" placeholder="عنوان مورد"
-                                       class="min-w-40 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none transition focus:border-teal-400 dark:border-slate-700 dark:bg-slate-900">
-                                <select wire:model="verificationDocuments.{{ $index }}.type"
-                                        class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold outline-none dark:border-slate-700 dark:bg-slate-900">
-                                    @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
-                                        <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
-                                    @endforeach
-                                </select>
-                                <label class="flex cursor-pointer items-center gap-1.5 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
-                                    <input type="checkbox" wire:model="verificationDocuments.{{ $index }}.required" class="size-3.5 accent-teal-600">
-                                    اجباری
-                                </label>
-                                <label class="flex cursor-pointer items-center gap-1.5 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
-                                    <input type="checkbox" wire:model="verificationDocuments.{{ $index }}.active" class="size-3.5 accent-teal-600">
-                                    فعال
-                                </label>
-                                <button type="button" wire:click="removeDocument({{ $index }})" wire:loading.attr="disabled"
-                                        class="grid size-8 place-items-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400"
-                                        title="حذف مورد">
-                                    <x-icon name="trash" class="size-3.5" />
-                                </button>
-                                @error('verificationDocuments.'.$index.'.label') <p class="w-full text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                                @error('verificationDocuments.'.$index.'.type') <p class="w-full text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                            <div wire:key="doc-{{ $doc['id'] ?? $index }}" class="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:order-1">
+                                        <x-icon name="{{ \App\Support\SellerIdentity::typeIcon($doc['type'] ?? 'text') }}" class="size-4" />
+                                    </span>
+                                    <input type="text" wire:model.blur="verificationDocuments.{{ $index }}.label" placeholder="عنوان مورد"
+                                           class="h-10 w-full min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-900 sm:order-2">
+                                    <select wire:model="verificationDocuments.{{ $index }}.type"
+                                            class="h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold outline-none transition focus:border-teal-400 dark:border-slate-700 dark:bg-slate-900 sm:order-3 sm:w-44">
+                                        @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
+                                            <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 sm:px-1">
+                                    <label class="flex cursor-pointer items-center gap-2">
+                                        <span class="relative inline-flex items-center">
+                                            <input type="checkbox" wire:model="verificationDocuments.{{ $index }}.required" class="peer sr-only">
+                                            <span class="h-5 w-9 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
+                                            <span class="absolute start-0.5 top-0.5 size-4 rounded-full bg-white shadow transition peer-checked:start-[1.125rem]"></span>
+                                        </span>
+                                        <span class="text-[10px] font-extrabold {{ ($doc['required'] ?? false) ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400' }}">اجباری</span>
+                                    </label>
+                                    <label class="flex cursor-pointer items-center gap-2">
+                                        <span class="relative inline-flex items-center">
+                                            <input type="checkbox" wire:model="verificationDocuments.{{ $index }}.active" class="peer sr-only">
+                                            <span class="h-5 w-9 rounded-full bg-slate-200 transition peer-checked:bg-primary-500 dark:bg-slate-700"></span>
+                                            <span class="absolute start-0.5 top-0.5 size-4 rounded-full bg-white shadow transition peer-checked:start-[1.125rem]"></span>
+                                        </span>
+                                        <span class="text-[10px] font-extrabold {{ ($doc['active'] ?? true) ? 'text-primary-600 dark:text-primary-400' : 'text-slate-500 dark:text-slate-400' }}">فعال</span>
+                                    </label>
+                                    <button type="button" wire:click="removeDocument({{ $index }})" wire:loading.attr="disabled" wire:target="removeDocument"
+                                            class="ms-auto grid size-8 place-items-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400"
+                                            title="حذف مورد">
+                                        <x-icon name="trash" class="size-3.5" />
+                                    </button>
+                                </div>
+                                @error('verificationDocuments.'.$index.'.label') <p class="mt-1 text-[10px] font-bold text-rose-500 sm:px-1">{{ $message }}</p> @enderror
+                                @error('verificationDocuments.'.$index.'.type') <p class="mt-1 text-[10px] font-bold text-rose-500 sm:px-1">{{ $message }}</p> @enderror
                             </div>
                         @empty
-                            <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-4 text-center text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800/40">
-                                هنوز موردی اضافه نشده — مثلاً «تصویر کد ملی» با تایپ تصویر یا «شماره دوم» با تایپ عدد اضافه کنید.
+                            <div class="rounded-xl border border-dashed border-slate-300 bg-white/70 px-3 py-5 text-center text-[11px] font-semibold leading-5 text-slate-400 dark:border-slate-700 dark:bg-slate-900/60">
+                                هنوز موردی اضافه نشده — مثلاً «تصویر کد ملی» با تایپ تصویر، «شماره دوم» با تایپ موبایل یا «اینستاگرام فروشگاه» با تایپ لینک اضافه کنید.
                             </div>
                         @endforelse
                     </div>
 
-                    {{-- افزودن مورد جدید --}}
-                    <div class="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-primary-200 bg-primary-50/50 px-3 py-3 dark:border-primary-900 dark:bg-primary-950/20">
-                        <div class="min-w-40 flex-1">
-                            <label class="mb-1 block text-[10px] font-bold text-slate-400">عنوان مورد جدید</label>
-                            <input type="text" wire:model="newDocLabel" placeholder="مثلاً تصویر کد ملی یا شماره دوم"
-                                   class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-900">
-                            @error('newDocLabel') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                    {{-- افزودن مورد جدید — چیدمانِ موبایل‌محور: عنوان همیشه تمام‌عرض --}}
+                    <div class="mt-3 rounded-2xl border border-primary-200 bg-primary-50/60 p-3.5 dark:border-primary-900 dark:bg-primary-950/25">
+                        <div class="flex items-center gap-2 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                            <x-icon name="plus" class="size-3.5 text-primary-500" />
+                            افزودن مورد جدید
                         </div>
-                        <div>
-                            <label class="mb-1 block text-[10px] font-bold text-slate-400">تایپ</label>
-                            <select wire:model="newDocType"
-                                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold outline-none dark:border-slate-700 dark:bg-slate-900">
-                                @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
-                                    <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
-                                @endforeach
-                            </select>
+                        <div class="mt-2.5 grid gap-2.5">
+                            <div>
+                                <label class="mb-1 block text-[10px] font-bold text-slate-400">عنوان مورد</label>
+                                <input type="text" wire:model="newDocLabel" placeholder="مثلاً تصویر کد ملی یا شماره دوم"
+                                       class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-bold outline-none transition focus:border-primary-400 focus:ring-4 focus:ring-primary-500/10 dark:border-slate-700 dark:bg-slate-900">
+                                @error('newDocLabel') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="flex items-end gap-2.5">
+                                <div class="min-w-0 flex-1">
+                                    <label class="mb-1 block text-[10px] font-bold text-slate-400">تایپ</label>
+                                    <select wire:model="newDocType"
+                                            class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-900">
+                                        @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
+                                            <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <label class="flex h-11 shrink-0 cursor-pointer items-center gap-2">
+                                    <span class="relative inline-flex items-center">
+                                        <input type="checkbox" wire:model="newDocRequired" class="peer sr-only">
+                                        <span class="h-5 w-9 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
+                                        <span class="absolute start-0.5 top-0.5 size-4 rounded-full bg-white shadow transition peer-checked:start-[1.125rem]"></span>
+                                    </span>
+                                    <span class="text-[10px] font-extrabold text-slate-600 dark:text-slate-300">اجباری</span>
+                                </label>
+                                <button type="button" wire:click="addDocument" wire:loading.attr="disabled" wire:target="addDocument"
+                                        class="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary-600 px-4 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-primary-700 active:scale-95 disabled:opacity-60">
+                                    <x-icon name="plus" class="size-3.5" />
+                                    افزودن
+                                </button>
+                            </div>
                         </div>
-                        <label class="flex cursor-pointer items-center gap-1.5 pb-2 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
-                            <input type="checkbox" wire:model="newDocRequired" class="size-3.5 accent-teal-600">
-                            اجباری
-                        </label>
-                        <button type="button" wire:click="addDocument"
-                                class="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-primary-700">
-                            <x-icon name="plus" class="size-3.5" />
-                            افزودن مورد
-                        </button>
                     </div>
-                </div>
 
-                <div class="mt-4 flex items-start gap-2 rounded-xl border border-dashed border-teal-300 bg-teal-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-teal-700 dark:border-teal-800 dark:bg-teal-950/20 dark:text-teal-300">
-                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
-                    <span>
-                        وضعیت احراز هر فروشنده در «فروشندگان ← صفحهٔ فروشنده» دیده می‌شود؛ تایید یا رد شما به‌صورت اعلان به فروشنده می‌رسد. پس از تأیید، نشان «فروشندهٔ تأییدشده» روی صفحهٔ فروشگاهش برای مشتریان نمایش داده می‌شود.
-                    </span>
+                    <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-teal-300 bg-teal-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-teal-700 dark:border-teal-800 dark:bg-teal-950/20 dark:text-teal-300">
+                        <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                            وضعیت احراز هر فروشنده در «فروشندگان ← صفحهٔ فروشنده» دیده می‌شود؛ تایید یا رد شما به‌صورت اعلان به فروشنده می‌رسد. پس از تأیید، نشان «هویت فروشنده احراز شده» روی صفحهٔ فروشگاهش برای مشتریان نمایش داده می‌شود.
+                        </span>
+                    </div>
                 </div>
             @else
                 <div class="mt-4 flex items-start gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">

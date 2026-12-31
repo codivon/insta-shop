@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Support\ActivityLogger;
 use App\Support\SellerIdentity;
 use App\Support\SellerOnboarding;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 /**
@@ -139,6 +140,117 @@ class ShopsSettings extends Component
         $this->verificationDocuments = SellerIdentity::documentFields();
     }
 
+    /* ═══════════ v0.85.0 — «در لحظه» رفتار کردن کلیدها ═══════════
+     *
+     * گزارش صاحب سایت: «فعال و غیرفعالش کار نمیکنه، وقتی فعال میشه باید
+     * موارد مدارک و فیلد هایی که میخوایم رو در لحظه نمایش بده و وقتی
+     * غیرفعال میشه در لحظه هم مخفی بشه» — علتش wire:model بدون .live بود
+     * (تغییر فقط با درخواستِ بعدی اعمال می‌شد). حالا هر کلید بلافاصله
+     * ذخیره و بخش‌های وابسته همان لحظه باز/بسته می‌شوند.
+     */
+
+    /** کلید اصلی — همان لحظه ذخیره و بخش فیلدها باز/بسته می‌شود. */
+    public function updatedVerificationEnabled(bool $value): void
+    {
+        $pairs = ['shops.verification_enabled' => $value ? '1' : '0'];
+        $snapshot = ActivityLogger::settingsSnapshot(array_keys($pairs));
+
+        Setting::set('shops.verification_enabled', $value, 'boolean');
+        SellerOnboarding::flushAll();
+
+        ActivityLogger::logSettingsChanged('کلید «دریافت مدارک و مجوزها» '.($value ? 'روشن' : 'خاموش').' شد (ذخیرهٔ لحظه‌ای)', $snapshot, $pairs);
+
+        $this->dispatch('panel-toast', type: 'success', message: $value
+            ? 'قابلیت احراز هویت روشن شد — گام «تکمیل پروفایل» الان قدم اول چک‌لیست فروشندگان است. ✅'
+            : 'قابلیت احراز هویت خاموش شد — صفحه و گام پروفایل از پنل فروشنده حذف شد. ✅');
+    }
+
+    /**
+     * اجباری‌بودن فیلدهای اطلاعات شخصی — همان لحظه ذخیره می‌شود.
+     * کلید تودرتو با مسیر کامل می‌آید (verificationPersonal.first_name)؛
+     * ستِ کل آرایه هم ممکن است (بدون مسیر) — هر دو حالت پشتیبانی می‌شود.
+     */
+    public function updatedVerificationPersonal($value = null, $key = null): void
+    {
+        $leaf = is_string($key) && str_contains($key, '.') ? Str::after($key, 'verificationPersonal.') : null;
+        $label = $leaf !== null && isset(SellerIdentity::PERSONAL_FIELDS[$leaf]) ? SellerIdentity::PERSONAL_FIELDS[$leaf] : null;
+
+        $this->persistPersonalRequired();
+
+        $this->dispatch('panel-toast', type: 'success', message: $label
+            ? 'اجباری‌بودن «'.$label.'» ذخیره شد. ✅'
+            : 'اجباری‌بودن فیلدهای اطلاعات شخصی ذخیره شد. ✅');
+    }
+
+    /** ذخیرهٔ فهرست مدارک مستقل از بقیهٔ تنظیمات (دکمهٔ داخل کارت). */
+    public function saveDocuments(): void
+    {
+        $this->validateWithToast(fn () => $this->validate($this->documentRules(), $this->messages()));
+
+        $this->persistDocuments();
+        SellerOnboarding::flushAll();
+
+        $this->dispatch('panel-toast', type: 'success', message: 'فیلدهای مدارک و مجوزها ذخیره شد. ✅');
+    }
+
+    private function persistPersonalRequired(): void
+    {
+        $personalPairs = [];
+
+        foreach (SellerIdentity::PERSONAL_FIELDS as $key => $label) {
+            $personalPairs[$key] = (bool) ($this->verificationPersonal[$key] ?? SellerIdentity::PERSONAL_DEFAULTS[$key]);
+        }
+
+        $this->verificationPersonal = $personalPairs;
+
+        Setting::set('shops.verification_personal', $personalPairs, 'json');
+        SellerOnboarding::flushAll();
+    }
+
+    /** لیست مدارک را با پاک‌سازی دفاعی می‌نویسد (مشترک بین save و saveDocuments). */
+    private function persistDocuments(): void
+    {
+        $cleanDocuments = collect($this->verificationDocuments)
+            ->map(function ($row) {
+                if (! is_array($row)) {
+                    return null;
+                }
+
+                $label = trim((string) ($row['label'] ?? ''));
+                $type = (string) ($row['type'] ?? 'text');
+
+                if ($label === '' || ! isset(SellerIdentity::FIELD_TYPES[$type])) {
+                    return null;
+                }
+
+                return [
+                    'id' => (string) ($row['id'] ?? ''),
+                    'label' => $label,
+                    'type' => $type,
+                    'required' => (bool) ($row['required'] ?? false),
+                    'active' => (bool) ($row['active'] ?? true),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        $this->verificationDocuments = $cleanDocuments;
+        Setting::set('shops.verification_documents', $cleanDocuments, 'json');
+    }
+
+    /** قواعد ولویدیشن فقط فیلدهای مدارک (کارت) — تایپ‌ها به‌صورت داینامیک از FIELD_TYPES. */
+    private function documentRules(): array
+    {
+        return [
+            'verificationDocuments' => ['array'],
+            'verificationDocuments.*.label' => ['required', 'string', 'min:2', 'max:120'],
+            'verificationDocuments.*.type' => ['required', 'in:'.implode(',', array_keys(SellerIdentity::FIELD_TYPES))],
+            'verificationDocuments.*.required' => ['boolean'],
+            'verificationDocuments.*.active' => ['boolean'],
+        ];
+    }
+
     /** «افزودن مورد جدید» در لیست مدارک و مجوزها — به لیستِ محلی می‌نشیند و با دکمهٔ ذخیره ثبت می‌شود. */
     public function addDocument(): void
     {
@@ -232,7 +344,7 @@ class ShopsSettings extends Component
             'verificationPersonal.*' => ['boolean'],
             'verificationDocuments' => ['array'],
             'verificationDocuments.*.label' => ['required', 'string', 'min:2', 'max:120'],
-            'verificationDocuments.*.type' => ['required', 'in:text,number,image'],
+            'verificationDocuments.*.type' => ['required', 'in:'.implode(',', array_keys(SellerIdentity::FIELD_TYPES))],
             'verificationDocuments.*.required' => ['boolean'],
             'verificationDocuments.*.active' => ['boolean'],
         ];
@@ -288,43 +400,11 @@ class ShopsSettings extends Component
         Setting::set('shops.loyalty_min_renewals', (int) $this->loyaltyMinRenewals, 'number');
         Setting::set('shops.nudge_inactive_days', (int) $this->nudgeInactiveDays, 'number');
 
-        // v0.84.0 — احراز هویت: کلید اصلی + اجباری‌بودن فیلدهای شخصی + لیست مدارک.
-        // لیست مدارک پیش از ذخیره با همان قواعد SellerIdentity پاک‌سازی می‌شود
-        // (ردیف بی‌لیبل/تایپ‌نامعتبر هرگز وارد تنظیمات نمی‌شود).
-        $personalPairs = [];
-
-        foreach (SellerIdentity::PERSONAL_FIELDS as $key => $label) {
-            $personalPairs[$key] = (bool) ($this->verificationPersonal[$key] ?? SellerIdentity::PERSONAL_DEFAULTS[$key]);
-        }
-
-        $cleanDocuments = collect($this->verificationDocuments)
-            ->map(function ($row) {
-                if (! is_array($row)) {
-                    return null;
-                }
-
-                $label = trim((string) ($row['label'] ?? ''));
-                $type = (string) ($row['type'] ?? 'text');
-
-                if ($label === '' || ! isset(SellerIdentity::FIELD_TYPES[$type])) {
-                    return null;
-                }
-
-                return [
-                    'id' => (string) ($row['id'] ?? ''),
-                    'label' => $label,
-                    'type' => $type,
-                    'required' => (bool) ($row['required'] ?? false),
-                    'active' => (bool) ($row['active'] ?? true),
-                ];
-            })
-            ->filter()
-            ->values()
-            ->all();
-
+        // v0.84.0/v0.85.0 — احراز هویت: کلید اصلی + اجباری‌بودن فیلدهای شخصی +
+        // لیست مدارک؛ پاک‌سازی و نوشتن با همان هلپرهای مشترکِ ذخیرهٔ لحظه‌ای.
+        $this->persistPersonalRequired();
+        $this->persistDocuments();
         Setting::set('shops.verification_enabled', $this->verificationEnabled, 'boolean');
-        Setting::set('shops.verification_personal', $personalPairs, 'json');
-        Setting::set('shops.verification_documents', $cleanDocuments, 'json');
 
         // ادمین تازه فیلد اجباری اضافه/کم کرده — چک‌لیست همهٔ فروشندگان از
         // حقیقت تازه بخواند (کش ۶۰ ثانیه‌ای مرحلهٔ پروفایل بی‌اثر شود).

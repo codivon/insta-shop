@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Fmt;
+use App\Support\SellerIdentity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -29,9 +30,15 @@ class SellerVerificationFile extends Model
         return $this->belongsTo(SellerVerification::class, 'seller_verification_id');
     }
 
-    /** The answer text (values are stored normalized to latin digits). */
+    /**
+     * The answer text for review panels. Numeric answers are stored latin
+     * and displayed Persian; email/url stay LATIN (a digit-fa'd email or
+     * link is unusable) — v0.85.0.
+     */
     public function displayValue(): string
     {
-        return Fmt::toFa((string) $this->value);
+        $value = (string) $this->value;
+
+        return in_array($this->type, SellerIdentity::LTR_TYPES, true) ? $value : Fmt::toFa($value);
     }
 }

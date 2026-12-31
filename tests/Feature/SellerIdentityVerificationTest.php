@@ -74,8 +74,15 @@ class SellerIdentityVerificationTest extends TestCase
 
     private function superAdmin(): Admin
     {
-        $admin = Admin::create(['name' => 'مدیر آزمون', 'email' => 'identity@local.test', 'password' => 'Adm!n-Test-1405']);
-        $admin->forceFill(['is_super' => true])->save();
+        // firstOrCreate — بعضی تست‌ها ادمین را بیش از یک‌بار لازم دارند (کلیدهای لحظه‌ای)
+        $admin = Admin::query()->firstOrCreate(
+            ['email' => 'identity@local.test'],
+            ['name' => 'مدیر آزمون', 'password' => 'Adm!n-Test-1405'],
+        );
+
+        if (! $admin->is_super) {
+            $admin->forceFill(['is_super' => true])->save();
+        }
 
         return $admin;
     }
@@ -614,5 +621,254 @@ class SellerIdentityVerificationTest extends TestCase
         $component3 = app(StorefrontShow::class);
         $component3->shop = $shop;
         $this->assertFalse($component3->identityVerified);
+    }
+
+    /* ═══════════ v0.85.0 — کلیدهای «در لحظه» در تنظیمات ادمین ═══════════ */
+
+    public function test_master_verification_toggle_persists_instantly_without_save(): void
+    {
+        $seller = $this->makeSeller('000320');
+
+        // کش چک‌لیست گرم — روشن‌کردنِ لحظه‌ای باید پاکش کند
+        Cache::remember(SellerOnboarding::cacheKey($seller->id), 60, fn () => ['stale' => true]);
+
+        Livewire::actingAs($this->superAdmin(), 'admin')
+            ->withoutLazyLoading()
+            ->test(ShopsSettings::class)
+            ->assertSee('حالت خاموش')
+            ->set('verificationEnabled', true)
+            ->assertDispatched('panel-toast');
+
+        // ذخیرهٔ لحظه‌ای — بدون call('save')
+        $this->assertTrue((bool) Setting::get('shops.verification_enabled'));
+        $this->assertFalse(Cache::has(SellerOnboarding::cacheKey($seller->id)));
+
+        // خاموش‌کردن هم همان لحظه ثبت می‌شود
+        Livewire::actingAs($this->superAdmin(), 'admin')
+            ->withoutLazyLoading()
+            ->test(ShopsSettings::class)
+            ->set('verificationEnabled', false);
+
+        $this->assertFalse((bool) Setting::get('shops.verification_enabled'));
+    }
+
+    public function test_personal_requiredness_toggle_persists_instantly(): void
+    {
+        $this->enableFeature();
+
+        Livewire::actingAs($this->superAdmin(), 'admin')
+            ->withoutLazyLoading()
+            ->test(ShopsSettings::class)
+            ->set('verificationPersonal.birth_date', true) // تولد اجباری شد
+            ->assertDispatched('panel-toast');
+
+        $this->assertTrue(SellerIdentity::personalRequired()['birth_date']);
+
+        Livewire::actingAs($this->superAdmin(), 'admin')
+            ->withoutLazyLoading()
+            ->test(ShopsSettings::class)
+            ->set('verificationPersonal.last_name', false);
+
+        $this->assertFalse(SellerIdentity::personalRequired()['last_name']);
+        $this->assertTrue(SellerIdentity::personalRequired()['first_name']); // بقیه دست‌نخورده
+    }
+
+    public function test_document_fields_save_independently_from_the_rest_of_the_page(): void
+    {
+        $seller = $this->makeSeller('000321');
+        $this->enableFeature();
+
+        Livewire::actingAs($this->superAdmin(), 'admin')
+            ->withoutLazyLoading()
+            ->test(ShopsSettings::class)
+            ->set('verificationDocuments.0.label', 'تصویر کارت ملی')
+            ->set('verificationDocuments.0.type', 'image')
+            ->set('verificationDocuments.0.required', false)
+            ->call('saveDocuments')
+            ->assertDispatched('panel-toast', type: 'success');
+
+        $fields = SellerIdentity::documentFields();
+        $this->assertSame('تصویر کارت ملی', $fields[0]['label']);
+        $this->assertFalse($fields[0]['required']);
+
+        // عنوانِ خیلی کوتاه → ولویدیشن رد می‌شود و تنظیمات دست‌نخورده می‌ماند
+        Livewire::actingAs($this->superAdmin(), 'admin')
+            ->withoutLazyLoading()
+            ->test(ShopsSettings::class)
+            ->set('verificationDocuments.0.label', 'ا')
+            ->call('saveDocuments')
+            ->assertHasErrors(['verificationDocuments.0.label']);
+
+        $this->assertSame('تصویر کارت ملی', SellerIdentity::documentFields()[0]['label']);
+
+        // کش چک‌لیست فروشنده پاک شد
+        $this->assertFalse(Cache::has(SellerOnboarding::cacheKey($seller->id)));
+    }
+
+    /* ═══════════ v0.85.0 — تایپ‌های تازه و اعتبارسنجی بر اساس تایپ ═══════════ */
+
+    /** اسکیمای تازه: موبایل اجباری + ایمیل/لینک/متن بلند/عدد اختیاری. */
+    private function enableRichSchema(): void
+    {
+        Setting::set('shops.verification_enabled', true, 'boolean');
+        Setting::set('shops.verification_personal', [
+            'first_name' => false,
+            'last_name' => false,
+            'national_code' => false,
+            'birth_date' => false,
+        ], 'json');
+        Setting::set('shops.verification_documents', [
+            ['id' => 'fmob', 'label' => 'شماره دوم', 'type' => 'mobile', 'required' => true, 'active' => true],
+            ['id' => 'fmail', 'label' => 'ایمیل', 'type' => 'email', 'required' => false, 'active' => true],
+            ['id' => 'furl', 'label' => 'اینستاگرام', 'type' => 'url', 'required' => false, 'active' => true],
+            ['id' => 'ftxt', 'label' => 'دربارهٔ فروشگاه', 'type' => 'textarea', 'required' => false, 'active' => true],
+            ['id' => 'fnum', 'label' => 'کد پستی', 'type' => 'number', 'required' => false, 'active' => true],
+        ], 'json');
+    }
+
+    public function test_normalize_mobile_accepts_persian_digits_and_international_forms(): void
+    {
+        $this->assertSame('09123456789', SellerIdentity::normalizeMobile('09123456789'));
+        $this->assertSame('09123456789', SellerIdentity::normalizeMobile('+98 912 345 6789'));
+        $this->assertSame('09123456789', SellerIdentity::normalizeMobile('00989123456789'));
+        $this->assertSame('09123456789', SellerIdentity::normalizeMobile('۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹')); // بدون صفر → صفر می‌گیرد
+        $this->assertSame('09123456789', SellerIdentity::normalizeMobile('۰۹۱۲۳۴۵۶۷۸۹'));
+        $this->assertNull(SellerIdentity::normalizeMobile('12345'));
+        $this->assertNull(SellerIdentity::normalizeMobile('0912345678')); // ۱۰ رقم
+        $this->assertNull(SellerIdentity::normalizeMobile('0912a3456789')); // حرف داخل شماره
+        $this->assertNull(SellerIdentity::normalizeMobile(''));
+    }
+
+    public function test_url_with_scheme_validates_bare_and_full_urls(): void
+    {
+        $this->assertSame('https://instagram.com/myshop', SellerIdentity::urlWithScheme('instagram.com/myshop'));
+        $this->assertSame('https://myshop.ir', SellerIdentity::urlWithScheme('https://myshop.ir'));
+        $this->assertSame('http://myshop.ir', SellerIdentity::urlWithScheme('http://myshop.ir'));
+        $this->assertNull(SellerIdentity::urlWithScheme('not a url'));
+        $this->assertNull(SellerIdentity::urlWithScheme(''));
+    }
+
+    public function test_new_field_types_validate_and_normalize_per_type(): void
+    {
+        $seller = $this->makeSeller('000322');
+        $this->enableRichSchema();
+
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('docValues.fmob', '+98 912 345 6789')
+            ->set('docValues.fmail', 'Ali@Shop.ir')
+            ->set('docValues.furl', 'instagram.com/myshop')
+            ->set('docValues.ftxt', "مغازهٔ ما از سال ۹۰ فعال است.\nپخش سراسری داریم.")
+            ->set('docValues.fnum', '۱۲۳۴۵')
+            ->call('save')
+            ->assertDispatched('panel-toast', type: 'success');
+
+        $files = SellerIdentity::forSeller($seller->id)->files->keyBy('field_id');
+        $this->assertSame('09123456789', $files['fmob']->value);      // موبایل نرمال شد
+        $this->assertSame('Ali@Shop.ir', $files['fmail']->value);     // ایمیل لاتینِ دست‌نخورده
+        $this->assertSame('instagram.com/myshop', $files['furl']->value);
+        $this->assertStringContainsString("\n", $files['ftxt']->value); // متن بلند چندخطی
+        $this->assertSame('12345', $files['fnum']->value);            // عدد → لاتین
+
+        // حالت‌های غلط — هر تایپ پیامِ خودش را می‌دهد
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('docValues.fmob', '12345')
+            ->call('save')
+            ->assertHasErrors(['docValues.fmob']);
+
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('docValues.fmail', 'not-an-email')
+            ->call('save')
+            ->assertHasErrors(['docValues.fmail']);
+
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('docValues.furl', 'not a url')
+            ->call('save')
+            ->assertHasErrors(['docValues.furl']);
+
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('docValues.fnum', '12a3')
+            ->call('save')
+            ->assertHasErrors(['docValues.fnum']);
+    }
+
+    public function test_required_mobile_doc_blocks_submit_until_answered(): void
+    {
+        $seller = $this->makeSeller('000323');
+        $this->enableRichSchema();
+
+        // موبایل اجباری خالی → ثبت رد می‌شود و لیبلِ کمبود می‌آید
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->call('submit')
+            ->assertDispatched('panel-toast', type: 'error');
+
+        $component = Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class);
+
+        $missing = $component->viewData('missing');
+        $this->assertContains('شماره دوم', $missing);
+
+        // نوار پیشرفت: صفر از یک
+        $this->assertSame(['done' => 0, 'total' => 1], $component->viewData('progress'));
+
+        // با پاسخِ موبایل → ثبت موفق
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('docValues.fmob', '۰۹۱۲۰۰۰۰۰۰۰')
+            ->call('submit')
+            ->assertDispatched('panel-toast', type: 'success');
+
+        $this->assertSame('09120000000', SellerIdentity::forSeller($seller->id)->files->firstWhere('field_id', 'fmob')->value);
+    }
+
+    public function test_review_display_keeps_email_url_and_mobile_latin_but_fa_digits_elsewhere(): void
+    {
+        $seller = $this->makeSeller('000324');
+        $verification = SellerIdentity::ensureForSeller($seller);
+
+        $file = SellerVerificationFile::query()->create([
+            'seller_verification_id' => $verification->id,
+            'field_id' => 'fx',
+            'label' => 'تست',
+            'type' => 'email',
+            'value' => 'Ali@Shop.ir',
+        ]);
+
+        $this->assertSame('Ali@Shop.ir', $file->displayValue());
+
+        $file->forceFill(['type' => 'url', 'value' => 'instagram.com/shop'])->save();
+        $this->assertSame('instagram.com/shop', $file->displayValue());
+
+        $file->forceFill(['type' => 'mobile', 'value' => '09123456789'])->save();
+        $this->assertSame('09123456789', $file->displayValue()); // موبایل لاتین می‌ماند (LTR)
+
+        $file->forceFill(['type' => 'number', 'value' => '12345'])->save();
+        $this->assertSame('۱۲۳۴۵', $file->displayValue());
+    }
+
+    public function test_type_icons_and_hints_cover_every_field_type(): void
+    {
+        foreach (SellerIdentity::FIELD_TYPES as $type => $label) {
+            $this->assertNotSame('info', SellerIdentity::typeIcon($type), "icon missing for $type");
+        }
+
+        $this->assertSame('image', SellerIdentity::typeIcon('image'));
+        $this->assertSame('smartphone', SellerIdentity::typeIcon('mobile'));
+        $this->assertSame('mail', SellerIdentity::typeIcon('email'));
+        $this->assertSame('external-link', SellerIdentity::typeIcon('url'));
+        $this->assertSame('hash', SellerIdentity::typeIcon('number'));
     }
 }
