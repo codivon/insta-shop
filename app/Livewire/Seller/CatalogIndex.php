@@ -8,6 +8,7 @@ use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Support\FaNorm;
 use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Layout;
 use Livewire\Attributes\Lazy;
 use Livewire\Component;
 
@@ -26,7 +27,13 @@ use Livewire\Component;
  * IMPORTANT: #[Lazy] children render via /livewire/update which BYPASSES
  * panel.auth → render() null-guards (redirect seller.login + skeleton)
  * همان الگوی ShopProducts — نشست منقضی هرگز TypeError نمی‌سازد.
+ *
+ * #[Layout] (v0.79.0): بدون این attribute، Livewire روی لایوتِ پیشفرضِ
+ * خودش («layouts::app» — که در این پروژه وجود ندارد) می‌افتد و صفحهٔ
+ * کاتالوگ روی هاست با خطای «View [app] not found» می‌مُرد؛ همهٔ صفحات
+ * دیگر اپ فروشنده همین لایوت را صریح می‌گذارند.
  */
+#[Layout('layouts.seller-slot')]
 #[Lazy]
 class CatalogIndex extends Component
 {

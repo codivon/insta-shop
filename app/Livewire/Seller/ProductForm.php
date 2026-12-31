@@ -1009,6 +1009,12 @@ class ProductForm extends Component
 
             $product->syncAggregates();
 
+            /* ── هوکِ پس از ذخیره (v0.79.0) — فروشنده: هیچ؛ پنل مدیریت:
+             * ثبتِ محصول برای فروشگاه‌های انتخابی (کپیِ عضو کاتالوگ با
+             * کپی تصاویر/تنوع‌ها). داخل تراکنش می‌ماند تا ریشه و کپی‌ها
+             * با هم اتمیک باشند. ── */
+            $this->afterProductSaved($product);
+
             // v0.53.0 — funnel step 5: «چند نفر اولین محصول را ثبت می‌کنند؟»
             // (wasRecentlyCreated = این ردیف همین حالا ساخته شد؛ afterCommit
             // چون داخل تراکنش هستیم)
@@ -1050,12 +1056,25 @@ class ProductForm extends Component
             );
         }
 
-        $this->dispatch('panel-toast', type: 'success', message: $this->joinMode && ! $this->productId
-            ? 'به کالای کاتالوگ پیوستید — تنوع‌های شما ثبت شد.'
-            : ($this->productId ? 'محصول به‌روزرسانی شد.' : 'محصول جدید اضافه شد.'));
+        $this->dispatch('panel-toast', type: 'success', message: $this->savedToast());
 
         $this->redirect($this->afterSaveUrl(), navigate: true);
     }
+
+    /** پیام موفقیتِ ذخیره — زیرکلاسِ ادمین برای «ثبت در فروشگاه‌ها» گسترش می‌دهد. */
+    protected function savedToast(): string
+    {
+        return $this->joinMode && ! $this->productId
+            ? 'به کالای کاتالوگ پیوستید — تنوع‌های شما ثبت شد.'
+            : ($this->productId ? 'محصول به‌روزرسانی شد.' : 'محصول جدید اضافه شد.');
+    }
+
+    /**
+     * هوکِ پس از ذخیرهٔ محصول (v0.79.0) — در نسخهٔ فروشنده هیچ است؛
+     * نسخهٔ پنل مدیریت برای «تعیین فروشگاه‌های محصول» override می‌کند.
+     * داخل همان تراکنشِ ذخیرهٔ محصول صدا زده می‌شود.
+     */
+    protected function afterProductSaved(Product $product): void {}
 
     /** Where the form lands after a successful save (admin subclass overrides). */
     protected function afterSaveUrl(): string

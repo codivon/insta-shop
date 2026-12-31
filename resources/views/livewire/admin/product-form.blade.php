@@ -534,6 +534,117 @@
                         افزودن تنوع جدید
                     </button>
                 </div>
+
+                {{-- ═══════════ فروشگاه‌های این محصول (اختیاری — v0.79.0) ═══════════
+                     ادمین تعیین می‌کند این کالا برای کدام فروشگاه‌ها هم باشد؛
+                     برای هر فروشگاهِ تازه یک «عضو کاتالوگ» با همین تنوع‌ها و
+                     تصاویر ساخته می‌شود. فروشگاه‌های ثبت‌شده قفل‌اند و
+                     برداشتنِ تیک هیچ‌وقت ردیفِ ساخته‌شده را پاک نمی‌کند. --}}
+                <div class="mt-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                     x-data="{ shopOpen: false }">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="flex items-center gap-2 text-xs font-extrabold">
+                            <span class="grid size-7 place-items-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-950 dark:text-primary-400"><x-icon name="store" class="size-3.5" /></span>
+                            فروشگاه‌های این محصول
+                        </h3>
+                        <button type="button" @click="shopOpen = true"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-primary-200 bg-primary-50 px-3 py-1.5 text-[10px] font-extrabold text-primary-700 transition hover:border-primary-400 hover:bg-primary-100 dark:border-primary-800 dark:bg-primary-950/60 dark:text-primary-300 dark:hover:bg-primary-900/60">
+                            <x-icon name="plus" class="size-3.5" />
+                            انتخاب فروشگاه‌ها
+                        </button>
+                    </div>
+                    <p class="mt-1.5 text-[10px] leading-5 text-slate-400">اختیاری — این کالا برای هر فروشگاهِ انتخاب‌شده هم ثبت می‌شود (عنوان، تصاویر و همین تنوع‌ها کپی می‌شوند) و فروشندهٔ آنجا بعداً قیمت و تنوع‌های مخصوصِ خودش را می‌گذارد.</p>
+
+                    @error('assignShopIds') <p class="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-bold text-rose-600 dark:border-rose-900 dark:bg-rose-950/40">{{ $message }}</p> @enderror
+
+                    <div class="mt-2.5 flex flex-wrap gap-1.5">
+                        @foreach ($assignedShops as $aShop)
+                            <span class="inline-flex items-center gap-1 rounded-full border border-primary-200 bg-primary-50 px-2.5 py-1 text-[10px] font-bold text-primary-700 dark:border-primary-800 dark:bg-primary-950/50 dark:text-primary-300" wire:key="assigned-shop-{{ $aShop->id }}">
+                                <x-icon name="store" class="size-3" />
+                                {{ $aShop->name }}
+                                <span class="rounded-full bg-primary-600 px-1.5 py-0.5 text-[8px] font-black text-white">ثبت‌شده</span>
+                            </span>
+                        @endforeach
+                        @foreach ($assignShopIds as $pendingShopId)
+                            @php
+                                $pendingShop = $shopPickerShops->firstWhere('id', (int) $pendingShopId);
+                            @endphp
+                            <span class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-700 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300" wire:key="pending-shop-{{ $pendingShopId }}">
+                                <x-icon name="plus" class="size-3" />
+                                {{ $pendingShop?->name ?? '#'.\App\Support\Fmt::fa((int) $pendingShopId) }}
+                                <button type="button"
+                                        @click="$wire.assignShopIds = $wire.assignShopIds.filter(id => id != {{ (int) $pendingShopId }})"
+                                        class="text-amber-500 transition hover:text-rose-600" aria-label="حذف از انتخاب">
+                                    <x-icon name="x" class="size-3" />
+                                </button>
+                            </span>
+                        @endforeach
+                    </div>
+
+                    {{-- ── مودال انتخاب فروشگاه‌ها (جست‌وجو + انتخاب چندگانه) ── --}}
+                    <div x-show="shopOpen" x-cloak class="fixed inset-0 z-[80]" wire:key="shop-picker-modal">
+                        <div class="absolute inset-0 bg-slate-950/50 backdrop-blur-sm" @click="shopOpen = false"></div>
+                        <div class="absolute inset-x-3 top-[6%] mx-auto flex max-h-[86vh] max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+                             @keydown.escape.window="shopOpen = false">
+                            <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+                                <div class="text-xs font-extrabold">انتخاب فروشگاه‌ها</div>
+                                <button type="button" @click="shopOpen = false" class="grid size-8 place-items-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800" aria-label="بستن">
+                                    <x-icon name="x" class="size-4" />
+                                </button>
+                            </div>
+                            <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+                                <div class="relative">
+                                    <x-icon name="search" class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                                    <input type="text" wire:model.live.debounce.350ms="shopPickerQuery"
+                                           placeholder="جست‌وجوی فروشگاه…"
+                                           class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-9 pl-3 text-[11px] font-bold outline-none transition focus:border-primary-400 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:focus:bg-slate-900" />
+                                    <span wire:loading wire:target="shopPickerQuery" class="absolute left-3 top-1/2 size-4 -translate-y-1/2 animate-spin rounded-full border-2 border-primary-300 border-t-primary-600"></span>
+                                </div>
+                            </div>
+                            <div class="scroll-slim flex-1 overflow-y-auto px-2 py-2">
+                                @forelse ($shopPickerShops as $pShop)
+                                    @php
+                                        $isAssigned = in_array((int) $pShop->id, $assignedShopIds, true);
+                                    @endphp
+                                    <label class="flex cursor-pointer items-center gap-2.5 rounded-2xl px-2.5 py-2.5 transition hover:bg-slate-50 dark:hover:bg-slate-800/60 {{ $isAssigned ? 'opacity-70' : '' }}"
+                                           wire:key="picker-shop-{{ $pShop->id }}">
+                                        @if ($isAssigned)
+                                            <input type="checkbox" checked disabled class="size-4 accent-primary-600" />
+                                        @else
+                                            <input type="checkbox" wire:model="assignShopIds" value="{{ $pShop->id }}" class="size-4 accent-primary-600" />
+                                        @endif
+                                        <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+                                            <x-icon name="store" class="size-3.5" />
+                                        </span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-[11px] font-extrabold">{{ $pShop->name }}</span>
+                                            @if ($pShop->instagram_username)
+                                                <span class="block text-[9px] text-slate-400">{{ $pShop->instagram_username }}</span>
+                                            @endif
+                                        </span>
+                                        @if ($isAssigned)
+                                            <span class="rounded-full bg-primary-600 px-1.5 py-0.5 text-[8px] font-black text-white">در همین محصول</span>
+                                        @endif
+                                    </label>
+                                @empty
+                                    <p class="px-3 py-6 text-center text-[10px] font-bold text-slate-400">
+                                        {{ trim($shopPickerQuery) !== '' ? 'فروشگاهی با این نام پیدا نشد.' : 'فروشگاهی برای انتخاب وجود ندارد.' }}
+                                    </p>
+                                @endforelse
+                            </div>
+                            <div class="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+                                <span class="text-[10px] font-bold text-slate-400">
+                                    <span x-text="$wire.assignShopIds.length">0</span> فروشگاه تازه انتخاب شده
+                                </span>
+                                <button type="button" @click="shopOpen = false"
+                                        class="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-[11px] font-extrabold text-white shadow-md shadow-primary-600/25 transition hover:bg-primary-700">
+                                    <x-icon name="check" class="size-3.5" />
+                                    انجام شد
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         @endif
 

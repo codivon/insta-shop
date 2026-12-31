@@ -519,4 +519,40 @@ class SharedCatalogTest extends TestCase
         $this->assertSame(880000, $offers->first()['variant']?->finalPrice() ?? $offers->first()['product']->price, 'ارزان‌ترین فروشنده اول (قاعدهٔ کمترین قیمت)');
         $this->assertSame($this->shopOf($sellerC)->id, $offers->first()['product']->shop_id, 'پیشنهاد پیش‌فرض = فروشندهٔ ارزان‌تر');
     }
+
+    /* ───────────── صفحهٔ کامل کاتالوگ داخل پوستهٔ فروشنده (v0.79.0) ───────────── */
+
+    public function test_catalog_route_renders_inside_the_seller_shell(): void
+    {
+        $seller = $this->makeSeller('000140', 'فروشگاه پوسته');
+        $other = $this->makeSeller('000141', 'فروشگاه دیگر');
+        $this->makeProduct($this->shopOf($other), 'گوشی سامسونگ A55');
+
+        Livewire::withoutLazyLoading();
+
+        $this->actingAs($seller, 'seller')
+            ->get(route('seller.catalog'))
+            ->assertOk()
+            // پوستهٔ اپ فروشنده رندر شده باشد — بدون #[Layout] لایوتِ
+            // پیشفرضِ Livewire («layouts::app») می‌افتد که در این پروژه
+            // وجود ندارد و روی هاست با «View [app] not found» می‌مُرد.
+            ->assertSee('data-ip-tabs', false)
+            // محتوای واقعی کاتالوگ (نه اسکلتِ Lazy)
+            ->assertSee('گوشی سامسونگ A55', false)
+            ->assertSee('کاتالوگ محصولات');
+    }
+
+    public function test_shop_page_catalog_card_describes_the_join_flow(): void
+    {
+        $seller = $this->makeSeller('000142', 'فروشگاه کارت');
+
+        Livewire::withoutLazyLoading();
+
+        $this->actingAs($seller, 'seller')
+            ->get(route('seller.shop'))
+            ->assertOk()
+            ->assertSee('کاتالوگ محصولات')
+            // توضیحِ جدیدِ کارت (v0.79.0) — روان‌تر از نسخهٔ اولیه
+            ->assertSee('محصول تکراری ساخته نشود', false);
+    }
 }

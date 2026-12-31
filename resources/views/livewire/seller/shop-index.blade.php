@@ -156,15 +156,16 @@
             </button>
         </div>
 
-        {{-- ───────── کاتالوگ مشترک (v0.78.0) — جلوگیری از محصول تکراری ───────── --}}
+        {{-- ───────── کاتالوگ مشترک (v0.78.0) — جلوگیری از محصول تکراری
+             v0.79.0 — توضیح روان‌تر + چند پیکسل نفس‌کشیدن پایین کارت ───────── --}}
         <a href="{{ route('seller.catalog') }}" wire:navigate
-           class="mt-3 flex items-center gap-3 rounded-2xl border border-primary-200 bg-gradient-to-l from-primary-50/80 to-transparent p-3.5 shadow-sm transition hover:border-primary-300 active:scale-[.99] dark:border-primary-900 dark:from-primary-950/30">
+           class="mt-3 mb-3 flex items-center gap-3 rounded-2xl border border-primary-200 bg-gradient-to-l from-primary-50/80 to-transparent p-3.5 pb-4 shadow-sm transition hover:border-primary-300 active:scale-[.99] dark:border-primary-900 dark:from-primary-950/30">
             <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary-600 text-white shadow-md shadow-primary-600/25">
                 <x-icon name="search" class="size-4.5" />
             </span>
             <span class="min-w-0 flex-1">
                 <span class="block text-[11.5px] font-extrabold text-slate-700 dark:text-slate-200">کاتالوگ محصولات</span>
-                <span class="mt-0.5 block text-[9.5px] leading-5 text-slate-500 dark:text-slate-400">قبل از افزودن محصول تکراری جست‌وجو کنید — «شما هم بفروشید» و فقط قیمت و تنوع‌های خودتان</span>
+                <span class="mt-0.5 block text-[9.5px] leading-5 text-slate-500 dark:text-slate-400">اول این کالا را در فروشگاه‌های دیگر جست‌وجو کنید؛ اگر از قبل ثبت شده، با «شما هم بفروشید» به همان کالا بپیوندید و فقط قیمت و تنوع‌های خودتان را اضافه کنید — تا محصول تکراری ساخته نشود.</span>
             </span>
             <x-icon name="chevron-left" class="size-4 shrink-0 text-slate-400" />
         </a>
