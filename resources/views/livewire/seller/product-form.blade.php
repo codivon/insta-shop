@@ -1,6 +1,6 @@
 <div class="ip-fade-up"
      x-data="{
-        tab: '{{ $joinMode ? 'pricing' : 'info' }}',
+        tab: '{{ ($joinMode || $memberEdit) ? 'pricing' : 'info' }}',
         catOpen: false,
         rootOpen: false,
         catQuery: '',
@@ -8,7 +8,7 @@
      }"
      x-effect="if (tab === 'pricing' && $wire.productType === 'downloadable') tab = 'files'"
      x-on:scroll-specs-bottom.window="$nextTick(() => { const el = document.getElementById('specs-editor-end'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) })"
-     x-on:product-form-errors.window="tab = $wire.joinMode ? 'pricing' : ($event.detail.tab || 'info'); document.getElementById('pf-error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+     x-on:product-form-errors.window="tab = ($wire.joinMode || $wire.memberEdit) ? 'pricing' : ($event.detail.tab || 'info'); document.getElementById('pf-error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">
 
     {{-- ───────── Sticky page header ───────── --}}
     <div class="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/90">
@@ -21,10 +21,10 @@
                 </a>
                 <div>
                     <div class="text-sm font-extrabold leading-5">
-                        {{ $joinMode ? 'شما هم بفروشید' : ($productId ? 'ویرایش محصول' : 'افزودن محصول') }}
+                        {{ $joinMode ? 'شما هم بفروشید' : ($memberEdit ? 'ویرایش فروش شما از این کالا' : ($productId ? 'ویرایش محصول' : 'افزودن محصول')) }}
                     </div>
                     <div class="text-[11px] text-slate-400">
-                        {{ $joinMode ? 'پیوستن به کالای کاتالوگ — فقط قیمت و تنوع‌ها' : ($productType === 'downloadable' ? 'محصول دانلودی' : 'محصول فیزیکی') }}
+                        {{ $joinMode ? 'پیوستن به کالای کاتالوگ — فقط قیمت و تنوع‌ها' : ($memberEdit ? 'کالای مشترک کاتالوگ — فقط تنوع‌های خودتان' : ($productType === 'downloadable' ? 'محصول دانلودی' : 'محصول فیزیکی')) }}
                     </div>
                 </div>
             </div>
@@ -35,7 +35,7 @@
         {{-- ───────── Tabs (دانلودی → تب قیمت‌گذاری نمایش داده نمی‌شود) ─────────
              حالت join: فقط تب «قیمت و تنوع‌ها» — اطلاعات محصول از کاتالوگ آمده ───────── --}}
         <div class="flex gap-1 px-4 pb-2" role="tablist" aria-label="بخش‌های فرم محصول">
-            @unless ($joinMode)
+            @unless ($joinMode || $memberEdit)
                 <button type="button" @click="tab = 'info'" :aria-selected="tab === 'info'" role="tab"
                         class="flex-1 rounded-xl px-2 py-2 text-[11px] font-extrabold transition"
                         :class="tab === 'info'
@@ -68,7 +68,7 @@
 
     <form wire:submit="save" class="px-4 pt-4">
 
-        {{-- ═══════════ کارت مرجع کالای کاتالوگ (فقط حالت join) ═══════════ }}
+        {{-- ═══════════ کارت مرجع کالای کاتالوگ (حالت join + ویرایش عضو) ═══════════ --}}
         @if ($joinMode && $joinRoot)
             <div class="mb-3 rounded-2xl border border-primary-200 bg-gradient-to-l from-primary-50/80 to-transparent p-3.5 shadow-sm dark:border-primary-900 dark:from-primary-950/30">
                 <div class="flex items-center gap-3">
@@ -89,7 +89,28 @@
                     </div>
                 </div>
                 <p class="mt-2.5 text-[10px] leading-5 text-slate-500 dark:text-slate-300">
-                    عنوان و دسته از کاتالوگ گرفته شده و تصاویر کپی می‌شوند؛ شما فقط <b class="text-primary-700 dark:text-primary-300">قیمت و تنوع‌های خودتان</b> را اضافه می‌کنید — بعداً از صفحهٔ ویرایش می‌توانید تصاویر اختصاصی بگذارید.
+                    عنوان و دسته از کاتالوگ گرفته شده و تصاویر کپی می‌شوند؛ شما فقط <b class="text-primary-700 dark:text-primary-300">قیمت و تنوع‌های خودتان</b> را اضافه می‌کنید — ویرایش بعدی هم فقط همین‌ها را عوض می‌کند و اطلاعات کالا دستِ فروشندهٔ اصلی می‌ماند.
+                </p>
+            </div>
+        @elseif ($memberEdit && $editRoot)
+            <div class="mb-3 rounded-2xl border border-primary-200 bg-gradient-to-l from-primary-50/80 to-transparent p-3.5 shadow-sm dark:border-primary-900 dark:from-primary-950/30">
+                <div class="flex items-center gap-3">
+                    <div class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-100 bg-white dark:border-slate-700 dark:bg-slate-800">
+                        @if ($editRoot->mainImage)
+                            <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($editRoot->mainImage->path) }}" alt="{{ $editRoot->name }}" class="size-full object-cover">
+                        @else
+                            <x-icon name="package" class="size-5 text-slate-300" />
+                        @endif
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-[12px] font-extrabold leading-5">کالای کاتالوگ: {{ $editRoot->name }}</p>
+                        <p class="mt-0.5 text-[10px] font-bold text-slate-400">
+                            فروشندهٔ اصلی: {{ $editRoot->shop?->name ?: '—' }}
+                        </p>
+                    </div>
+                </div>
+                <p class="mt-2.5 text-[10px] leading-5 text-slate-500 dark:text-slate-300">
+                    این ردیف «فروشِ شما» از کالای مشترکِ کاتالوگ است — فقط <b class="text-primary-700 dark:text-primary-300">قیمت و تنوع‌های خودتان</b> را ویرایش می‌کنید؛ اطلاعات کالا (عنوان، توضیحات، مشخصات، تصاویر و وزن) فقط توسط فروشنده‌ای که کالا را ساخته تغییر می‌کند.
                 </p>
             </div>
         @endif
@@ -105,8 +126,8 @@
             </div>
         @endif
 
-        {{-- ═══════════════ TAB 1 · اطلاعات محصول (در حالت join مخفی — اطلاعات از کاتالوگ است) ═══════════════ --}}
-        @unless ($joinMode)
+        {{-- ═══════════════ TAB 1 · اطلاعات محصول (در حالت join و ویرایشِ عضوِ کاتالوگ مخفی — اطلاعات کالا مالِ سازندهٔ اصلی است) ═══════════════ --}}
+        @unless ($joinMode || $memberEdit)
         <div x-show="tab === 'info'" x-cloak class="space-y-3">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <h3 class="flex items-center gap-2 text-xs font-extrabold">
@@ -516,8 +537,8 @@
                     </div>
                 @endif
 
-                {{-- ── وضعیت انتشار (فقط حالت join — تب اطلاعات مخفی است) ── --}}
-                @if ($joinMode)
+                {{-- ── وضعیت انتشار (حالت join و ویرایشِ عضو — تب اطلاعات مخفی است) ── --}}
+                @if ($joinMode || $memberEdit)
                     <div class="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                         <div class="min-w-0">
                             <p class="text-[11px] font-extrabold">وضعیت انتشار</p>
@@ -541,24 +562,10 @@
                     </div>
                 @endif
 
-                {{-- ── وزن کالا (حالت join — تب اطلاعات مخفی است؛ بدون وزن،
-                     هزینهٔ ارسال در تسویه حساب محاسبه نمی‌شود و انتشار خطا می‌دهد) ── --}}
-                @if ($joinMode)
-                    <div class="mb-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="text-[11px] font-extrabold">وزن کالا (گرم)</p>
-                                <p class="mt-0.5 text-[9.5px] leading-5 text-slate-400">برای محاسبهٔ هزینهٔ ارسال استفاده می‌شود {{ $weight !== '' ? '— از کالای اصلی برداشته شده؛ اگر لازم است تغییر دهید.' : '— کالای اصلی وزن ندارد؛ لطفاً وارد کنید.' }}</p>
-                            </div>
-                            <div class="w-28 shrink-0">
-                                <input id="pf-join-weight" type="text" inputmode="numeric" dir="ltr" wire:model="weight"
-                                       placeholder="500"
-                                       class="w-full rounded-xl border px-3 py-2 text-center text-[12px] font-bold outline-none transition focus:border-primary-500 {{ $errors->has('weight') ? 'border-rose-300 bg-rose-50 dark:border-rose-700 dark:bg-rose-950/30' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800' }}" />
-                            </div>
-                        </div>
-                        @error('weight') <p class="mt-2 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
-                    </div>
-                @endif
+                {{-- ── وزن کالا از جریانِ «تنوع اضافه کردن» حذف شد (v0.83.0 —
+                     خواستهٔ صاحب سایت): وزن، مشخصهٔ خودِ کالای سازنده است و در
+                     فرمِ او اداره می‌شود؛ پیوستنِ فروشندگان دیگر به کالایی با
+                     وزنِ خالی هم دیگر بسته نمی‌شود. ── --}}
 
                 <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div class="flex items-center justify-between gap-2">
@@ -805,7 +812,7 @@
                 <button type="submit"
                         class="flex-1 rounded-2xl bg-gradient-to-l from-fuchsia-600 via-primary-600 to-orange-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60"
                         wire:loading.attr="disabled" wire:target="save">
-                    <span wire:loading.remove wire:target="save">{{ $joinMode ? 'ثبت فروش من از این کالا' : ($productId ? 'ذخیره تغییرات' : 'افزودن محصول') }}</span>
+                    <span wire:loading.remove wire:target="save">{{ $joinMode ? 'ثبت فروش من از این کالا' : ($memberEdit ? 'ذخیرهٔ تغییرات فروش' : ($productId ? 'ذخیره تغییرات' : 'افزودن محصول')) }}</span>
                     <span wire:loading class="flex items-center justify-center gap-2" wire:target="save">
                         <span class="inline-block size-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                         در حال ذخیره...

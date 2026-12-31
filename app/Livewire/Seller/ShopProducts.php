@@ -236,23 +236,37 @@ class ShopProducts extends Component
             return;
         }
 
+        $wasRoot = $product->canonical_product_id === null;
+
         foreach ($product->images as $image) {
             $image->deleteFile();
         }
 
-        // v0.82.0 — اگر فروشندگان دیگری با «شما هم بفروشید» به این کالا پیوسته
+        // v0.83.0 — اگر فروشندگان دیگری با «شما هم بفروشید» به این کالا پیوسته
         // باشند، قدیمی‌ترین عضو به‌جای ریشه می‌نشیند و گروه کاتالوگ نمی‌شکند.
-        $handedOver = $product->deleteWithCatalogHandover();
+        $successorId = $product->deleteWithCatalogHandover();
 
         // PERF: discount-form sheet + filters picker cache per-shop data
         Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
         Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
 
+        if ($successorId !== null) {
+            $successor = Product::query()->find($successorId);
+
+            ActivityLogger::log(
+                'catalog.ownership_transferred',
+                'کالای «'.$product->name.'» توسط فروشگاه «'.($this->shop()->name ?: '—').'» حذف شد؛ مالکیتِ کاتالوگ به اولین فروشندهٔ پیوسته «'.($successor?->shop?->name ?: '—').'» منتقل شد.',
+                subject: $successor,
+                before: ['root_product_id' => $product->id],
+                after: ['root_product_id' => $successor?->id],
+            );
+        }
+
         // فرزندِ صفحه است — فلش والد با کامیت فرزند رندر نمی‌شود؛
         // بازخورد را با توست سراسری می‌دهیم (جای session('shop-flash')).
-        $this->dispatch('panel-toast', message: $handedOver
+        $this->dispatch('panel-toast', message: $successorId !== null
             ? 'محصول حذف شد — فروشندگانِ پیوسته به این کالا به اولین فروشنده منتقل شدند.'
-            : 'محصول حذف شد.', type: 'success');
+            : ($wasRoot ? 'محصول حذف شد.' : 'فروش شما از این کالا حذف شد.'), type: 'success');
     }
 
     public function resetFilters(): void

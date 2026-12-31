@@ -375,10 +375,14 @@
             قیمت). کلیک روی هر ردیف = پیشنهاد همان فروشنده به‌صورت
             لحظه‌ای روی کادر قیمت می‌نشیند و افزودن به سبد هم از سبدِ
             همان فروشنده ثبت می‌شود. اگر فروشندهٔ این تنوع فقط یکی
-            باشد، کل بخش نمایش داده نمی‌شود. ── --}}
+            باشد، کل بخش نمایش داده نمی‌شود. ──
+            v0.82.0 — دکمهٔ «N فروشنده دیگر» مودالِ «فروشندگان این کالا»
+            (الگوی دیجی‌کالا) را باز می‌کند: کارتِ هر فروشنده با نام و
+            امتیاز پلتفرم، ویژگی‌هایی که خودش وارد کرده، قیمت و دکمهٔ
+            افزودن به سبد خریدِ همان فروشنده. ── --}}
         @if ($offers->count() > 1)
-            <div class="mt-3" wire:key="offers-{{ $effectiveProduct->id }}">
-                <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div class="mt-3" x-data="{ sellersOpen: false }">
+                <div wire:key="offers-{{ $effectiveProduct->id }}" class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div class="mb-2 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             <x-icon name="store" class="size-4 text-primary-500" />
@@ -437,7 +441,166 @@
                             </button>
                         @endforeach
                     </div>
+
+                    {{-- v0.82.0 — دکمهٔ «N فروشنده دیگر» → مودالِ فروشندگان این کالا --}}
+                    <button type="button" x-on:click="sellersOpen = true"
+                            class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2.5 text-[11px] font-extrabold text-primary-600 transition hover:border-primary-300 hover:bg-primary-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-primary-700 dark:hover:bg-primary-950/20"
+                            aria-haspopup="dialog" :aria-expanded="sellersOpen">
+                        <x-icon name="store" class="size-3.5" />
+                        {{ \App\Support\Fmt::toFa($offers->count() - 1) }} فروشنده دیگر
+                        <x-icon name="chevron-left" class="size-3.5 text-slate-400" />
+                    </button>
                 </div>
+
+                {{-- ── مودال «فروشندگان این کالا» (v0.82.0 — الگوی دیجی‌کالا) ──
+                    کارتِ هر فروشنده: لوگو/نام + بج منتخب، امتیازِ پلتفرم
+                    (ستاره‌ها)، ویژگی‌هایی که خودِ فروشنده برای تنوعش وارد
+                    کرده، وضعیت موجودی، قیمت و دکمهٔ افزودن به سبدِ همان
+                    فروشنده. انتخابِ هر کارت سبد را همان‌جا ثبت می‌کند و
+                    مودال باز می‌ماند تا مشتری بتواند بین فروشندگان مقایسه کند. ── --}}
+                <x-modal-panel open="sellersOpen" max-width="md" z-class="z-[75]" labelledby="sellers-modal-title" in-frame
+                               close-js="sellersOpen = false">
+                    <x-slot:header>
+                        <div class="flex items-center justify-between px-5 py-4">
+                            <h3 id="sellers-modal-title" class="flex items-center gap-2 text-sm font-extrabold">
+                                <span class="grid size-8 place-items-center rounded-xl bg-primary-600/10 text-primary-600 dark:bg-primary-500/15 dark:text-primary-400">
+                                    <x-icon name="store" class="size-4" />
+                                </span>
+                                فروشندگان این کالا
+                                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-500 dark:bg-slate-800 dark:text-slate-300">{{ \App\Support\Fmt::toFa($offers->count()) }} فروشنده</span>
+                            </h3>
+                            <button type="button" x-on:click="sellersOpen = false"
+                                    class="grid size-8 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="بستن">
+                                <x-icon name="x" class="size-4" />
+                            </button>
+                        </div>
+                    </x-slot:header>
+
+                    <div class="space-y-2.5 px-5 py-5">
+                        @foreach ($offers as $offerIndex => $offer)
+                            @php
+                                $mVariant   = $offer['variant'];
+                                $mProduct   = $offer['product'];
+                                $mShop      = $mProduct->shop;
+                                $mShopName  = $mShop?->name ?: 'فروشگاه';
+                                $mPrice     = $mVariant ? $mVariant->finalPrice() : (int) $mProduct->price;
+                                $mOriginal  = ($mVariant && $mVariant->isDiscountActive()) ? (int) $mVariant->price : null;
+                                $mOff       = $mOriginal && $mOriginal > 0 ? (int) round(100 - ($mPrice / $mOriginal * 100)) : 0;
+                                $mStock     = $mVariant ? (int) $mVariant->stock : (int) $mProduct->stock;
+                                $mActive    = $selectedOffer['variant']?->id === $mVariant?->id;
+                                $mScore     = (int) ($mShop?->admin_score ?? 0);
+                                // ویژگی‌هایی که خودِ فروشنده برای این تنوع وارد کرده
+                                $mPicks     = collect();
+                                foreach ($mVariant?->values ?? [] as $mValue) {
+                                    $mAttr = $mValue->attribute;
+
+                                    if (! $mAttr) {
+                                        continue;
+                                    }
+
+                                    $mLabel = $mAttr->type === 'text'
+                                        ? trim((string) $mValue->value_text)
+                                        : trim((string) ($mValue->value?->value ?? ''));
+
+                                    if ($mLabel === '') {
+                                        continue;
+                                    }
+
+                                    $mPicks[] = ['name' => $mAttr->name, 'label' => $mLabel, 'hex' => $mValue->value?->color_hex];
+                                }
+                            @endphp
+                            <div wire:key="seller-card-{{ $mProduct->id }}-{{ $mVariant?->id ?? 0 }}"
+                                 @class([
+                                     'rounded-2xl border p-3 transition',
+                                     'border-primary-400 bg-primary-50/40 ring-1 ring-primary-300 dark:border-primary-600 dark:bg-primary-950/25' => $mActive,
+                                     'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900' => ! $mActive,
+                                 ])>
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="flex min-w-0 items-center gap-2.5">
+                                        <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+                                            @if ($mShop?->logo_path)
+                                                <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($mShop->logo_path) }}" alt="{{ $mShopName }}" class="size-full object-cover">
+                                            @else
+                                                <span class="text-[11px] font-black text-slate-500 dark:text-slate-300">{{ mb_substr($mShopName, 0, 1) }}</span>
+                                            @endif
+                                        </span>
+                                        <span class="min-w-0">
+                                            <span class="flex flex-wrap items-center gap-1">
+                                                <span class="truncate text-[12px] font-extrabold leading-5">{{ $mShopName }}</span>
+                                                @if ($mShop?->is_featured)
+                                                    <span class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">منتخب</span>
+                                                @endif
+                                                @if ($mActive)
+                                                    <span class="rounded-full bg-primary-600 px-1.5 py-0.5 text-[8px] font-black text-white">پیشنهاد فعال</span>
+                                                @endif
+                                            </span>
+                                            @if ($mScore > 0)
+                                                <span class="mt-1 flex items-center gap-1" title="امتیاز پلتفرم: {{ \App\Support\Fmt::toFa($mScore) }} از ۵">
+                                                    @for ($s = 1; $s <= 5; $s++)
+                                                        <x-icon name="star" @class(['size-3', $s <= $mScore ? 'text-amber-400' : 'text-slate-200 dark:text-slate-700']) />
+                                                    @endfor
+                                                    <span class="text-[9px] font-bold text-slate-400">{{ \App\Support\Fmt::toFa($mScore) }} از ۵</span>
+                                                </span>
+                                            @elseif ($mShop?->seller?->status === 'approved')
+                                                <span class="mt-1 flex items-center gap-1 text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                    <x-icon name="circle-check" class="size-3" />
+                                                    فروشندهٔ تأییدشده
+                                                </span>
+                                            @endif
+                                        </span>
+                                    </div>
+                                    <div class="shrink-0 text-left">
+                                        @if ($mOriginal)
+                                            <div class="text-[9px] font-bold text-slate-400 line-through">{{ \App\Support\Fmt::fa($mOriginal) }}</div>
+                                        @endif
+                                        <div class="text-[13px] font-black leading-5 text-primary-600 dark:text-primary-400">
+                                            {{ \App\Support\Fmt::fa($mPrice) }}
+                                            <span class="text-[9px] font-bold text-slate-400">تومان</span>
+                                        </div>
+                                        @if ($mOff > 0)
+                                            <div class="mt-0.5 text-left">
+                                                <span class="rounded-full bg-rose-500 px-1.5 py-0.5 text-[8px] font-black text-white">٪{{ \App\Support\Fmt::toFa($mOff) }}</span>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                {{-- ویژگی‌هایی که خودِ فروشنده وارد کرده --}}
+                                @if ($mPicks->isNotEmpty())
+                                    <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+                                        @foreach ($mPicks->take(6) as $mPick)
+                                            <span class="flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                                @if ($mPick['hex'])
+                                                    <span class="size-2.5 rounded-full border border-slate-300" style="background: {{ $mPick['hex'] }}"></span>
+                                                @endif
+                                                {{ $mPick['name'] }}: {{ $mPick['label'] }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                @endif
+
+                                <div class="mt-2.5 flex items-center justify-between gap-2">
+                                    <span class="text-[9px] font-bold {{ ($mStock > 0 || $isDownloadable) ? 'text-slate-400' : 'text-rose-500' }}">
+                                        {{ $isDownloadable || $mStock > 0 ? 'موجود در انبار فروشنده' : 'ناموجود' }}
+                                    </span>
+                                    @if (! $isDownloadable && $mStock < 1)
+                                        <span class="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-200 px-4 py-2 text-[10px] font-extrabold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                            <x-icon name="cart" class="size-3.5" />
+                                            افزودن به سبد خرید
+                                        </span>
+                                    @else
+                                        <button type="button" wire:click="addToCart({{ $mVariant?->id ?? 0 }})" wire:loading.attr="disabled"
+                                                wire:target="addToCart({{ $mVariant?->id ?? 0 }})"
+                                                class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-[10px] font-extrabold text-white shadow-md shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.97] disabled:opacity-50">
+                                            <x-icon name="cart" class="size-3.5" />
+                                            افزودن به سبد خرید
+                                        </button>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </x-modal-panel>
             </div>
         @endif
 

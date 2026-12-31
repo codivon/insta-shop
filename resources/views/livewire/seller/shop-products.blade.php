@@ -98,6 +98,12 @@
                                             ویژه
                                         </span>
                                     @endif
+                                    @if ($product->canonical_product_id)
+                                        <span class="flex items-center gap-0.5 rounded-full bg-primary-100 px-2 py-0.5 text-[9px] font-black text-primary-700 dark:bg-primary-950 dark:text-primary-300" title="فروشِ شما از کالای مشترکِ کاتالوگ — فقط تنوع‌ها ویرایش می‌شود">
+                                            <x-icon name="layers" class="size-2.5" />
+                                            کاتالوگ مشترک
+                                        </span>
+                                    @endif
                                     <span class="rounded-full px-2 py-0.5 text-[9px] font-bold {{ $product->status === 'published'
                                         ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                                         : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }}">
@@ -152,11 +158,14 @@
                         {{ $product->status === 'published' ? 'لغو انتشار' : 'انتشار' }}
                     </button>
                     <a href="{{ route('seller.products.edit', $product) }}" wire:navigate
-                       class="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+                       class="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                       title="{{ $product->canonical_product_id ? 'فقط تنوع‌های خودتان قابل ویرایش است — اطلاعات کالا دستِ فروشندهٔ اصلی است' : 'ویرایش کامل محصول' }}">
                         <x-icon name="edit" class="size-3.5" />
-                        ویرایش
+                        {{ $product->canonical_product_id ? 'ویرایش تنوع' : 'ویرایش' }}
                     </a>
-                    <button type="button" wire:click="removeProduct({{ $product->id }})" wire:confirm="محصول «{{ $product->name }}» حذف شود؟ این عمل قابل بازگشت نیست."
+                    <button type="button" wire:click="removeProduct({{ $product->id }})" wire:confirm="{{ $product->canonical_product_id
+                        ? 'فروشِ شما از این کالای کاتالوگ حذف شود؟'
+                        : 'محصول «'.$product->name.'» حذف شود؟ این عمل قابل بازگشت نیست.' }}"
                             class="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-rose-500 transition hover:bg-rose-50 dark:hover:bg-rose-950/40">
                         <x-icon name="trash" class="size-3.5" />
                         حذف

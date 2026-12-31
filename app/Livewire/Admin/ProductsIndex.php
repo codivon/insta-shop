@@ -7,6 +7,7 @@ use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Shop;
+use App\Support\ActivityLogger;
 use App\Support\Fmt;
 use App\Support\SellerNotifier;
 use Illuminate\Support\Collection;
@@ -276,15 +277,27 @@ class ProductsIndex extends Component
 
         $name = $product->name;
 
-        // v0.82.0 — حذف با تحویل گروه کاتالوگ: اگر فروشندگان دیگری به این کالا
+        // v0.83.0 — حذف با تحویل گروه کاتالوگ: اگر فروشندگان دیگری به این کالا
         // «شما هم بفروشید» پیوسته باشند، قدیمی‌ترین عضو به‌جای ریشه می‌نشیند.
-        $handedOver = $product->deleteWithCatalogHandover();
+        $successorId = $product->deleteWithCatalogHandover();
 
         // PERF: discount-form sheet + filters picker cache per-shop data
         Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
         Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
 
-        $this->dispatch('panel-toast', type: 'success', message: $handedOver
+        if ($successorId !== null) {
+            $successor = Product::query()->find($successorId);
+
+            ActivityLogger::log(
+                'catalog.ownership_transferred',
+                'کالای «'.$name.'» توسط ادمین حذف شد؛ مالکیتِ کاتالوگ به اولین فروشندهٔ پیوسته «'.($successor?->shop?->name ?: '—').'» منتقل شد.',
+                subject: $successor,
+                before: ['root_product_id' => $product->id],
+                after: ['root_product_id' => $successorId],
+            );
+        }
+
+        $this->dispatch('panel-toast', type: 'success', message: $successorId !== null
             ? 'محصول «'.$name.'» حذف شد — فروشندگانِ پیوسته به اولین فروشنده منتقل شدند.'
             : 'محصول «'.$name.'» حذف شد.');
     }

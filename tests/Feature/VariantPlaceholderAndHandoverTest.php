@@ -215,25 +215,44 @@ class VariantPlaceholderAndHandoverTest extends TestCase
         $this->assertSame(3, (int) $variants[0]->stock);
     }
 
-    /** در حالت join وقتی کالای ریشه وزن ندارد، فرم باید کادر وزن را نشان دهد. */
-    public function test_join_form_shows_weight_card_when_root_has_no_weight(): void
+    /**
+     * v0.83.0 — خواستهٔ صاحب سایت: «فیلد وزن رو اضافه کردی در قسمتی که تنوع
+     * اضافه میشه، حذفش کن». جعبهٔ وزنِ حالت join حذف شد؛ پیوستن به کالای
+     * ریشهٔ بی‌وزن هم بسته نمی‌شود (وزن مالِ فرمِ سازندهٔ کالا است).
+     */
+    public function test_join_form_has_no_weight_field_and_weightless_roots_still_join(): void
     {
         Storage::fake('public');
 
         $sellerA = $this->makeSeller('000207', 'فروشگاه الف');
         $sellerB = $this->makeSeller('000208', 'فروشگاه ب');
 
-        $heavy = $this->makeProduct($this->shopOf($sellerA), 'کالای وزن‌دار', ['weight_grams' => 900]);
-        $weightless = $this->makeProduct($this->shopOf($sellerA), 'کالای بی‌وزن', ['weight_grams' => null]);
+        $category = Category::create(['name' => 'موبایل', 'sort' => 1]);
+        $heavy = $this->makeProduct($this->shopOf($sellerA), 'کالای وزن‌دار', ['category_id' => $category->id, 'weight_grams' => 900]);
+        $weightless = $this->makeProduct($this->shopOf($sellerA), 'کالای بی‌وزن', ['category_id' => $category->id, 'weight_grams' => null]);
 
         Livewire::withoutLazyLoading()->actingAs($sellerB, 'seller')
             ->test(ProductForm::class, ['join' => $heavy])
-            ->assertSee('وزن کالا');
+            ->assertDontSee('وزن کالا')
+            ->assertDontSee('pf-join-weight', false);
 
         Livewire::withoutLazyLoading()->actingAs($sellerB, 'seller')
             ->test(ProductForm::class, ['join' => $weightless])
-            ->assertSee('وزن کالا')
-            ->assertSee('کالای اصلی وزن ندارد');
+            ->assertDontSee('وزن کالا')
+            ->assertSet('weight', '', 'وزنِ خالیِ ریشه نباید پیوستن را ببندد');
+
+        $shopB = $this->shopOf($sellerB);
+
+        Livewire::withoutLazyLoading()->actingAs($sellerB, 'seller')
+            ->test(ProductForm::class, ['join' => $weightless])
+            ->set('variants.0.price', '50000')
+            ->set('variants.0.stock', '2')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $joined = Product::query()->where('shop_id', $shopB->id)->sole();
+
+        $this->assertSame($weightless->id, $joined->canonical_product_id);
     }
 
     private function realRows($component): int

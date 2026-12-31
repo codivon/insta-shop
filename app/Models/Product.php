@@ -190,13 +190,13 @@ class Product extends Model
      * ردیف هر عضو مستقل است (سبد/سفارش/تسهیم از variant → product → shop
      * همان مسیر قبلی) — هیچ اثر مالی‌ای ندارد.
      *
-     * @return bool true = ریشهٔ جدیدی منصوب شد؛ false = حذف معمولی بدون عضو
+     * @return int|null شناسهٔ فروشندهٔ جانشین (ریشهٔ جدید)؛ null = حذف معمولی بدون عضو
      */
-    public function deleteWithCatalogHandover(): bool
+    public function deleteWithCatalogHandover(): ?int
     {
-        $hadMembers = false;
+        $successorId = null;
 
-        DB::transaction(function () use (&$hadMembers) {
+        DB::transaction(function () use (&$successorId) {
             /** @var self|null $successor قدیمی‌ترین عضو — اولین فروشندهٔ پیوسته */
             $successor = self::query()
                 ->where('canonical_product_id', $this->id)
@@ -205,7 +205,7 @@ class Product extends Model
                 ->lockForUpdate()
                 ->first();
 
-            $hadMembers = $successor !== null;
+            $successorId = $successor?->id;
 
             if ($successor !== null) {
                 // اول اعضای دیگر به جانشین گره می‌خورند، بعد جانشین ریشه می‌شود
@@ -220,7 +220,7 @@ class Product extends Model
             $this->delete();
         });
 
-        return $hadMembers;
+        return $successorId;
     }
 
     /** فقط ریشه‌های کاتالوگ (کالاهایی که عضو کالای دیگری نیستند). */
@@ -228,6 +228,7 @@ class Product extends Model
     {
         return $query->whereNull('canonical_product_id');
     }
+
 
     /** Purchase-line snapshots that point at this product (survive deletion). */
     public function orderItems(): HasMany

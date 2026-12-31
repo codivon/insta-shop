@@ -51,6 +51,15 @@ class ProductForm extends Component
 
     public ?int $joinRootId = null;
 
+    /* ── ویرایشِ «عضو کاتالوگ» (v0.82.0) ──
+     * فروشنده‌ای که با «شما هم بفروشید» به کالای دیگری پیوسته، ردیفِ محصولِ
+     * خودش را در فهرست می‌بیند — اما این ردیف فقط «فروشِ او از کالای مشترک»
+     * است: ویرایشش فقط قیمت/موجودی/ویژگی‌های تنوع‌های خودش را عوض می‌کند و
+     * اطلاعاتِ کالا (عنوان، دسته، توضیحات، مشخصات، وزن، تصاویر، فروش ویژه)
+     * دستِ سازندهٔ اصلی کالا می‌ماند. بعد از حذفِ ریشه، مالکیت به اولین
+     * فروشندهٔ پیوسته منتقل می‌شود و ویرایش کامل برای او باز می‌شود. */
+    public bool $memberEdit = false;
+
     /* ── مشخصات محصول ── */
     public string $name = '';
 
@@ -154,6 +163,8 @@ class ProductForm extends Component
             abort_unless($product->shop_id === $shop->id, 404, 'محصول یافت نشد.');
 
             $this->productId = $product->id;
+            // v0.82.0 — عضوِ کاتالوگ: فرم فقط تب «قیمت و تنوع‌ها» را باز می‌کند
+            $this->memberEdit = $product->canonical_product_id !== null;
             $this->name = $product->name;
             $this->slug = (string) ($product->slug ?? '');
             $this->description = (string) $product->description;
@@ -211,6 +222,34 @@ class ProductForm extends Component
 
             return Shop::ensureForSeller($seller);
         });
+    }
+
+    /**
+     * آیا اطلاعاتِ سطحِ محصول در این فرم قفل است؟
+     * فروشنده روی «عضوِ کاتالوگ» فقط تنوع‌های خودش را ویرایش می‌کند؛
+     * نسخهٔ پنل مدیریت این قفل را ندارد (ادمین مالِ کل پلتفرم است).
+     */
+    protected function locksProductInfo(): bool
+    {
+        return $this->memberEdit;
+    }
+
+    /** کالای ریشهٔ کاتالوگ برای ویرایش عضو — کارتِ مرجع بالای فرم. */
+    public function getEditRootProperty(): ?Product
+    {
+        if (! $this->memberEdit || ! $this->productId) {
+            return null;
+        }
+
+        $root = Product::query()
+            ->with(['shop:id,name,instagram_username,seller_id', 'mainImage'])
+            ->find($this->productId)?->canonical;
+
+        if ($root === null) {
+            return null; // عضوِ یتیم (ریشه حذف شده) — کارت مرجع ندارد
+        }
+
+        return $root;
     }
 
     /* ══════════════════ input normalizers ══════════════════ */
@@ -971,6 +1010,21 @@ class ProductForm extends Component
             fn (array $row) => ($row['_draft'] ?? false) || ! $this->isEmptyPlaceholderRow($row),
         ));
 
+        /* ── ویرایشِ عضوِ کاتالوگ (v0.83.0): فقط وضعیت انتشار + تنوع‌های خودش ──
+         * اطلاعاتِ کالا (عنوان/دسته/توضیحات/مشخصات/وزن/تصاویر/فروش ویژه) هرگز
+         * از این مسیر عوض نمی‌شود — مالِ سازندهٔ اصلی کالاست. وضعیتِ عضو از
+         * دیتابیس خوانده می‌شود (نه از پراپِ کلاینت) تا دست‌کاریِ snapshot
+         * هیچ‌وقت به ویرایشِ اطلاعاتِ کالای دیگری ختم نشود. */
+        $existing = $this->productId
+            ? Product::query()->find($this->productId)
+            : null;
+
+        if ($existing !== null && $existing->canonical_product_id !== null && $this->locksProductInfo()) {
+            $this->saveMemberOffer($existing);
+
+            return;
+        }
+
         try {
             $this->validateBase();
             $this->productType === Product::TYPE_DOWNLOADABLE
@@ -1114,6 +1168,65 @@ class ProductForm extends Component
     }
 
     /**
+     * ذخیرهٔ «فروشِ عضوِ کاتالوگ» (v0.82.0) — تنها وضعیت انتشار و تنوع‌های
+     * خودِ فروشنده عوض می‌شود؛ ستون‌های سطحِ محصول همان‌جا که بودند می‌مانند
+     * (حتی اگر کلاینتِ دست‌کاری‌شده‌ای مقدارهای تازه بفرستد — هیچ‌کدام
+     * خوانده نمی‌شوند). ریشهٔ کاتالوگ و اعضای دیگر هرگز لمس نمی‌شوند.
+     */
+    protected function saveMemberOffer(Product $product): void
+    {
+        abort_if($product->shop_id !== $this->shop()->id, 404);
+
+        // دیگر عضو نیست (مثلاً بعد از انتقال مالکیت ریشه شده) — فرمِ قفل‌شده
+        // کهنه است؛ رفرش صفحه فرم کامل را باز می‌کند.
+        abort_if($product->canonical_product_id === null, 404, 'این کالا دیگر عضو کاتالوگ نیست — صفحه را بازخوانی کنید.');
+
+        try {
+            $this->validate(['status' => ['required', 'in:draft,published']], [
+                'status.required' => 'وضعیت انتشار را انتخاب کنید.',
+                'status.in' => 'وضعیت انتشار معتبر نیست.',
+            ]);
+            $this->validateVariants();
+        } catch (ValidationException $exception) {
+            $this->announceFormErrors($exception->errors());
+
+            throw $exception;
+        }
+
+        if ($this->getErrorBag()->isNotEmpty()) {
+            $this->announceFormErrors($this->getErrorBag()->toArray());
+
+            return;
+        }
+
+        $originalStatus = $product->getOriginal('status');
+
+        DB::transaction(function () use ($product) {
+            $product->fill(['status' => $this->status])->save();
+
+            $this->persistVariants($product);
+
+            $product->syncAggregates();
+        });
+
+        /* PERF: کش‌های per-shopِ فرم تخفیف و انتخابگر فیلترها — هماهنگ با save() */
+        Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
+        Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
+
+        ActivityLogger::log(
+            'product.member.updated',
+            'فروشِ فروشگاه «'.($product->shop?->name ?: '—').'» از کالای کاتالوگ «'.$product->name.'» به‌روزرسانی شد (فقط تنوع‌ها).'.($this->status === 'published' ? ' — منتشر شد' : ' — پیش‌نویس'),
+            subject: $product,
+            before: ['status' => $originalStatus],
+            after: ['status' => $this->status],
+        );
+
+        $this->dispatch('panel-toast', type: 'success', message: 'فروش شما از این کالا به‌روزرسانی شد.');
+
+        $this->redirect($this->afterSaveUrl(), navigate: true);
+    }
+
+    /**
      * هوکِ پس از ذخیرهٔ محصول (v0.79.0) — در نسخهٔ فروشنده هیچ است؛
      * نسخهٔ پنل مدیریت برای «تعیین فروشگاه‌های محصول» override می‌کند.
      * داخل همان تراکنشِ ذخیرهٔ محصول صدا زده می‌شود.
@@ -1187,14 +1300,21 @@ class ProductForm extends Component
 
         // دسته‌بندی الزامی است — هر محصول به یکی از دسته‌های سراسری
         // (هر سطحی: شاخهٔ اصلی یا هر زیر‌دسته‌ای) وصل می‌شود.
+        //
+        // v0.82.0 — وزن، فیلدِ اطلاعاتِ کالای سازنده است: در حالت «شما هم
+        // بفروشید» تب اطلاعات قفل است و فروشنده هیچ ورودی برای وزن ندارد؛
+        // کالای ریشهٔ بدون وزن نباید پیوستنِ بقیه را ببندد.
+        $weightRules = $this->joinMode
+            ? ['exclude_unless:productType,'.Product::TYPE_PHYSICAL, 'nullable', 'numeric', 'max:10000000']
+            : ['exclude_unless:productType,'.Product::TYPE_PHYSICAL, 'required', 'numeric', 'min:1', 'max:10000000'];
+
         $this->validate([
             'name' => ['required', 'string', 'min:2', 'max:150'],
             'slug' => ['nullable', 'string', 'max:190', 'regex:/^[a-z0-9\x{0600}-\x{06FF}]+(?:-[a-z0-9\x{0600}-\x{06FF}]+)*$/u'],
             'description' => ['nullable', 'string', 'max:5000'],
             'categoryId' => ['required', 'integer', 'exists:categories,id'],
             'productType' => ['required', 'in:'.Product::TYPE_PHYSICAL.','.Product::TYPE_DOWNLOADABLE],
-            // کالای فیزیکی بدون وزن پذیرفته نمی‌شود (حمل‌ونقل بر اساس وزن)
-            'weight' => ['exclude_unless:productType,'.Product::TYPE_PHYSICAL, 'required', 'numeric', 'min:1', 'max:10000000'],
+            'weight' => $weightRules,
             'unit' => ['nullable', 'string', 'max:20'],
             'status' => ['required', 'in:draft,published'],
             'isSpecial' => ['boolean'],
@@ -1529,6 +1649,7 @@ class ProductForm extends Component
             'selectedCategoryLabel' => $this->selectedCategoryLabel(),
             'specTemplates' => $this->specTemplates,
             'joinRoot' => $this->joinRoot,
+            'editRoot' => $this->editRoot,
             'showCatalogHint' => $this->showCatalogHint,
         ])->title($this->joinMode ? 'شما هم بفروشید' : ($this->productId ? 'ویرایش محصول' : 'افزودن محصول'));
     }

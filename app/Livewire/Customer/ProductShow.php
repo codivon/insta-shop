@@ -249,8 +249,14 @@ class ProductShow extends Component
 
     /* ───────────────────── cart (fixed bottom bar) ───────────────────── */
 
-    /** «افزودن به سبد خرید» — adds one unit of the picked combination. */
-    public function addToCart(): void
+    /**
+     * «افزودن به سبد خرید» — adds one unit of the picked combination.
+     *
+     * v0.82.0 — از مودال «فروشندگان این کالا» هم صدا زده می‌شود: با شناسهٔ
+     * تنوعِ فروشندهٔ دیگر، همان پیشنهاد اول فعال می‌شود و خطِ سبد به سبدِ
+     * همان فروشنده ثبت می‌شود (variant→product→shop دست‌نخورده).
+     */
+    public function addToCart(?int $offerVariantId = null): void
     {
         /*
          * v0.42.0 — flood guard: add-to-cart is guest-writable (a
@@ -267,6 +273,17 @@ class ProductShow extends Component
 
         RateLimiter::hit($throttleKey, 60);
 
+        // v0.82.0 — انتخابِ صریحِ فروشنده از مودال؛ شناسهٔ ناساز یا پیشنهادِ
+        // ناموجود/غایب نادیده گرفته می‌شود (پیشنهادِ فعال سرِ جاش می‌ماند).
+        $fromModal = false;
+
+        if ($offerVariantId !== null && $offerVariantId > 0 && $this->offers->contains(fn (array $offer) => $offer['variant']?->id === $offerVariantId)) {
+            $this->offerId = $offerVariantId;
+            $fromModal = true;
+
+            unset($this->selectedVariant, $this->selectedOffer, $this->displayPrice, $this->displayStock, $this->purchaseCap, $this->cartLine, $this->bnplShowcase);
+        }
+
         // v0.80.0 — the cart line belongs to the OFFER's own product row
         // (variant→product→shop chain untouched: the offer may be another
         // seller of the shared catalog group).
@@ -281,7 +298,7 @@ class ProductShow extends Component
         $cap = $this->purchaseCap;
 
         if (! $this->isDownloadable && $this->purchaseCap < 1) {
-            $this->dispatch('product-toast', message: 'این محصول موجود نیست.');
+            $this->dispatch('product-toast', message: 'این پیشنهاد موجود نیست.');
 
             return;
         }
@@ -303,6 +320,12 @@ class ProductShow extends Component
         $item->update(['quantity' => $item->quantity + 1]);
 
         $this->dispatch('cart-changed', count: $cart->countDistinct());
+
+        // بازخوردِ فوریِ مودال — کارتِ فروشنده باقی می‌ماند تا مشتری بخواهد
+        // از فروشندهٔ دیگری هم اضافه کند (همان الگوی دیجی‌کالا).
+        if ($fromModal) {
+            $this->dispatch('product-toast', message: 'از فروشگاه «'.($offerProduct->shop?->name ?: 'فروشگاه').'» به سبد خرید اضافه شد.');
+        }
     }
 
     /** + on the fixed bar stepper — instant one-unit bump of the cart line. */
@@ -724,7 +747,7 @@ class ProductShow extends Component
              * (2 extra queries × up to 12 cards on the hottest public page).
              * publicUrl() only needs the handles, so the columns stay lean.
              */
-            ->with(['mainImage', 'shop:id,instagram_username,seller_id', 'shop.seller:id,instagram_username'])
+            ->with(['mainImage', 'shop:id,instagram_username,seller_id', 'shop.seller:id,instagram_username,status'])
             ->latest()
             ->limit(12)
             ->get();
@@ -751,7 +774,7 @@ class ProductShow extends Component
             ->where('type', Product::TYPE_PHYSICAL)
             ->where(fn ($q) => $q->whereKey($rootId)->orWhere('canonical_product_id', $rootId))
             ->whereHas('shop', fn ($q) => $q->publiclyVisible())
-            ->with(['shop.seller:id,instagram_username'])
+            ->with(['shop.seller:id,instagram_username,status'])
             ->orderByRaw('id = ? desc', [$this->product->id])
             ->orderBy('price')
             ->get();
@@ -773,7 +796,7 @@ class ProductShow extends Component
         $variants = ProductVariant::query()
             ->whereIn('product_id', $productIds)
             ->where('status', 'active')
-            ->with(['product.shop.seller:id,instagram_username', 'values.attribute', 'values.value'])
+            ->with(['product.shop.seller:id,instagram_username,status', 'values.attribute', 'values.value'])
             ->orderBy('sort')
             ->orderBy('id')
             ->get()

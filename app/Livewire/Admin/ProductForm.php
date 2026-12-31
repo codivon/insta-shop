@@ -99,6 +99,15 @@ class ProductForm extends SellerProductForm
         return once(fn () => Shop::query()->findOrFail($this->shopId));
     }
 
+    /**
+     * قفلِ «عضوِ کاتالوگ» فقط برای اپ فروشنده است (v0.82.0) — ادمین مالِ کل
+     * پلتفرم است و همهٔ ردیف‌ها (ریشه و عضو) را کامل ویرایش می‌کند.
+     */
+    protected function locksProductInfo(): bool
+    {
+        return false;
+    }
+
     protected function validateBase(): void
     {
         parent::validateBase();
