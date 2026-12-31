@@ -101,6 +101,29 @@
                 @endif
             </div>
 
+            {{-- v0.87.0 — وضعیت استعلام کد ملی و شمارهٔ موبایل (درخواست صاحب سایت) --}}
+            @if ($verificationView['enabled'])
+                @if ($verification && $verification->isNationalCodeLocked())
+                    <p class="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-[10.5px] font-bold leading-5 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
+                        <x-icon name="shield-check" class="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                            کد ملی و شمارهٔ موبایل احراز شده است — تطبیق با استعلام شاهکار تأیید شد.
+                            @if ($verification->verifiedMobile())
+                                موبایل: <bdi dir="ltr">{{ \App\Support\Fmt::toFa($verification->verifiedMobile()) }}</bdi> ·
+                            @endif
+                            @if ($verification->national_code_verified_at)
+                                تاریخ: {{ \App\Support\JDate::date($verification->national_code_verified_at) }}
+                            @endif
+                        </span>
+                    </p>
+                @else
+                    <p class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 px-3 py-2 text-[10.5px] font-bold leading-5 text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+                        <x-icon name="alert" class="mt-0.5 size-3.5 shrink-0" />
+                        <span>هنوز احراز کدملی و شماره موبایل انجام نشده است — پس از ذخیرهٔ «اطلاعات شخصی» و تطبیقِ موفق با سرویس استعلام، وضعیت همین‌جا تأیید می‌شود.</span>
+                    </p>
+                @endif
+            @endif
+
             @if (! $verification)
                 <p class="mt-3 text-[11px] leading-6 text-slate-400">
                     @if ($verificationView['enabled'])
@@ -110,7 +133,7 @@
                     @endif
                 </p>
             @else
-                @if ($verificationView['missing'] !== [] && $verification->status !== \App\Models\SellerVerification::STATUS_APPROVED)
+                                @if ($verificationView['missing'] !== [] && $verification->status !== \App\Models\SellerVerification::STATUS_APPROVED)
                     <p class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 px-3 py-2 text-[10px] font-semibold leading-5 text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
                         <x-icon name="alert" class="mt-0.5 size-3.5 shrink-0" />
                         <span>موارد اجباریِ هنوز ناقص: <b>{{ implode('، ', $verificationView['missing']) }}</b></span>
@@ -480,9 +503,17 @@
                                 <div class="truncate text-[11px] font-bold">{{ $card->bankName() }} — {{ $card->full_name }}</div>
                                 <div class="text-[10px] text-slate-400" dir="ltr">{{ $card->maskedCard() }}</div>
                             </div>
-                            @if ($card->is_default)
-                                <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[9px] font-bold text-primary-600 dark:bg-primary-950/40 dark:text-primary-300">پیش‌فرض</span>
-                            @endif
+                            <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                                {{-- v0.87.0 — وضعیت استعلام مالکیت کارت --}}
+                                @if ($card->isVerified())
+                                    <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300" title="مالکیت کارت با استعلام کد ملی تأیید شده است">کارت تأییدشده</span>
+                                @else
+                                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-400 dark:bg-slate-800 dark:text-slate-400" title="هنوز استعلام مالکیت کارت انجام نشده است">احراز نشده</span>
+                                @endif
+                                @if ($card->is_default)
+                                    <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[9px] font-bold text-primary-600 dark:bg-primary-950/40 dark:text-primary-300">پیش‌فرض</span>
+                                @endif
+                            </div>
                         </div>
                     @empty
                         <p class="text-[11px] text-slate-400">کارتی ثبت نشده.</p>

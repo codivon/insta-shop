@@ -302,23 +302,18 @@
                 </div>
             @endif
 
-            {{-- ───────── actions ───────── --}}
+            {{-- ───────── actions — v0.87.0: یک دکمهٔ «ذخیره» (دکمهٔ پیش‌نویس حذف شد) ───────── --}}
             @if (! $readOnly)
                 <div class="flex flex-col gap-2">
-                    <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                            class="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white py-3 text-xs font-extrabold text-slate-600 shadow-sm transition hover:bg-slate-50 active:scale-[.98] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                        <x-icon name="check" class="size-3.5" />
-                        ذخیرهٔ پیش‌نویس
-                    </button>
-                    <button type="button" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
-                            class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 py-3.5 text-xs font-extrabold text-white shadow-lg shadow-teal-600/25 transition hover:brightness-105 active:scale-[.98]">
-                        <span wire:loading wire:target="submit" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
-                        <span wire:loading.remove wire:target="submit"><x-icon name="send" class="size-3.5" /></span>
-                        <span wire:loading.remove wire:target="submit">ثبت برای بررسی</span>
-                        <span wire:loading wire:target="submit">در حال ارسال...</span>
+                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
+                            class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 py-3.5 text-xs font-extrabold text-white shadow-lg shadow-teal-600/25 transition hover:brightness-105 active:scale-[.98] disabled:opacity-60">
+                        <span wire:loading wire:target="save" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                        <span wire:loading.remove wire:target="save"><x-icon name="check" class="size-3.5" /></span>
+                        <span wire:loading.remove wire:target="save">ذخیره اطلاعات</span>
+                        <span wire:loading wire:target="save">در حال ذخیره...</span>
                     </button>
                     <p class="text-center text-[9px] leading-4 text-slate-400">
-                        با ثبت، اطلاعاتتان برای مدیر سایت ارسال می‌شود؛ نتیجه با اعلان به شما اطلاع داده می‌شود.
+                        تا همهٔ موارد اجباری کامل نشوند، ذخیره انجام نمی‌شود. با ذخیره، اطلاعاتتان برای مدیر سایت ارسال می‌شود؛ نتیجه با اعلان به شما اطلاع داده می‌شود.
                     </p>
                 </div>
             @else
@@ -326,7 +321,7 @@
                     <x-icon name="info" class="mt-0.5 size-4 shrink-0 text-primary-500" />
                     <span>
                         @if ($verification->status === 'pending')
-                            مدارک شما در نوبت بررسی است و فعلاً قابل ویرایش نیست. اگر نیازی به اصلاح دارد، با پشتیبانی تماس بگیرید.
+                            مدارک شما در نوبت بررسی است — تا پیش از تأیید مدیر می‌توانید با ذخیرهٔ دوباره، اطلاعات را به‌روز نگه دارید.
                         @else
                             مدارک شما تأیید شده است. برای تغییر اطلاعات با پشتیبانی تماس بگیرید.
                         @endif

@@ -283,24 +283,27 @@ class SellerIdentityVerificationTest extends TestCase
             ->assertSee('اطلاعات شخصی و مدارک');
     }
 
-    public function test_draft_saves_partial_data_without_requiring_completeness(): void
+    public function test_incomplete_required_items_block_the_save_and_write_nothing(): void
     {
         $seller = $this->makeSeller('000307');
         $this->enableFeature();
 
+        // v0.87.0 — دکمهٔ یکتای «ذخیره»: تا موارد اجباری کامل نشوند هیچ
+        // چیزی ذخیره نمی‌شود (دکمهٔ «ذخیرهٔ پیش‌نویس» حذف شده است).
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
             ->set('firstName', 'علی')
             ->call('save')
-            ->assertDispatched('panel-toast', type: 'success');
+            ->assertDispatched('panel-toast', type: 'error');
 
         $verification = SellerIdentity::forSeller($seller->id);
-        $this->assertSame('علی', $verification->first_name);
+
+        $this->assertNull($verification->first_name); // هیچ چیزی نوشته نشد
         $this->assertSame(SellerVerification::STATUS_DRAFT, $verification->status);
     }
 
-    public function test_submit_requires_every_required_field_and_reports_the_missing_ones(): void
+    public function test_incomplete_save_reports_the_missing_items_and_a_complete_one_goes_for_review(): void
     {
         $seller = $this->makeSeller('000308');
         $this->enableFeature();
@@ -310,14 +313,15 @@ class SellerIdentityVerificationTest extends TestCase
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
             ->set('firstName', 'علی')
-            ->call('submit')
+            ->call('save')
             ->assertDispatched('panel-toast', type: 'error');
 
         $this->assertSame(SellerVerification::STATUS_DRAFT, SellerIdentity::forSeller($seller->id)->status);
+        $this->assertNull(SellerIdentity::forSeller($seller->id)->first_name);
 
         SellerOnboarding::flush($seller->id);
 
-        // همهٔ موارد اجباری از خودِ فرم → ثبت موفق
+        // همهٔ موارد اجباری از خودِ فرم → ذخیره و ارسال برای بررسی
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
@@ -325,7 +329,7 @@ class SellerIdentityVerificationTest extends TestCase
             ->set('lastName', 'محمدی')
             ->set('nationalCode', self::VALID_NATIONAL_A)
             ->set('docValues.fdoc1', '09120000000')
-            ->call('submit')
+            ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
 
         $verification = SellerIdentity::forSeller($seller->id);
@@ -350,8 +354,11 @@ class SellerIdentityVerificationTest extends TestCase
         $component->assertHasErrors(['nationalCode']);
         $this->assertNull(SellerIdentity::forSeller($seller->id)->national_code);
 
-        // ارقام فارسی معتبر → ذخیرهٔ لاتین
-        $component->set('nationalCode', '۰۰۱۲۳۴۵۶۷۹')
+        // ارقام فارسی معتبر → ذخیرهٔ لاتین (با بقیهٔ مواردِ اجباری)
+        $component->set('firstName', 'علی')
+            ->set('lastName', 'محمدی')
+            ->set('docValues.fdoc1', '09120000000')
+            ->set('nationalCode', '۰۰۱۲۳۴۵۶۷۹')
             ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
 
@@ -369,6 +376,9 @@ class SellerIdentityVerificationTest extends TestCase
         Livewire::withoutLazyLoading()
             ->actingAs($sellerB, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'رضا')
+            ->set('lastName', 'کریمی')
+            ->set('docValues.fdoc1', '09120000001')
             ->set('nationalCode', self::VALID_NATIONAL_A)
             ->call('save')
             ->assertHasErrors(['nationalCode']);
@@ -379,6 +389,9 @@ class SellerIdentityVerificationTest extends TestCase
         Livewire::withoutLazyLoading()
             ->actingAs($sellerB, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'رضا')
+            ->set('lastName', 'کریمی')
+            ->set('docValues.fdoc1', '09120000001')
             ->set('nationalCode', self::VALID_NATIONAL_B)
             ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
@@ -403,6 +416,10 @@ class SellerIdentityVerificationTest extends TestCase
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'علی')
+            ->set('lastName', 'محمدی')
+            ->set('nationalCode', self::VALID_NATIONAL_A)
+            ->set('docValues.fdoc1', '09120000000')
             ->set('birthYear', '1370')
             ->set('birthMonth', '12')
             ->set('birthDay', '30')
@@ -443,6 +460,10 @@ class SellerIdentityVerificationTest extends TestCase
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'علی')
+            ->set('lastName', 'محمدی')
+            ->set('nationalCode', self::VALID_NATIONAL_A)
+            ->set('docValues.fdoc1', '09120000000')
             ->set('docFiles.fdoc2', $upload)
             ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
@@ -549,19 +570,19 @@ class SellerIdentityVerificationTest extends TestCase
             ->test(IdentityPage::class)
             ->assertOk()
             ->assertSee('واضح نیست')
-            ->assertSee('ثبت برای بررسی');
+            ->assertSee('ذخیره اطلاعات');
 
         // ردشده دوباره به «در انتظار بررسی» می‌رود (اصلاح و ثبت مجدد)
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
-            ->call('submit')
+            ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
 
         $this->assertSame(SellerVerification::STATUS_PENDING, $verification->fresh()->status);
     }
 
-    public function test_pending_and_approved_rows_are_read_only_for_the_seller(): void
+    public function test_pending_rows_stay_editable_but_approved_rows_are_frozen(): void
     {
         $seller = $this->makeSeller('000318');
         $this->enableFeature();
@@ -569,28 +590,32 @@ class SellerIdentityVerificationTest extends TestCase
         $verification = $this->completeDraft($seller);
         $verification->forceFill(['status' => SellerVerification::STATUS_PENDING])->save();
 
-        $component = Livewire::withoutLazyLoading()
+        // v0.87.0 — نوبتِ بررسی هم قابل ویرایش است: ذخیرهٔ دوباره اطلاعات را
+        // به‌روز می‌کند (مدیر همیشه آخرین نسخه را می‌بیند)
+        $this->assertTrue($verification->isEditable());
+
+        Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
-            ->test(IdentityPage::class);
+            ->test(IdentityPage::class)
+            ->set('firstName', 'علیِ اصلاح‌شده')
+            ->call('save')
+            ->assertDispatched('panel-toast', type: 'success');
 
-        $this->assertFalse($verification->isEditable());
+        $this->assertSame('علیِ اصلاح‌شده', $verification->fresh()->first_name);
+        $this->assertSame(SellerVerification::STATUS_PENDING, $verification->fresh()->status);
 
-        // save() در وضعیتِ منتظر — هیچ تغییری نباید ذخیره شود
-        $component->set('firstName', 'تغییرِ ممنوع')->call('save');
-
-        $this->assertSame('علی', $verification->fresh()->first_name);
-
-        // تایید مدیر → باز هم فقط خواندنی
+        // تایید مدیر → فقط‌خواندنی
         $verification->forceFill(['status' => SellerVerification::STATUS_APPROVED])->save();
-
-        $component2 = Livewire::withoutLazyLoading()
-            ->actingAs($seller, 'seller')
-            ->test(IdentityPage::class);
 
         $this->assertFalse($verification->fresh()->isEditable());
 
-        $component2->set('firstName', 'تغییرِ ممنوع')->call('save');
-        $this->assertSame('علی', $verification->fresh()->first_name);
+        Livewire::withoutLazyLoading()
+            ->actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('firstName', 'تغییرِ ممنوع')
+            ->call('save');
+
+        $this->assertSame('علیِ اصلاح‌شده', $verification->fresh()->first_name);
     }
 
     /* ═══════════ نشانِ فروشگاه عمومی ═══════════ */
@@ -801,16 +826,16 @@ class SellerIdentityVerificationTest extends TestCase
             ->assertHasErrors(['docValues.fnum']);
     }
 
-    public function test_required_mobile_doc_blocks_submit_until_answered(): void
+    public function test_required_mobile_doc_blocks_save_until_answered(): void
     {
         $seller = $this->makeSeller('000323');
         $this->enableRichSchema();
 
-        // موبایل اجباری خالی → ثبت رد می‌شود و لیبلِ کمبود می‌آید
+        // موبایل اجباری خالی → ذخیره رد می‌شود و لیبلِ کمبود می‌آید
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
-            ->call('submit')
+            ->call('save')
             ->assertDispatched('panel-toast', type: 'error');
 
         $component = Livewire::withoutLazyLoading()
@@ -823,12 +848,12 @@ class SellerIdentityVerificationTest extends TestCase
         // نوار پیشرفت: صفر از یک
         $this->assertSame(['done' => 0, 'total' => 1], $component->viewData('progress'));
 
-        // با پاسخِ موبایل → ثبت موفق
+        // با پاسخِ موبایل → ذخیرهٔ موفق
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')
             ->test(IdentityPage::class)
             ->set('docValues.fmob', '۰۹۱۲۰۰۰۰۰۰۰')
-            ->call('submit')
+            ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
 
         $this->assertSame('09120000000', SellerIdentity::forSeller($seller->id)->files->firstWhere('field_id', 'fmob')->value);

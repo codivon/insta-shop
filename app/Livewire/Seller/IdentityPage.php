@@ -28,10 +28,14 @@ use Livewire\WithFileUploads;
  *   • the admin-built document/license list — text, number or image
  *     (upload), each optionally required.
  *
- * Lifecycle: draft (تکمیل نشده) → submit «برای بررسی» → pending → the
- * admin approves / rejects (with a note) from the seller-detail page.
- * approved/pending rows are READ-ONLY for the seller; a rejected row is
- * editable again and shows the admin's note.
+ * Lifecycle: the page has ONE action — «ذخیره» (v0.87.0 — owner: «برای
+ * ذخیره یک دکمه باشه و دکمه ذخیره پیشنویس رو حذف کن، و وقتی فیلد های
+ * اجباری تکمیل نشده، ذخیره نشه»). A save with any required item
+ * incomplete writes NOTHING (and burns no paid inquiry); a complete save
+ * goes to the review queue (draft/rejected → pending) and notifies the
+ * admin once; a pending row stays EDITABLE (fresh saves just update it,
+ * without re-notifying) — only an APPROVED row is read-only for the seller.
+ * A rejected row is editable again and shows the admin's note.
  *
  * Privacy: uploaded scans live on the PRIVATE `local` disk — the page
  * previews them only through the seller-owned streaming route
@@ -186,9 +190,17 @@ class IdentityPage extends Component
         return $out;
     }
 
-    /* ── actions ──────────────────────────────────────────────────── */
+    /* ── actions ─────────────────────────────────────────────────── */
 
-    /** ذخیرهٔ پیش‌نویس — هرچه پر شده ذخیره می‌شود؛ کامل‌بودن لازم نیست. */
+    /**
+     * v0.87.0 — دکمهٔ یکتای «ذخیره»: همانِ «ثبت برای بررسی» قدیم. ترتیب:
+     *   ۱) گاردها (نشست/قابلیت/فقط‌خواندنی/قفلِ کد ملی)
+     *   ۲) ولویدیشنِ فرمت‌ها
+     *   ۳) کامل‌بودنِ مواردِ اجباری — ناقص یعنی هیچ چیزی ذخیره نمی‌شود
+     *      (و هیچ استعلامِ هزینه‌داری هم زده نمی‌شود)
+     *   ۴) استعلام شاهکار کد ملی ↔ موبایل
+     *   ۵) نوشتن + ارسال برای بررسی + اعلان به مدیر
+     */
     public function save(): void
     {
         $seller = auth('seller')->user();
@@ -198,11 +210,10 @@ class IdentityPage extends Component
         }
 
         if (! $this->verification->isEditable()) {
-            // pending/approved فقط خواندنی است — هیچ چیزی تغییر نکند
+            // فقط ردیفِ تأییدشده فقط‌خواندنی است (v0.87.0: نوبتِ بررسی هم
+            // قابل ویرایش است تا فروشنده پیش از تأیید، اطلاعات را به‌روز نگه دارد)
             $this->dispatch('panel-toast', type: 'warning',
-                message: $this->verification->status === SellerVerification::STATUS_PENDING
-                    ? 'مدارک شما در انتظار بررسی است و فعلاً قابل تغییر نیست.'
-                    : 'مدارک شما تأیید شده است؛ برای تغییر با پشتیبانی تماس بگیرید.');
+                message: 'مدارک شما تأیید شده است؛ برای تغییر با پشتیبانی تماس بگیرید.');
 
             return;
         }
@@ -229,6 +240,18 @@ class IdentityPage extends Component
 
         $this->validateWithToast(fn () => $this->validate($this->rules(), $this->messages()));
 
+        // v0.87.0 — «وقتی فیلد های اجباری تکمیل نشده، ذخیره نشه» — گاردِ
+        // کامل‌بودن از روی وضعیتِ فرم (نه ردیفِ دیتابیس): ناقص یعنی هیچ
+        // چیزی نوشته نمی‌شود و استعلامِ هزینه‌دار هم زده نمی‌شود.
+        $missing = $this->formMissingRequired();
+
+        if ($missing !== []) {
+            $this->dispatch('panel-toast', type: 'error',
+                message: 'ذخیره انجام نشد — این موارد اجباری هنوز کامل نشده‌اند: '.implode('، ', $missing).'.');
+
+            return;
+        }
+
         $verification = $this->verification;
 
         $birthDate = $this->resolvedBirthDate();
@@ -238,6 +261,7 @@ class IdentityPage extends Component
         // وقتی هنوز تأیید نشده صدا می‌شود — پس از تأیید، کد قفل است و دیگر
         // استعلامی در کار نیست).
         $inquiryMatched = false;
+        $inquiryFailed = false; // سرویسِ فعالِ استعلام پاسخ نداد — ارسال برای بررسی به تعویق می‌افتد
         $code = $this->normalizedNationalCode();
 
         if ($code !== null
@@ -259,9 +283,12 @@ class IdentityPage extends Component
 
                 return;
             } else {
-                // سرویس پایین/تنظیم‌نشده — پیش‌نویس بدون استعلام و بدون قفل ذخیره می‌شود
+                // سرویس پایین/تنظیم‌نشده — ذخیره بدون استعلام و بدون قفل؛
+                // ردیف قابل‌ویرایش می‌ماند تا ذخیرهٔ بعدی دوباره استعلام بگیرد.
+                $inquiryFailed = true;
+
                 $this->dispatch('panel-toast', type: 'warning',
-                    message: $result['message'].' اطلاعات بدون استعلام ذخیره شد؛ پس از ذخیرهٔ بعدی دوباره استعلام می‌شود.');
+                    message: $result['message'].' اطلاعات ذخیره شد؛ پس از رفع مشکل سرویس، دوباره ذخیره کنید تا کد ملی تأیید و قفل شود.');
             }
         }
 
@@ -282,66 +309,104 @@ class IdentityPage extends Component
 
         $this->syncDocumentAnswers($verification);
 
+        // v0.87.0 — ذخیرهٔ کامل = ارسال برای بررسی (دکمهٔ «ثبت برای بررسی»
+        // قدیم در همین‌جا ادغام شد): وضعیت به نوبتِ بررسی می‌رود و مدیر
+        // همان لحظه اعلان می‌گیرد. تنها استثنا: وقتی استعلامِ فعالِ شاهکار
+        // پاسخ نداد — ردیف در وضعیتِ قابل‌ویرایش می‌ماند تا فروشنده با رفعِ
+        // مشکل سرویس دوباره ذخیره کند و کد ملی تأیید و قفل شود (مسیرِ
+        // «ذخیره → قرنطینهٔ فقط‌خواندنی بدون استعلام» تله است).
+        if (! $inquiryFailed) {
+            // دکمهٔ «ذخیره»ی یکتا — وضعیت‌گذاری:
+            //   پیش‌نویس/ردشده → نوبتِ بررسی + اعلانِ مدیر (ارسال برای بررسی)
+            //   نوبتِ بررسی → فقط به‌روزرسانیِ همان ردیف (بدون اعلانِ تکراری)
+            $wasInQueue = $verification->status === SellerVerification::STATUS_PENDING;
+
+            if (! $wasInQueue) {
+                $verification->forceFill([
+                    'status' => SellerVerification::STATUS_PENDING,
+                    'admin_note' => null,
+                    'reviewed_at' => null,
+                ])->save();
+
+                AdminNotifier::notify(
+                    'seller.verification',
+                    'مدارک احراز هویت ارسال شد 🛡️ '.($seller->full_name ?: '@'.$seller->instagram_username),
+                    'برای تأیید یا رد، صفحهٔ فروشنده را باز کنید.',
+                    route('admin.users.sellers.show', ['seller' => $seller->id]),
+                    'shield-check',
+                    $seller,
+                );
+            }
+        }
+
         SellerIdentity::flushOnboarding($seller->id);
 
-        $this->dispatch('panel-toast', type: 'success', message: $inquiryMatched
+        $this->dispatch('panel-toast', type: $inquiryFailed ? 'warning' : 'success', message: $inquiryMatched
             ? 'اطلاعات شخصی ذخیره شد و کد ملی با استعلام شاهکار تأیید شد — کد ملی شما قفل شد. 🔒'
-            : 'اطلاعات شخصی ذخیره شد.');
+            : ($inquiryFailed
+                ? 'اطلاعات شخصی ذخیره شد — اما استعلام شاهکار انجام نشد؛ پس از رفع مشکل سرویس دوباره ذخیره کنید تا کد ملی تأیید شود.'
+                : 'اطلاعات شخصی ذخیره و برای بررسی ثبت شد؛ نتیجه به‌صورت اعلان اطلاع داده می‌شود.'));
     }
 
-    /** ثبت برای بررسی — همهٔ مواردِ اجباری باید پر شده باشند. */
-    public function submit(): void
+    /**
+     * v0.87.0 — گاردِ کامل‌بودن از روی وضعیتِ فرم: نام‌ها از ورودی، کد ملی
+     * از ورودیِ نرمال‌شده، تاریخ تولد از سه انتخاب، مدارک متنی از پاسخِ
+     * تایپ‌شده و مدارک تصویری از آپلودِ تازه یا فایلِ ثبت‌شدهٔ قبلی (که
+     * با آپلودِ تازه جایگزین می‌شود). این فهرست هم پیامِ خطاست و هم
+     * سدِ جلوی هر نوشتن و هر استعلامِ هزینه‌دار.
+     *
+     * @return array<string> لیبل‌های فارسی هنوز ناقص
+     */
+    private function formMissingRequired(): array
     {
-        $seller = auth('seller')->user();
+        $missing = [];
+        $required = SellerIdentity::personalRequired();
 
-        if (! $seller || ! SellerIdentity::enabled()) {
-            return;
+        if ($required['first_name'] && trim($this->firstName) === '') {
+            $missing[] = 'نام';
         }
 
-        if (! $this->verification->isEditable()) {
-            $this->dispatch('panel-toast', type: 'warning', message: 'این مدارک قبلاً ثبت شده است.');
-
-            return;
+        if ($required['last_name'] && trim($this->lastName) === '') {
+            $missing[] = 'نام خانوادگی';
         }
 
-        // اول همان ولویدیشن فرمتِ ذخیره + بعد کامل‌بودن مواردِ اجباری.
-        // (save() با ولویدیشنِ شکسته ValidationException می‌اندازد که لاراول
-        // همان‌جا می‌گیرد — پس رسیدن به اینجا یعنی فرمت‌ها سالم‌اند.)
-        $this->save();
+        if ($required['national_code']) {
+            $code = $this->normalizedNationalCode();
 
-        $verification = $this->verification->refresh();
-
-        $missing = SellerIdentity::missingRequired($verification);
-
-        if ($missing !== []) {
-            $this->dispatch('panel-toast', type: 'error',
-                message: 'برای ثبت، این موارد اجباری هنوز کامل نشده‌اند: '.implode('، ', $missing).'.');
-
-            return;
+            if ($code === null || ! SellerIdentity::isValidNationalCode($code)) {
+                $missing[] = 'کد ملی';
+            }
         }
 
-        $verification->forceFill([
-            'status' => SellerVerification::STATUS_PENDING,
-            'admin_note' => null,
-            'reviewed_at' => null,
-        ])->save();
+        if ($required['birth_date'] && $this->resolvedBirthDate() === null) {
+            $missing[] = 'تاریخ تولد';
+        }
 
-        // پس از ثبت، صفحه فقط‌خواندنی است — مورف را تازه کنیم
-        $this->dispatch('$refresh');
+        foreach (SellerIdentity::documentFields(onlyActive: true) as $field) {
+            if (! $field['required']) {
+                continue;
+            }
 
-        AdminNotifier::notify(
-            'seller.verification',
-            'مدارک احراز هویت ارسال شد 🛡️ '.($seller->full_name ?: '@'.$seller->instagram_username),
-            'برای تأیید یا رد، صفحهٔ فروشنده را باز کنید.',
-            route('admin.users.sellers.show', ['seller' => $seller->id]),
-            'shield-check',
-            $seller,
-        );
+            if ($field['type'] === 'image') {
+                $answer = SellerIdentity::answerFor($this->verification, $field['id']);
 
-        SellerIdentity::flushOnboarding($seller->id);
+                $hasOld = $answer !== null && SellerIdentity::answerPresent($answer);
 
-        $this->dispatch('panel-toast', type: 'success',
-            message: 'مدارک شما برای بررسی ثبت شد؛ نتیجه به‌صورت اعلان اطلاع داده می‌شود.');
+                if (! $hasOld && ($this->docFiles[$field['id']] ?? null) === null) {
+                    $missing[] = $field['label'];
+                }
+
+                continue;
+            }
+
+            $raw = SellerIdentity::normalizeValueFor($field['type'], $this->docValues[$field['id']] ?? '');
+
+            if ($raw === '') {
+                $missing[] = $field['label'];
+            }
+        }
+
+        return $missing;
     }
 
     /* ── validation ───────────────────────────────────────────────── */

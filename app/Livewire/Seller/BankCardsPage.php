@@ -5,7 +5,11 @@ namespace App\Livewire\Seller;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\BankCard;
 use App\Support\Banking;
+use App\Support\Fmt;
+use App\Support\IdentityInquiry;
+use App\Support\SellerIdentity;
 use App\Support\SellerOnboarding;
+use Carbon\Immutable;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -152,6 +156,20 @@ class BankCardsPage extends Component
             return;
         }
 
+        // v0.87.0 — استعلام کارت و کد ملی: وقتی سرویس تطبیق کارت در تنظیمات
+        // مدیریت فعال و کامل است، مالکیت کارت با کد ملی فروشنده استعلام
+        // هزینه‌دار می‌شود؛ «نمی‌خواند» مانعِ ثبت است، «ناتوانیِ سرویس»
+        // کارت را بدون مُهرِ تأیید ثبت می‌کند (صادق، نه سنگربند).
+        [$cardVerifiedAt, $inquiryNote] = $this->verifyCardOwnership($seller);
+
+        if ($cardVerifiedAt === false) {
+            // matched=false — کارت به نام این کد ملی نیست؛ هیچ چیزی ثبت نمی‌شود
+            $this->addError('cardNumber', $inquiryNote);
+            $this->dispatch('panel-toast', type: 'error', message: $inquiryNote);
+
+            return;
+        }
+
         $isFirst = $this->cardsCount() === 0;
 
         BankCard::query()->create([
@@ -160,6 +178,7 @@ class BankCardsPage extends Component
             'card_number' => $this->cardNumber, // raw 16 digits, no spaces
             'sheba' => $fullSheba,        // stored as IR + 24 digits
             'is_default' => $isFirst,
+            'card_verified_at' => $cardVerifiedAt,
         ]);
 
         $this->closeAdd();
@@ -172,7 +191,50 @@ class BankCardsPage extends Component
         // (was: unset($this->cards) on the single component)
         $this->dispatch('ip-cards-changed');
 
-        $this->dispatch('panel-toast', type: 'success', message: 'کارت بانکی ثبت شد. ✅');
+        $this->dispatch('panel-toast', type: 'success', message: $cardVerifiedAt !== null
+            ? 'کارت بانکی ثبت شد و مالکیت آن با استعلام کد ملی تأیید شد. ✅'
+            : (trim((string) $inquiryNote) !== ''
+                ? $inquiryNote
+                : 'کارت بانکی ثبت شد. ✅'));
+    }
+
+    /**
+     * v0.87.0 — «هر سرویس بررسی کارت و کدملی بررسی بشه که مطلق به فروشنده
+     * باشه» — one paid ownership call when the CARD service is configured
+     * AND the seller has a checksum-valid national code on «اطلاعات شخصی»:
+     *   matched=true  → [stamp, '']             (card created WITH the stamp)
+     *   matched=false → [false, message]        (card creation REJECTED)
+     *   unusable      → [null, warning message] (created WITHOUT the stamp)
+     *   unconfigured / no code yet → [null, ''] (silently as before)
+     *
+     * @return array{Immutable|false|null, string}
+     */
+    private function verifyCardOwnership($seller): array
+    {
+        if (! IdentityInquiry::active(IdentityInquiry::SERVICE_CARD)) {
+            return [null, ''];
+        }
+
+        $verification = SellerIdentity::forSeller((int) $seller->id);
+
+        $code = (string) ($verification?->national_code ?? '');
+
+        if ($code === '' || ! SellerIdentity::isValidNationalCode($code)) {
+            return [null, 'کارت بدون استعلام ذخیره شد — برای تأیید مالکیت کارت، ابتدا کد ملی خود را در «اطلاعات شخصی» ثبت کنید.'];
+        }
+
+        $result = IdentityInquiry::matchCard($code, $this->cardNumber, $verification->birth_date);
+
+        if ($result['ok'] && $result['matched'] === true) {
+            return [now(), ''];
+        }
+
+        if ($result['ok'] && $result['matched'] === false) {
+            return [false, 'استعلام بانکی: این کارت به نام کد ملی شما ('.Fmt::toFa($code)
+                .') ثبت نشده است — کارت ثبت نشد؛ اگر کارت به نام شماست، کد ملی را در «اطلاعات شخصی» اصلاح کنید یا با پشتیبانی تیکت بزنید.'];
+        }
+
+        return [null, $result['message'].' کارت بدون استعلام ذخیره شد.'];
     }
 
     /** Child deleted / re-defaulted a card → re-render the shell so the

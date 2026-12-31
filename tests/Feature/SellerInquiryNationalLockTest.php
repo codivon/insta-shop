@@ -377,6 +377,8 @@ class SellerInquiryNationalLockTest extends TestCase
 
         Livewire::actingAs($seller, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'علی')
+            ->set('lastName', 'محمدی')
             ->set('nationalCode', self::VALID_NATIONAL_A)
             ->call('save')
             ->assertHasNoErrors();
@@ -403,22 +405,30 @@ class SellerInquiryNationalLockTest extends TestCase
         // خاموش — هیچ درخواستی
         Livewire::actingAs($seller, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'علی')
+            ->set('lastName', 'محمدی')
             ->set('nationalCode', self::VALID_NATIONAL_A)
             ->call('save')
             ->assertHasNoErrors();
 
-        // روشن ولی بی‌کلید — باز هم هیچ درخواستی (و بدون خطا)
+        // روشن ولی بی‌کلید — باز هم هیچ درخواستی (و بدون خطا).
+        // فروشندهٔ اول با ذخیرهٔ کامل به نوبتِ بررسی رفت (فقط‌خواندنی است) —
+        // فروشندهٔ تازهٔ دوم همین سناریو را با بی‌کلیدی می‌سنجد.
         $this->enableInquiry(['key' => '']);
 
-        Livewire::actingAs($seller, 'seller')
+        $seller2 = $this->makeSeller('3002');
+
+        Livewire::actingAs($seller2, 'seller')
             ->test(IdentityPage::class)
+            ->set('firstName', 'حسن')
+            ->set('lastName', 'مرادی')
             ->set('nationalCode', self::VALID_NATIONAL_B)
             ->call('save')
             ->assertHasNoErrors();
 
         Http::assertNothingSent();
 
-        $verification = SellerIdentity::forSeller((int) $seller->id);
+        $verification = SellerIdentity::forSeller((int) $seller2->id);
 
         $this->assertSame(self::VALID_NATIONAL_B, $verification->national_code);
         $this->assertFalse($verification->isNationalCodeLocked());

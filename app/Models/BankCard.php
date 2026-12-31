@@ -7,14 +7,23 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['seller_id', 'full_name', 'card_number', 'sheba', 'is_default'])]
+#[Fillable(['seller_id', 'full_name', 'card_number', 'sheba', 'is_default', 'card_verified_at'])]
 class BankCard extends Model
 {
     protected function casts(): array
     {
         return [
             'is_default' => 'boolean',
+            'card_verified_at' => 'datetime',
         ];
+    }
+
+    /* ───────────── v0.87.0 — استعلام کارت و کد ملی ───────────── */
+
+    /** The paid card↔national-code matching inquiry approved this card. */
+    public function isVerified(): bool
+    {
+        return $this->card_verified_at !== null;
     }
 
     public function seller(): BelongsTo

@@ -19,9 +19,18 @@
                         </span>
                         <span class="text-[11px] font-extrabold">{{ $card->bankName() }}</span>
                     </div>
-                    @if ($card->is_default)
-                        <span class="rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black backdrop-blur">پیش‌فرض برداشت</span>
-                    @endif
+                    <div class="flex items-center gap-1.5">
+                        {{-- v0.87.0 — مالکیت کارت با استعلام کد ملی --}}
+                        @if ($card->isVerified())
+                            <span class="inline-flex items-center gap-1 rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black backdrop-blur" title="مالکیت کارت با استعلام کد ملی تأیید شد">
+                                <x-icon name="shield-check" class="size-3" />
+                                تأییدشده
+                            </span>
+                        @endif
+                        @if ($card->is_default)
+                            <span class="rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black backdrop-blur">پیش‌فرض برداشت</span>
+                        @endif
+                    </div>
                 </div>
 
                 {{-- number: masked ↔ revealed --}}

@@ -71,10 +71,15 @@ class SellerVerification extends Model
         };
     }
 
-    /** True when the seller may edit the answers (draft or rejected). */
+    /**
+     * True when the seller may edit the answers — everything except an
+     * APPROVED row (v0.87.0: a row «در انتظار بررسی» stays editable too —
+     * the single «ذخیره» button keeps the answers fresh until the admin
+     * decides; only an approval freezes them).
+     */
     public function isEditable(): bool
     {
-        return in_array($this->status, [self::STATUS_DRAFT, self::STATUS_REJECTED], true);
+        return $this->status !== self::STATUS_APPROVED;
     }
 
     /* ───────────── v0.86.0 — the national-code INQUIRY lock ───────────── */
