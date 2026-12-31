@@ -6,12 +6,15 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Favorite;
 use App\Models\InstallmentExclusion;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Models\ProductVariantValue;
 use App\Models\ProductView;
 use App\Models\SellerBnplSetting;
+use App\Models\Setting;
 use App\Models\Shop;
+use App\Support\FaNorm;
+use App\Support\OfferRules;
 use App\Support\Payments\PaymentService;
 use App\Support\Seo;
 use Illuminate\Support\Collection;
@@ -25,15 +28,34 @@ class ProductShow extends Component
     public Product $product;
 
     /**
-     * Attribute picks of the variant picker: shop_attribute_id => option key
-     * («v7» = library value #7, «t:متن» = free text). Every pickable
-     * attribute is always selected — the cheapest in-stock combination is
+     * Attribute picks of the variant picker: attrKey => option key — BOTH
+     * normalized (FaNorm) so sellers of a shared-catalog group meet on the
+     * SAME combination even though every shop owns its own attribute rows
+     * (رنگ/مشکی از دو فروشگاه = دو ردیف دیتابیس، یک ترکیب مشترک). Every
+     * pickable attribute is always selected — the rule-best combination is
      * preselected on mount, and clicking an option re-resolves instantly.
      */
     public array $picks = [];
 
     /** Legacy fallback: direct variant id when NO pickable attribute exists. */
     public ?int $legacyVariantId = null;
+
+    /**
+     * کاتالوگ مشترک (v0.80.0) — explicit seller offer pick (variant id of
+     * ANY group member). null = the settings rule decides the default
+     * offer (پیش‌فرض: کمترین قیمت). Clicking a row in «فروشندگان این تنوع»
+     * switches the displayed offer in place — cart/price/stock all follow.
+     */
+    public ?int $offerId = null;
+
+    /** Memoized normalized value maps (variant id → attrKey → cell). */
+    private array $valueMapsMemo = [];
+
+    /** Memoized paid sales counts (byVariant / byProduct) for پرفروش‌ترین. */
+    private ?array $salesMemo = null;
+
+    /** Memoized default-offer rule (validated against the allowed list). */
+    private ?string $ruleMemo = null;
 
     public function mount(string $instagram, string $slug): void
     {
@@ -93,17 +115,23 @@ class ProductShow extends Component
 
         $this->product = $product;
 
-        // Default = the cheapest IN-STOCK combination (fallback: cheapest
-        // overall, then the very first variant).
-        $initial = $this->variants
-            ->filter(fn (ProductVariant $v) => $v->stock > 0)
-            ->sortBy(fn (ProductVariant $v) => $v->finalPrice())
-            ->first()
-            ?? $this->variants->sortBy(fn (ProductVariant $v) => $v->finalPrice())->first()
-            ?? $this->variants->first();
+        // Default = the rule's best offer across the WHOLE shared-catalog
+        // group (settings «قاعدهٔ انتخاب پیش‌فرض فروشنده» — پیش‌فرض کمترین
+        // قیمت). The offer may belong to another seller of the group; price
+        // box + «فروشندگان این تنوع» + cart all follow the selected offer.
+        $initial = $this->ruleSort($this->groupOffersOfAll())->first()['variant'] ?? null;
 
-        $this->legacyVariantId = $initial?->id;
+        $this->offerId = null; // rule decides until the visitor clicks a seller row
         $this->picks = $this->picksFor($initial);
+
+        // Legacy grid default (no pickable attributes): the page product's
+        // own rule-best variant keeps the grid selection meaningful.
+        $ownBest = $this->ruleSort($this->variants
+            ->map(fn (ProductVariant $v) => ['variant' => $v, 'product' => $this->product])
+            ->values())
+            ->first()['variant'] ?? null;
+
+        $this->legacyVariantId = $ownBest?->id;
 
         // هر گروه تنوع همیشه یک گزینهٔ انتخاب‌شده دارد — اگر تنوع اولیه
         // ویژگی‌ای (مثل گارانتی) نداشت، بهترین ترکیبِ ممکن با همان انتخاب‌های
@@ -118,15 +146,16 @@ class ProductShow extends Component
     /* ─────────────────────── interactions ─────────────────────── */
 
     /**
-     * Attribute-option click: $optionIndex is the position of the option
-     * inside the rendered attribute row (numeric → no quoting hazards).
+     * Attribute-option click: $attributeId is the ROW INDEX inside the
+     * rendered matrix (numeric → no quoting hazards; the row carries its
+     * normalized attrKey) and $optionIndex the option position in that row.
      *
-     * Attributes have PRIORITY order (the shop's attribute sort — رنگ first,
-     * then سایز, گارانتی …). Picking an option keeps every EARLIER (higher
-     * priority) pick and auto-corrects the LATER ones to the nearest valid
-     * combination — e.g. selecting a color that lacks the currently picked
-     * size re-picks a size the color actually offers (or drops the size row
-     * entirely when the color has none).
+     * Attributes have PRIORITY order (first-seen shop attribute sort — رنگ
+     * first, then سایز, گارانتی …). Picking an option keeps every EARLIER
+     * (higher priority) pick and auto-corrects the LATER ones to the nearest
+     * valid combination — e.g. selecting a color that lacks the currently
+     * picked size re-picks a size the color actually offers (or drops the
+     * size row entirely when the color has none).
      */
     public function selectOption(int $attributeId, int $optionIndex): void
     {
@@ -139,16 +168,22 @@ class ProductShow extends Component
         $option = $attribute['options'][$optionIndex] ?? null;
 
         if ($option && ($option['available'] ?? false)) {
-            $this->picks[$attributeId] = $option['key'];
+            $this->picks[$attribute['key']] = $option['key'];
 
-            $this->reconcilePicksAfter($attributeId);
+            $this->reconcilePicksAfter($attribute['key']);
 
             // هر گروه پایین‌دستی همیشه یک انتخاب معتبر دارد — هیچ ردیفی
             // بدون گزینهٔ انتخاب‌شده نمی‌ماند (مثلاً با انتخاب رنگ مشکی،
             // گارانتیِ ۲۴ ماهِ همان رنگ خودکار انتخاب می‌شود).
             $this->fillMissingPicks();
 
-            unset($this->variantMatrix, $this->selectedVariant, $this->textNotes);
+            // ترکیب عوض شد → پیشنهادِ پیش‌فرضِ همان ترکیب (بر اساس قاعدهٔ
+            // تنظیمات) دوباره انتخاب می‌شود؛ انتخابِ صریحِ قبلی باطل است.
+            $this->offerId = null;
+
+            unset($this->variantMatrix, $this->selectedVariant, $this->selectedOffer, $this->offers,
+                $this->textNotes, $this->displayPrice, $this->displayStock, $this->purchaseCap,
+                $this->cartLine, $this->bnplShowcase);
         }
     }
 
@@ -157,6 +192,31 @@ class ProductShow extends Component
     {
         if ($this->variants->contains('id', $variantId)) {
             $this->legacyVariantId = $variantId;
+
+            // Choosing a variant of THIS product = explicitly picking this
+            // seller's offer (the grid product IS the page product).
+            $this->offerId = $variantId;
+
+            unset($this->selectedVariant, $this->selectedOffer, $this->offers,
+                $this->textNotes, $this->displayPrice, $this->displayStock, $this->purchaseCap,
+                $this->cartLine, $this->bnplShowcase);
+        }
+    }
+
+    /**
+     * کاتالوگ مشترک (v0.80.0) — click on a seller row in «فروشندگان این
+     * تنوع»: the displayed offer switches to that seller's variant of the
+     * SAME combination (price box, stock, seller chip and add-to-cart all
+     * follow). The attribute picks stay untouched.
+     */
+    public function selectOffer(int $variantId): void
+    {
+        if ($this->offers->contains(fn (array $offer) => $offer['variant']?->id === $variantId)) {
+            $this->offerId = $variantId;
+
+            unset($this->selectedVariant, $this->selectedOffer,
+                $this->textNotes, $this->displayPrice, $this->displayStock, $this->purchaseCap,
+                $this->cartLine, $this->bnplShowcase);
         }
     }
 
@@ -207,7 +267,12 @@ class ProductShow extends Component
 
         RateLimiter::hit($throttleKey, 60);
 
-        if ($this->product->hasVariants() && ! $this->selectedVariant) {
+        // v0.80.0 — the cart line belongs to the OFFER's own product row
+        // (variant→product→shop chain untouched: the offer may be another
+        // seller of the shared catalog group).
+        $offerProduct = $this->effectiveProduct;
+
+        if ($offerProduct->hasVariants() && ! $this->selectedVariant) {
             $this->dispatch('product-toast', message: 'این ترکیب از تنوع‌ها موجود نیست؛ ترکیب دیگری را انتخاب کنید.');
 
             return;
@@ -223,7 +288,7 @@ class ProductShow extends Component
 
         $cart = Cart::ensureForVisitor(auth('customer')->user());
         $item = $cart->items()->firstOrCreate(
-            ['product_id' => $this->product->id, 'variant_id' => $this->variantKey],
+            ['product_id' => $offerProduct->id, 'variant_id' => $this->variantKey],
             ['quantity' => 0],
         );
 
@@ -350,58 +415,47 @@ class ProductShow extends Component
     /**
      * The variant-picker matrix — one row per pickable attribute (رنگ /
      * سایز / گارانتی …) in PRIORITY order, each with its round options
-     * annotated for the CURRENT picks:
+     * annotated for the CURRENT picks. Built over the WHOLE shared-catalog
+     * group (v0.80.0): rows and options merge across sellers by NORMALIZED
+     * attribute name + value label (FaNorm) — «رنگ/مشکی» from two shops is
+     * one cell, so every seller's combinations stay compatible with the
+     * picker of any other seller's page.
      *
      *   available → a real combination exists considering the picks of the
      *               HIGHER-priority rows only (later picks adapt to earlier
      *               ones, never the other way around — رنگ همیشه اولویت است)
-     *   inStock   → that combination actually has stock
+     *   inStock   → that combination actually has stock (on ANY seller)
      *
      * Options with no matching combination are HIDDEN (e.g. a size the
      * picked color doesn't offer simply disappears), and a row whose
      * options all vanish (the picked color has no size at all) is not
      * rendered. Text-type attributes are NOT pickable — they surface as
-     * read-only notes of the resolved variant (textNotes).
+     * read-only notes of the resolved offer (textNotes).
      */
     public function getVariantMatrixProperty(): Collection
     {
         $rows = [];
-        $order = [];   // attribute id → sort position
-        $sortBy = [];   // attribute id → ShopAttribute sort column
+        $sortBy = [];   // attrKey → [shop attribute sort, first-seen id]
 
-        foreach ($this->variants as $variant) {
-            foreach ($variant->values as $value) {
-                $attribute = $value->attribute;
+        foreach ($this->groupVariants as $variant) {
+            foreach ($this->valueMapOf($variant) as $attrKey => $cell) {
+                if (! isset($rows[$attrKey])) {
+                    $sortBy[$attrKey] = $cell['attrSort'];
 
-                if (! $attribute || $attribute->type === 'text') {
-                    continue;
-                }
-
-                $key = $this->optionKeyOf($value);
-
-                if ($key === null) {
-                    continue;
-                }
-
-                $attrId = (int) $value->shop_attribute_id;
-
-                if (! isset($rows[$attrId])) {
-                    $order[$attrId] = count($order);
-                    $sortBy[$attrId] = (int) $attribute->sort;
-
-                    $rows[$attrId] = [
-                        'id' => $attrId,
-                        'name' => $attribute->name,
-                        'type' => $attribute->type,
+                    $rows[$attrKey] = [
+                        'id' => 0,               // final row index (set after pruning)
+                        'key' => $attrKey,
+                        'name' => $cell['attrName'],
+                        'type' => $cell['type'],
                         'options' => [],
                     ];
                 }
 
-                if (! isset($rows[$attrId]['options'][$key])) {
-                    $rows[$attrId]['options'][$key] = [
-                        'key' => $key,
-                        'label' => (string) ($value->value?->value ?? $value->value_text ?? ''),
-                        'hex' => $value->value?->color_hex,
+                if (! isset($rows[$attrKey]['options'][$cell['key']])) {
+                    $rows[$attrKey]['options'][$cell['key']] = [
+                        'key' => $cell['key'],
+                        'label' => $cell['label'],
+                        'hex' => $cell['hex'],
                     ];
                 }
             }
@@ -411,9 +465,9 @@ class ProductShow extends Component
             return collect();
         }
 
-        // Attributes ordered by the shop's attribute sort, options in
-        // first-seen (seller variant) order → stable numeric indexes.
-        $ordered = collect($rows)->sortBy(fn ($row, $id) => [$sortBy[$id], $id])->values();
+        // Attributes ordered by their first-seen shop attribute sort; options
+        // in first-seen (seller variant) order → stable numeric indexes.
+        $ordered = collect($rows)->sortBy(fn ($row, $key) => $sortBy[$key])->values();
 
         // Annotate availability against the picks of HIGHER-priority rows
         // only, then drop the options that lead nowhere (hidden) and rows
@@ -425,7 +479,7 @@ class ProductShow extends Component
             $options = [];
 
             foreach (array_values($row['options']) as $option) {
-                $match = $this->variantWithAttribute($row['id'], $option['key'], $upstream);
+                $match = $this->variantWithAttribute($row['key'], $option['key'], $upstream);
 
                 if ($match === null) {
                     continue; // hidden — no combination with the upstream picks
@@ -442,14 +496,15 @@ class ProductShow extends Component
             }
 
             $row['options'] = $options;
+            $row['id'] = count($matrix);
 
             $matrix[] = $row;
 
             // The pick of this row constrains the rows below it.
-            $pick = $this->picks[$row['id']] ?? null;
+            $pick = $this->picks[$row['key']] ?? null;
 
             if ($pick !== null && in_array($pick, array_column($options, 'key'), true)) {
-                $upstream[$row['id']] = $pick;
+                $upstream[$row['key']] = $pick;
             }
         }
 
@@ -486,17 +541,7 @@ class ProductShow extends Component
 
     public function getSelectedVariantProperty(): ?ProductVariant
     {
-        if ($this->variants->isEmpty()) {
-            return null;
-        }
-
-        // No pickable attributes → legacy direct selection.
-        if ($this->variantMatrix->isEmpty()) {
-            return $this->variants->firstWhere('id', $this->legacyVariantId)
-                ?? $this->variants->first();
-        }
-
-        return $this->variantMatching($this->picks);
+        return $this->selectedOffer['variant'] ?? null;
     }
 
     /** 0 = plain product line, otherwise the picked variant id. */
@@ -505,12 +550,12 @@ class ProductShow extends Component
         return (int) ($this->selectedVariant?->id ?? 0);
     }
 
-    /** Price on display: picked variant (discount-aware) or the product price. */
+    /** Price on display: the selected offer's variant (discount-aware) or the offer product's price. */
     public function getDisplayPriceProperty(): int
     {
         return $this->selectedVariant
             ? $this->selectedVariant->finalPrice()
-            : (int) $this->product->price;
+            : (int) $this->effectiveProduct->price;
     }
 
     /**
@@ -524,7 +569,7 @@ class ProductShow extends Component
      */
     public function getBnplShowcaseProperty(): array
     {
-        $sellerId = $this->product->shop?->seller_id;
+        $sellerId = $this->effectiveProduct->shop?->seller_id;
 
         if (! $sellerId) {
             return [];
@@ -550,7 +595,7 @@ class ProductShow extends Component
 
         // v0.32.0 — the seller pulled THIS product out of installment
         // selling (محصولات مستثنی) — no gateway may advertise it
-        if (in_array((int) $this->product->id, InstallmentExclusion::idsForSeller((int) $sellerId), true)) {
+        if (in_array((int) $this->effectiveProduct->id, InstallmentExclusion::idsForSeller((int) $sellerId), true)) {
             return [];
         }
 
@@ -595,7 +640,7 @@ class ProductShow extends Component
     {
         return $this->selectedVariant
             ? (int) $this->selectedVariant->stock
-            : (int) $this->product->stock;
+            : (int) $this->effectiveProduct->stock;
     }
 
     /** Max units purchasable for the current selection (stock vs max_purchase). */
@@ -622,7 +667,7 @@ class ProductShow extends Component
 
         return CartItem::query()
             ->where('cart_id', $cart->id)
-            ->where('product_id', $this->product->id)
+            ->where('product_id', $this->effectiveProduct->id)
             ->where('variant_id', $this->variantKey)
             ->first();
     }
@@ -685,26 +730,255 @@ class ProductShow extends Component
             ->get();
     }
 
+    /* ═══════════ کاتالوگ مشترک — فروشندگانِ ترکیبِ انتخاب‌شده (v0.80.0) ═══════════ */
+
     /**
-     * کاتالوگ مشترک (v0.78.0) — «فروشندگان دیگر این کالا»: همهٔ اعضای
-     * منتشرشدهٔ گروهِ کاتالوگِ همین محصول (ریشه + اعضا، به‌جز خودِ کالا)
-     * از فروشگاه‌های عمومی‌نمایان، مرتب بر ارزان‌ترین. مشتری می‌فهمد این
-     * کالا را چند فروشنده می‌فروشند و با یک کلیک به صفحهٔ آن‌ها می‌رود.
+     * Group products of THIS page's catalog root: the root + every linked
+     * member that is published, physical and sitting in a publicly visible
+     * shop. The page product comes first so matrix rows/options and every
+     * tie-break stay biased toward the seller whose page is open.
      */
-    public function getOtherOffersProperty(): Collection
+    public function getGroupProductsProperty(): Collection
     {
+        if ($this->isDownloadable) {
+            return collect([$this->product]);
+        }
+
         $rootId = $this->product->rootId();
 
         return Product::query()
-            ->where('status', 'published')
-            ->where('type', 'physical')
-            ->whereKeyNot($this->product->id)
+            ->where('status', Product::STATUS_PUBLISHED)
+            ->where('type', Product::TYPE_PHYSICAL)
             ->where(fn ($q) => $q->whereKey($rootId)->orWhere('canonical_product_id', $rootId))
             ->whereHas('shop', fn ($q) => $q->publiclyVisible())
-            ->with(['shop:id,name,instagram_username,seller_id', 'shop.seller:id,instagram_username'])
+            ->with(['shop.seller:id,instagram_username'])
+            ->orderByRaw('id = ? desc', [$this->product->id])
             ->orderBy('price')
-            ->limit(4)
-            ->get(['id', 'shop_id', 'canonical_product_id', 'name', 'price', 'slug']);
+            ->get();
+    }
+
+    /**
+     * Active variants of the whole group, in group product order (page
+     * product first) — the merged picker and the offers engine both read
+     * from this one collection.
+     */
+    public function getGroupVariantsProperty(): Collection
+    {
+        if ($this->isDownloadable) {
+            return collect();
+        }
+
+        $productIds = $this->groupProducts->modelKeys();
+
+        $variants = ProductVariant::query()
+            ->whereIn('product_id', $productIds)
+            ->where('status', 'active')
+            ->with(['product.shop.seller:id,instagram_username', 'values.attribute', 'values.value'])
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('product_id');
+
+        return collect($productIds)
+            ->flatMap(fn (int $id) => $variants->get($id, collect()))
+            ->values();
+    }
+
+    /**
+     * «فروشندگان این تنوع» — every seller offering the CURRENTLY picked
+     * combination. With a pickable matrix: one offer per matching variant
+     * of ANY group member (at least one explicit pick — pure wildcard
+     * variants never sneak in). Without one (legacy grid / variant-less):
+     * one offer per group product — its rule-best variant, or the bare
+     * product when it has no variants at all. Ordered by the settings rule
+     * (پیش‌فرض کمترین قیمت) — the FIRST one is the default offer.
+     */
+    public function getOffersProperty(): Collection
+    {
+        if ($this->isDownloadable) {
+            return collect();
+        }
+
+        if ($this->variantMatrix->isNotEmpty()) {
+            $picks = $this->picks;
+
+            $matches = $this->groupVariants
+                ->filter(fn (ProductVariant $variant) => $this->matchScore($variant, $picks) > 0)
+                ->values()
+                ->map(fn (ProductVariant $variant) => ['variant' => $variant, 'product' => $variant->product]);
+
+            return $this->ruleSort($matches)->values();
+        }
+
+        // Legacy: no pickable attributes — each group product is ONE offer.
+        $offers = $this->groupProducts
+            ->map(function (Product $product) {
+                $variants = $product->id === $this->product->id
+                    ? $this->variants
+                    : $this->groupVariants->where('product_id', $product->id)->values();
+
+                return ['variant' => $this->primaryVariantOf($variants), 'product' => $product];
+            })
+            ->values();
+
+        return $this->ruleSort($offers)->values();
+    }
+
+    /**
+     * The offer (seller + variant of the picked combination) displayed in
+     * the price box: the explicit seller pick (offerId) while it stays
+     * valid, otherwise the rule's default offer — همیشه یک پیشنهاد معتبر
+     * روی کادر قیمت (پیش‌فرض: قاعدهٔ تنظیمات).
+     */
+    public function getSelectedOfferProperty(): array
+    {
+        $offers = $this->offers;
+
+        if ($offers->isEmpty()) {
+            // Combination no seller carries (or a variant-less product) —
+            // keep the page product's own selection so nothing breaks.
+            $own = $this->variants->firstWhere('id', $this->legacyVariantId) ?? $this->variants->first();
+
+            return ['variant' => $own, 'product' => $this->product];
+        }
+
+        $explicit = $this->offerId !== null
+            ? $offers->first(fn (array $offer) => $offer['variant']?->id === $this->offerId)
+            : null;
+
+        return $explicit ?? $offers->first();
+    }
+
+    /**
+     * The product the price box, stock, installments and the cart line act
+     * on: the selected OFFER's own row (variant→product→shop chain stays
+     * intact even when the default offer belongs to another seller).
+     */
+    public function getEffectiveProductProperty(): Product
+    {
+        return $this->selectedOffer['product'] ?? $this->product;
+    }
+
+    /** Label of the active default-offer rule — subtitle of the sellers section. */
+    public function getRuleLabelProperty(): string
+    {
+        return OfferRules::label($this->offerRule());
+    }
+
+    /** Rule-best variant among the given collection (fallback: first). */
+    private function primaryVariantOf(Collection $variants): ?ProductVariant
+    {
+        if ($variants->isEmpty()) {
+            return null;
+        }
+
+        return $this->ruleSort($variants
+            ->map(fn (ProductVariant $variant) => ['variant' => $variant, 'product' => $variant->product])
+            ->values())
+            ->first()['variant'];
+    }
+
+    /** Offer pairs of the whole group — the initial (mount) choice input. */
+    private function groupOffersOfAll(): Collection
+    {
+        return $this->groupVariants
+            ->map(fn (ProductVariant $variant) => ['variant' => $variant, 'product' => $variant->product])
+            ->values();
+    }
+
+    /* ───────────────── قاعدهٔ انتخاب پیش‌فرض فروشنده (تنظیمات) ───────────────── */
+
+    private function offerRule(): string
+    {
+        if ($this->ruleMemo !== null) {
+            return $this->ruleMemo;
+        }
+
+        return $this->ruleMemo = OfferRules::normalize(
+            Setting::get(OfferRules::SETTING_KEY, OfferRules::DEFAULT),
+        );
+    }
+
+    /**
+     * One query pair for پرفروش‌ترین: paid units per variant id and per
+     * product id across the group's products (grouped select — safe on
+     * strict MariaDB: only grouped columns + aggregates).
+     */
+    private function salesCounts(): array
+    {
+        if ($this->salesMemo !== null) {
+            return $this->salesMemo;
+        }
+
+        $productIds = $this->groupProducts->modelKeys();
+
+        $paid = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereIn('order_items.product_id', $productIds)
+            ->where('orders.status', 'paid');
+
+        $byVariant = (clone $paid)
+            ->groupBy('order_items.variant_id')
+            ->selectRaw('order_items.variant_id, sum(order_items.quantity) as sold')
+            ->pluck('sold', 'variant_id')
+            ->all();
+
+        $byProduct = $paid
+            ->groupBy('order_items.product_id')
+            ->selectRaw('order_items.product_id, sum(order_items.quantity) as sold')
+            ->pluck('sold', 'product_id')
+            ->all();
+
+        return $this->salesMemo = ['variant' => $byVariant, 'product' => $byProduct];
+    }
+
+    /** Paid units of exactly this offer (variant-level, or product-level line). */
+    private function salesOf(array $offer): int
+    {
+        $sales = $this->salesCounts();
+
+        return $offer['variant'] !== null
+            ? (int) ($sales['variant'][$offer['variant']->id] ?? 0)
+            : (int) ($sales['product'][$offer['product']->id] ?? 0);
+    }
+
+    /**
+     * Ordering tuple of one offer under the active rule — in-stock offers
+     * ALWAYS outrank out-of-stock ones (the default offer must be
+     * purchasable whenever any is), then the rule metric, then the page
+     * product, then price/ids as deterministic tie-breaks.
+     */
+    private function offerOrderTuple(array $offer): array
+    {
+        $variant = $offer['variant'];
+        $product = $offer['product'];
+
+        $stocked = $this->isDownloadable || ($variant ? $variant->stock > 0 : (int) $product->stock > 0);
+        $price = $variant ? $variant->finalPrice() : (int) $product->price;
+        $stock = $variant ? $variant->stock : (int) $product->stock;
+
+        $pageFirst = $product->id === $this->product->id ? 0 : 1;
+        $base = [$pageFirst, $price, $product->id, $variant?->id ?? 0];
+
+        return match ($this->offerRule()) {
+            'most_expensive' => [$stocked ? 0 : 1, -$price, ...$base],
+            'best_selling' => [$stocked ? 0 : 1, -$this->salesOf($offer), ...$base],
+            'most_stock' => [$stocked ? 0 : 1, -$stock, ...$base],
+            'least_stock' => [$stocked ? 0 : 1, $stock, ...$base],
+            'featured_seller' => [$stocked ? 0 : 1, $product->shop?->is_featured ? 0 : 1, ...$base],
+            'top_rated' => [$stocked ? 0 : 1, -($product->shop?->admin_score ?? -1), ...$base],
+            default => [$stocked ? 0 : 1, $price, ...$base], // cheapest
+        };
+    }
+
+    /** Sort offer pairs by the active rule (deterministic, tuple-based). */
+    private function ruleSort(Collection $offers): Collection
+    {
+        $rows = $offers->map(fn (array $offer) => ['offer' => $offer, 'tuple' => $this->offerOrderTuple($offer)])->all();
+
+        usort($rows, fn (array $a, array $b) => $a['tuple'] <=> $b['tuple']);
+
+        return collect($rows)->pluck('offer')->values();
     }
 
     public function render()
@@ -727,7 +1001,10 @@ class ProductShow extends Component
             'purchaseCap' => $this->purchaseCap,
             'isDownloadable' => $this->isDownloadable,
             'related' => $this->related,
-            'otherOffers' => $this->otherOffers,
+            'offers' => $this->offers,
+            'selectedOffer' => $this->selectedOffer,
+            'effectiveProduct' => $this->effectiveProduct,
+            'ruleLabel' => $this->ruleLabel,
         ])->title($this->product->name)
             ->layoutData(['seo' => $this->seoData()]);
     }
@@ -782,56 +1059,63 @@ class ProductShow extends Component
     /* ─────────────────────── picker internals ─────────────────────── */
 
     /**
-     * First variant (best score) whose values satisfy every pick — a
-     * variant that LACKS an attribute is compatible with any pick of that
-     * attribute (wildcard), so partial variants (e.g. a color without any
-     * size) still resolve. Among the matches the one satisfying the most
-     * picks explicitly wins.
+     * Normalized pickable value map of one variant: attrKey (FaNorm of the
+     * attribute name) → cell (normalized option key + display label/hex +
+     * attribute sort). This is what lets sellers of a shared-catalog group
+     * meet on the SAME combination without sharing attribute rows — «رنگ /
+     * مشکی» from two shops (or Arabic ي/ك spellings, فارسی/عربی digits,
+     * نیم‌فاصله) normalize into ONE attrKey/optKey pair.
      */
-    private function variantMatching(array $picks): ?ProductVariant
+    private function valueMapOf(ProductVariant $variant): array
     {
-        if ($picks === []) {
-            return null;
+        if (isset($this->valueMapsMemo[$variant->id])) {
+            return $this->valueMapsMemo[$variant->id];
         }
 
-        $best = null;
-        $bestScore = -1;
+        $map = [];
 
-        foreach ($this->variants as $variant) {
-            if (! $this->wildcardMatches($variant, $picks)) {
+        foreach ($variant->values as $value) {
+            $attribute = $value->attribute;
+
+            if (! $attribute || $attribute->type === 'text') {
                 continue;
             }
 
-            $score = 0;
+            $label = trim((string) ($value->value?->value ?? $value->value_text ?? ''));
 
-            foreach ($picks as $attributeId => $key) {
-                $value = $variant->valueForAttribute((int) $attributeId);
-
-                if ($value !== null && $this->optionKeyOf($value) === $key) {
-                    $score++;
-                }
+            if ($label === '') {
+                continue;
             }
 
-            if ($score > $bestScore) {
-                $best = $variant;
-                $bestScore = $score;
+            $attrKey = FaNorm::normalize($attribute->name);
+            $optKey = FaNorm::normalize($label);
+
+            if ($attrKey === '' || $optKey === '') {
+                continue;
             }
+
+            $map[$attrKey] ??= [
+                'key' => $optKey,
+                'label' => $label,
+                'hex' => $value->value?->color_hex,
+                'type' => $attribute->type,
+                'attrName' => $attribute->name,
+                'attrSort' => [(int) $attribute->sort, (int) $value->shop_attribute_id],
+            ];
         }
 
-        return $best;
+        return $this->valueMapsMemo[$variant->id] = $map;
     }
 
     /** Whether the variant satisfies every pick (missing attribute = wildcard). */
-    private function wildcardMatches(ProductVariant $variant, array $picks): bool
+    private function compatibleWith(ProductVariant $variant, array $picks): bool
     {
-        foreach ($picks as $attributeId => $key) {
-            $value = $variant->valueForAttribute((int) $attributeId);
+        $map = $this->valueMapOf($variant);
 
-            if ($value === null) {
-                continue; // variant doesn't have this attribute at all
-            }
+        foreach ($picks as $attrKey => $optKey) {
+            $cell = $map[$attrKey] ?? null;
 
-            if ($this->optionKeyOf($value) !== $key) {
+            if ($cell !== null && $cell['key'] !== $optKey) {
                 return false;
             }
         }
@@ -840,19 +1124,48 @@ class ProductShow extends Component
     }
 
     /**
-     * First variant that carries «$key» on «$attributeId» AND satisfies the
-     * other (higher-priority) picks with wildcards allowed.
+     * How many picks the variant satisfies EXPLICITLY — a variant lacking an
+     * attribute is a wildcard for it (still compatible, never a conflict);
+     * any CONFLICT with a picked option collapses the score to 0, so pure
+     * wildcard variants can never pose as a seller of a combination they
+     * don't actually carry.
      */
-    private function variantWithAttribute(int $attributeId, string $key, array $otherPicks): ?ProductVariant
+    private function matchScore(ProductVariant $variant, array $picks): int
     {
-        foreach ($this->variants as $variant) {
-            $value = $variant->valueForAttribute($attributeId);
+        $map = $this->valueMapOf($variant);
+        $score = 0;
 
-            if ($value === null || $this->optionKeyOf($value) !== $key) {
+        foreach ($picks as $attrKey => $optKey) {
+            $cell = $map[$attrKey] ?? null;
+
+            if ($cell === null) {
+                continue; // variant doesn't carry this attribute at all
+            }
+
+            if ($cell['key'] !== $optKey) {
+                return 0; // incompatible with the picked combination
+            }
+
+            $score++;
+        }
+
+        return $score;
+    }
+
+    /**
+     * First group variant that carries «$optKey» on «$attrKey» AND satisfies
+     * the other (higher-priority) picks with wildcards allowed.
+     */
+    private function variantWithAttribute(string $attrKey, string $optKey, array $otherPicks): ?ProductVariant
+    {
+        foreach ($this->groupVariants as $variant) {
+            $cell = $this->valueMapOf($variant)[$attrKey] ?? null;
+
+            if ($cell === null || $cell['key'] !== $optKey) {
                 continue;
             }
 
-            if ($this->wildcardMatches($variant, $otherPicks)) {
+            if ($this->compatibleWith($variant, $otherPicks)) {
                 return $variant;
             }
         }
@@ -861,48 +1174,38 @@ class ProductShow extends Component
     }
 
     /**
-     * Priority-ordered pickable attribute ids (same ordering the matrix
-     * renders: shop attribute sort, then id).
+     * Priority-ordered pickable attribute keys (same ordering the matrix
+     * renders: first-seen shop attribute sort, then id).
      */
-    private function orderedAttributeIds(): array
+    private function orderedAttrKeys(): array
     {
-        $ids = [];
+        $keys = [];
         $sortBy = [];
 
-        foreach ($this->variants as $variant) {
-            foreach ($variant->values as $value) {
-                $attribute = $value->attribute;
-
-                if (! $attribute || $attribute->type === 'text') {
-                    continue;
-                }
-
-                $attrId = (int) $value->shop_attribute_id;
-
-                if (! isset($sortBy[$attrId])) {
-                    $ids[$attrId] = $attrId;
-                    $sortBy[$attrId] = [(int) $attribute->sort, $attrId];
+        foreach ($this->groupVariants as $variant) {
+            foreach ($this->valueMapOf($variant) as $attrKey => $cell) {
+                if (! isset($sortBy[$attrKey])) {
+                    $keys[] = $attrKey;
+                    $sortBy[$attrKey] = $cell['attrSort'];
                 }
             }
         }
 
-        uasort($ids, fn ($a, $b) => $sortBy[$a] <=> $sortBy[$b]);
+        uasort($keys, fn ($a, $b) => $sortBy[$a] <=> $sortBy[$b]);
 
-        return array_values($ids);
+        return array_values($keys);
     }
 
-    /** All option keys a pickable attribute offers across the variants. */
-    private function optionKeysOfAttribute(int $attributeId): array
+    /** All option keys a pickable attribute offers across the group variants. */
+    private function optionKeysOfAttribute(string $attrKey): array
     {
         $keys = [];
 
-        foreach ($this->variants as $variant) {
-            $value = $variant->valueForAttribute($attributeId);
+        foreach ($this->groupVariants as $variant) {
+            $cell = $this->valueMapOf($variant)[$attrKey] ?? null;
 
-            $key = $this->optionKeyOf($value);
-
-            if ($key !== null && ! in_array($key, $keys, true)) {
-                $keys[] = $key;
+            if ($cell !== null && ! in_array($cell['key'], $keys, true)) {
+                $keys[] = $cell['key'];
             }
         }
 
@@ -912,48 +1215,49 @@ class ProductShow extends Component
     /**
      * Every pickable attribute row must ALWAYS carry a selection: for any
      * row without a pick, the best option reachable with the picks ABOVE it
-     * is chosen (cheapest in-stock first). Keeps the picker in the
-     * «همیشه یک مورد انتخاب‌شده» state the seller community asked for.
+     * is chosen (rule-ordered — پیش‌فرض کمترین قیمت — in-stock first). Keeps
+     * the picker in the «همیشه یک مورد انتخاب‌شده» state the seller
+     * community asked for.
      */
     private function fillMissingPicks(): void
     {
         $upstream = [];
 
-        foreach ($this->orderedAttributeIds() as $id) {
-            if (isset($this->picks[$id])) {
-                $upstream[$id] = $this->picks[$id];
+        foreach ($this->orderedAttrKeys() as $attrKey) {
+            if (isset($this->picks[$attrKey])) {
+                $upstream[$attrKey] = $this->picks[$attrKey];
 
                 continue;
             }
 
-            $best = collect($this->optionKeysOfAttribute($id))
-                ->map(fn ($key) => ['key' => $key, 'variant' => $this->variantWithAttribute($id, $key, $upstream)])
+            $best = collect($this->optionKeysOfAttribute($attrKey))
+                ->map(fn ($optKey) => ['key' => $optKey, 'variant' => $this->variantWithAttribute($attrKey, $optKey, $upstream)])
                 ->filter(fn ($row) => $row['variant'] !== null)
                 ->filter(fn ($row) => $this->isDownloadable || $row['variant']->stock > 0)
-                ->sortBy(fn ($row) => $row['variant']->finalPrice())
+                ->sortBy(fn ($row) => $this->offerOrderTuple(['variant' => $row['variant'], 'product' => $row['variant']->product]))
                 ->first();
 
             if ($best === null) {
                 continue; // nothing reachable — row will render empty
             }
 
-            $this->picks[$id] = $best['key'];
-            $upstream[$id] = $best['key'];
+            $this->picks[$attrKey] = $best['key'];
+            $upstream[$attrKey] = $best['key'];
         }
     }
 
     /**
-     * After a pick changes on «$changedAttrId», every LOWER-priority pick
-     * is re-validated against the new upstream picks (INCLUDING the changed
+     * After a pick changes on «$attrKey», every LOWER-priority pick is
+     * re-validated against the new upstream picks (INCLUDING the changed
      * row itself — رنگ همیشه محدودکنندهٔ گروه‌های پایین‌تر است): kept when
-     * still reachable, otherwise replaced with the best reachable option
-     * (in-stock & cheapest first) or dropped when nothing fits.
+     * still reachable, otherwise replaced with the rule-best reachable
+     * option (in-stock first) or dropped when nothing fits.
      */
-    private function reconcilePicksAfter(int $changedAttrId): void
+    private function reconcilePicksAfter(string $attrKey): void
     {
-        $ordered = $this->orderedAttributeIds();
+        $ordered = $this->orderedAttrKeys();
 
-        $pos = array_search($changedAttrId, $ordered, true);
+        $pos = array_search($attrKey, $ordered, true);
 
         if ($pos === false) {
             return;
@@ -964,56 +1268,56 @@ class ProductShow extends Component
         // the changed attribute's OWN new pick must constrain everything
         // below it — previously only the rows ABOVE were collected, which
         // let stale lower picks (e.g. a size the new color lacks) survive.
-        foreach (array_slice($ordered, 0, $pos + 1) as $id) {
-            if (isset($this->picks[$id])) {
-                $upstream[$id] = $this->picks[$id];
+        foreach (array_slice($ordered, 0, $pos + 1) as $key) {
+            if (isset($this->picks[$key])) {
+                $upstream[$key] = $this->picks[$key];
             }
         }
 
-        foreach (array_slice($ordered, $pos + 1) as $id) {
-            $reachable = [];   // key => resolving variant
+        foreach (array_slice($ordered, $pos + 1) as $key) {
+            $reachable = [];   // option key → resolving variant
             $firstAvail = null;
 
-            foreach ($this->optionKeysOfAttribute($id) as $key) {
-                $match = $this->variantWithAttribute($id, $key, $upstream);
+            foreach ($this->optionKeysOfAttribute($key) as $optKey) {
+                $match = $this->variantWithAttribute($key, $optKey, $upstream);
 
                 if ($match === null) {
                     continue;
                 }
 
-                $reachable[$key] = $match;
+                $reachable[$optKey] = $match;
 
                 if ($firstAvail === null) {
-                    $firstAvail = $key;
+                    $firstAvail = $optKey;
                 }
             }
 
-            $current = $this->picks[$id] ?? null;
+            $current = $this->picks[$key] ?? null;
 
             if ($current !== null && isset($reachable[$current])) {
-                $upstream[$id] = $current;
+                $upstream[$key] = $current;
 
                 continue; // still valid — untouched
             }
 
-            // Best replacement: cheapest IN-STOCK combination, fallback first reachable.
+            // Best replacement: rule-ordered IN-STOCK combination, fallback first reachable.
             $replacement = collect($reachable)
                 ->filter(fn (ProductVariant $v) => $this->isDownloadable || $v->stock > 0)
-                ->sortBy(fn (ProductVariant $v) => $v->finalPrice())
+                ->sortBy(fn (ProductVariant $v) => $this->offerOrderTuple(['variant' => $v, 'product' => $v->product]))
                 ->keys()
                 ->first()
                 ?? $firstAvail;
 
             if ($replacement !== null) {
-                $this->picks[$id] = $replacement;
-                $upstream[$id] = $replacement;
+                $this->picks[$key] = $replacement;
+                $upstream[$key] = $replacement;
             } else {
-                unset($this->picks[$id]);
+                unset($this->picks[$key]);
             }
         }
     }
 
-    /** Picks of a given variant, limited to the pickable (matrix) attributes. */
+    /** Picks of a given variant (normalized keys) — the initial mount input. */
     private function picksFor(?ProductVariant $variant): array
     {
         if (! $variant) {
@@ -1022,36 +1326,10 @@ class ProductShow extends Component
 
         $picks = [];
 
-        foreach ($variant->values as $value) {
-            $attribute = $value->attribute;
-
-            if (! $attribute || $attribute->type === 'text') {
-                continue;
-            }
-
-            $key = $this->optionKeyOf($value);
-
-            if ($key !== null) {
-                $picks[(int) $value->shop_attribute_id] = $key;
-            }
+        foreach ($this->valueMapOf($variant) as $attrKey => $cell) {
+            $picks[$attrKey] = $cell['key'];
         }
 
         return $picks;
-    }
-
-    /** Stable identity of a variant-value cell: «v5» (library) or «t:متن» (free text). */
-    private function optionKeyOf(?ProductVariantValue $value): ?string
-    {
-        if (! $value) {
-            return null;
-        }
-
-        if ($value->shop_attribute_value_id) {
-            return 'v'.$value->shop_attribute_value_id;
-        }
-
-        $text = trim((string) $value->value_text);
-
-        return $text !== '' ? 't:'.$text : null;
     }
 }

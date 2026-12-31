@@ -10,9 +10,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
-#[Fillable(['seller_id', 'name', 'slug', 'instagram_username', 'about', 'logo_path', 'banner_path', 'phone', 'address', 'status', 'show_stock'])]
+#[Fillable(['seller_id', 'name', 'slug', 'instagram_username', 'about', 'logo_path', 'banner_path', 'phone', 'address', 'status', 'show_stock', 'is_featured', 'admin_score'])]
 class Shop extends Model
 {
+    protected function casts(): array
+    {
+        return [
+            'is_featured' => 'boolean',
+            'admin_score' => 'integer',
+        ];
+    }
+
     protected static function booted(): void
     {
         // Generate a unique slug once, right after creation.

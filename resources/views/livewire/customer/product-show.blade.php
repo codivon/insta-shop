@@ -247,7 +247,7 @@
 
                         <div class="flex flex-wrap gap-2" role="group" aria-label="{{ $attr['name'] }}">
                             @foreach ($attr['options'] as $optIndex => $opt)
-                                @php $picked = ($picks[$attr['id']] ?? null) === $opt['key']; @endphp
+                                @php $picked = ($picks[$attr['key']] ?? null) === $opt['key']; @endphp
                                 <button type="button"
                                         wire:click="selectOption({{ $attr['id'] }}, {{ $optIndex }})"
                                         @disabled(! $opt['available'])
@@ -325,18 +325,23 @@
             </div>
         @endif
 
-        {{-- ── price (reacts to the picked variant) ── --}}
+        {{-- ── قیمت (واکنش‌گرا به پیشنهادِ انتخاب‌شده — v0.80.0) ── ──
+            کادر قیمت روی «پیشنهادِ فعال» سوار است: تنوعِ فروشنده‌ای که
+            قاعدهٔ تنظیمات (یا کلیک مشتری روی ردیف فروشنده) آن را انتخاب
+            کرده — ممکن است فروشندهٔ دیگری از همین کالا باشد. ── --}}
         @php
             $unit = $displayPrice;
             $unitOriginal = null;
 
             if ($selectedVariant && $selectedVariant->isDiscountActive()) {
                 $unitOriginal = (int) $selectedVariant->price;
-            } elseif ($product->compare_at_price > 0 && $product->compare_at_price > $unit) {
-                $unitOriginal = (int) $product->compare_at_price;
+            } elseif ($effectiveProduct->compare_at_price > 0 && $effectiveProduct->compare_at_price > $unit) {
+                $unitOriginal = (int) $effectiveProduct->compare_at_price;
             }
 
             $unitOff = $unitOriginal ? (int) round(100 - ($unit / $unitOriginal * 100)) : 0;
+            $offerShop = $effectiveProduct->shop;
+            $showSellerChip = $offers->count() > 1 && $offerShop !== null;
         @endphp
         <div class="mt-4 flex items-end justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div>
@@ -351,8 +356,90 @@
                     <span class="text-[10px] font-semibold text-slate-400">تومان</span>
                 </div>
             </div>
-            <span class="rounded-xl bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-400 dark:bg-slate-800">قیمت واحد</span>
+            @if ($showSellerChip)
+                <span class="flex flex-col items-end gap-1">
+                    <span class="rounded-xl bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-400 dark:bg-slate-800">قیمت واحد</span>
+                    <span class="flex items-center gap-1 rounded-xl bg-primary-50 px-2 py-1 text-[9px] font-extrabold text-primary-600 dark:bg-primary-950/40 dark:text-primary-300">
+                        <x-icon name="store" class="size-3" />
+                        فروشنده: {{ $offerShop?->name }}
+                    </span>
+                </span>
+            @else
+                <span class="rounded-xl bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-400 dark:bg-slate-800">قیمت واحد</span>
+            @endif
         </div>
+
+        {{-- ── فروشندگانِ این تنوع (کاتالوگ مشترک — v0.80.0) ──
+            زیر کادر قیمت و بالای توضیحات: همهٔ فروشندگانی که همین ترکیبِ
+            انتخاب‌شده را دارند، مرتب بر قاعدهٔ تنظیمات (پیش‌فرض کمترین
+            قیمت). کلیک روی هر ردیف = پیشنهاد همان فروشنده به‌صورت
+            لحظه‌ای روی کادر قیمت می‌نشیند و افزودن به سبد هم از سبدِ
+            همان فروشنده ثبت می‌شود. اگر فروشندهٔ این تنوع فقط یکی
+            باشد، کل بخش نمایش داده نمی‌شود. ── --}}
+        @if ($offers->count() > 1)
+            <div class="mt-3" wire:key="offers-{{ $effectiveProduct->id }}">
+                <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <x-icon name="store" class="size-4 text-primary-500" />
+                            <h3 class="text-xs font-extrabold">فروشندگان این {{ $variantMatrix->isNotEmpty() ? 'تنوع' : 'کالا' }}</h3>
+                            <span class="text-[10px] font-bold text-slate-400">{{ \App\Support\Fmt::toFa($offers->count()) }} فروشنده</span>
+                        </div>
+                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[8.5px] font-bold text-slate-400 dark:bg-slate-800">پیش‌فرض: {{ $ruleLabel }}</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        @foreach ($offers as $offerIndex => $offer)
+                            @php
+                                $offerVariant = $offer['variant'];
+                                $offerProduct = $offer['product'];
+                                $offerPrice = $offerVariant ? $offerVariant->finalPrice() : (int) $offerProduct->price;
+                                $offerStock = $offerVariant ? $offerVariant->stock : (int) $offerProduct->stock;
+                                $isSelected = $selectedOffer['variant']?->id === $offerVariant?->id;
+                                $offerShopName = $offerProduct->shop?->name ?: 'فروشگاه';
+                            @endphp
+                            <button type="button"
+                                    wire:click="selectOffer({{ $offerVariant?->id ?? 0 }})"
+                                    wire:key="offer-{{ $offerProduct->id }}-{{ $offerVariant?->id ?? 0 }}"
+                                    @class([
+                                        'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-right transition active:scale-[0.99]',
+                                        'border-primary-500 bg-primary-50/70 ring-1 ring-primary-400 dark:border-primary-500 dark:bg-primary-950/30' => $isSelected,
+                                        'border-slate-200/80 bg-slate-50/60 hover:border-primary-300 hover:bg-primary-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-primary-700 dark:hover:bg-primary-950/20' => ! $isSelected,
+                                        'cursor-not-allowed opacity-60' => $offerStock < 1 && ! $isDownloadable,
+                                    ])
+                                    aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
+                                    aria-label="انتخاب فروشنده {{ $offerShopName }}">
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary-600 text-[9px] font-black text-white">
+                                        {{ mb_substr($offerShopName, 0, 1) }}
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="flex items-center gap-1">
+                                            <span class="truncate text-[10.5px] font-extrabold leading-4">{{ $offerShopName }}</span>
+                                            @if ($offerProduct->shop?->is_featured)
+                                                <span class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-black text-amber-600 dark:bg-amber-950/60 dark:text-amber-300">منتخب</span>
+                                            @endif
+                                            @if ($isSelected)
+                                                <span class="rounded-full bg-primary-600 px-1.5 py-0.5 text-[8px] font-black text-white">پیشنهاد فعال</span>
+                                            @endif
+                                        </span>
+                                        <span class="mt-0.5 block text-[9px] font-bold {{ $offerStock > 0 || $isDownloadable ? 'text-slate-400' : 'text-rose-500' }}">
+                                            {{ $isDownloadable || $offerStock > 0 ? 'موجود در انبار فروشنده' : 'ناموجود' }}
+                                        </span>
+                                    </span>
+                                </span>
+                                <span class="flex shrink-0 items-center gap-1.5">
+                                    <span class="text-[10.5px] font-extrabold {{ $isSelected ? 'text-primary-700 dark:text-primary-300' : 'text-slate-600 dark:text-slate-300' }}">{{ \App\Support\Fmt::money($offerPrice) }}</span>
+                                    <span class="text-[8px] font-bold text-slate-400">تومان</span>
+                                    @if (! $isSelected)
+                                        <x-icon name="chevron-left" class="size-3.5 text-slate-400" />
+                                    @endif
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        @endif
 
         {{-- ── امکان خرید اقساطی (v0.30.0 — بج کوچک مدرن مثل نمونهٔ اسنپ‌پی) ── --}}
         @if (count($this->bnplShowcase) > 0)
@@ -452,39 +539,6 @@
                 @endif
             </div>
         </div>
-
-        {{-- ── فروشندگان دیگر این کالا (کاتالوگ مشترک — v0.78.0) ── --}}
-        @if ($otherOffers->isNotEmpty())
-            <div class="mt-5">
-                <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <div class="mb-2 flex items-center gap-2">
-                        <x-icon name="store" class="size-4 text-primary-500" />
-                        <h3 class="text-xs font-extrabold">فروشندگان دیگر این کالا</h3>
-                        <span class="text-[10px] font-bold text-slate-400">{{ \App\Support\Fmt::toFa($otherOffers->count()) }} فروشنده</span>
-                    </div>
-                    <div class="space-y-1.5">
-                        @foreach ($otherOffers as $offer)
-                            <a href="{{ $offer->publicUrl() }}" wire:navigate wire:key="other-offer-{{ $offer->id }}"
-                               class="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/60 px-3 py-2.5 transition hover:border-primary-300 hover:bg-primary-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-primary-700 dark:hover:bg-primary-950/20">
-                                <span class="flex min-w-0 items-center gap-2">
-                                    <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary-600 text-[9px] font-black text-white">
-                                        {{ mb_substr($offer->shop?->name ?: 'ف', 0, 1) }}
-                                    </span>
-                                    <span class="min-w-0">
-                                        <span class="block truncate text-[10.5px] font-extrabold leading-4">{{ $offer->shop?->name ?: 'فروشگاه' }}</span>
-                                        <span class="block text-[9px] font-bold text-slate-400">همین کالا در فروشگاه دیگر</span>
-                                    </span>
-                                </span>
-                                <span class="flex shrink-0 items-center gap-1.5">
-                                    <span class="text-[10.5px] font-extrabold text-primary-600 dark:text-primary-400">از {{ \App\Support\Fmt::moneyShort($offer->price) }}</span>
-                                    <x-icon name="chevron-left" class="size-3.5 text-slate-400" />
-                                </span>
-                            </a>
-                        @endforeach
-                    </div>
-                </div>
-            </div>
-        @endif
 
         {{-- ── محصولات مرتبط (related products slider) ── --}}
         @if ($related->isNotEmpty())

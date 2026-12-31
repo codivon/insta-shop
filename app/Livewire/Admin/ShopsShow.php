@@ -202,6 +202,67 @@ class ShopsShow extends Component
         unset($this->shop);
     }
 
+    // ── فروشندهٔ منتخب / امتیاز فروشنده (v0.80.0) ──────────────────────
+
+    /**
+     * «فروشندهٔ منتخب» — منبع قاعدهٔ featured_seller در صفحهٔ محصول: وقتی
+     * تنظیمات عمومی روی این قاعده است، پیشنهادِ فروشگاهِ منتخب به‌عنوان
+     * پیش‌فرض روی کادر قیمت می‌نشیند (موجود همیشه بر ناموجود ترجیح دارد).
+     */
+    public function toggleFeatured(): void
+    {
+        $shop = $this->shop;
+
+        if (! $shop) {
+            return;
+        }
+
+        $shop->forceFill(['is_featured' => ! $shop->is_featured])->save();
+
+        ActivityLogger::log(
+            'shop.featured',
+            'فروشگاه «'.$shop->name.'» '.($shop->is_featured ? 'به فروشندگان منتخب اضافه شد ★' : 'از فروشندگان منتخب حذف شد'),
+            subject: $shop,
+            after: ['is_featured' => $shop->is_featured],
+        );
+
+        $this->dispatch('panel-toast', type: 'success', message: $shop->is_featured
+            ? 'فروشگاه «'.$shop->name.'» منتخب شد — با قاعدهٔ «فروشندهٔ منتخب» پیشنهادش پیش‌فرض می‌شود.'
+            : 'فروشگاه «'.$shop->name.'» از حالت منتخب خارج شد.');
+
+        unset($this->shop);
+    }
+
+    /**
+     * امتیاز فروشنده (۰ تا ۵ یا بدون امتیاز) — منبع قاعدهٔ top_rated در
+     * صفحهٔ محصول. صفر/خالی یعنی این فروشگاه در قاعدهٔ امتیازی اثری ندارد.
+     */
+    public function saveScore(?int $score = null): void
+    {
+        $shop = $this->shop;
+
+        if (! $shop) {
+            return;
+        }
+
+        $score = $score === null ? null : max(1, min(5, $score));
+
+        $shop->forceFill(['admin_score' => $score])->save();
+
+        ActivityLogger::log(
+            'shop.score',
+            'امتیاز فروشگاه «'.$shop->name.'» '.($score === null ? 'پاک شد' : 'به '.Fmt::toFa($score).' تنظیم شد'),
+            subject: $shop,
+            after: ['admin_score' => $score],
+        );
+
+        $this->dispatch('panel-toast', type: 'success', message: $score === null
+            ? 'امتیاز فروشگاه «'.$shop->name.'» پاک شد.'
+            : 'امتیاز فروشگاه «'.$shop->name.'» به '.Fmt::toFa($score).' ذخیره شد.');
+
+        unset($this->shop);
+    }
+
     // ── Manual wallet adjustment (افزایش/کاهش ثبت کردن) ──────────────
 
     public function openAdjust(string $direction): void

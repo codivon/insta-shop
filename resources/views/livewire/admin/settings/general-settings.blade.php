@@ -199,6 +199,32 @@
                 @endif
             </div>
 
+            {{-- ── قاعدهٔ انتخاب پیش‌فرض فروشنده (v0.80.0) — صفحهٔ محصول ── --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/50">
+                <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">قاعدهٔ انتخاب پیش‌فرض فروشنده در صفحهٔ محصول</h4>
+                <p class="mt-1 text-[10px] leading-5 text-slate-400">
+                    وقتی یک کالا (یا یک ترکیبِ تنوع مثل «رنگ مشکی + گارانتی شرکتی») چند فروشنده دارد، این قاعده تعیین می‌کند کدام پیشنهاد به‌صورت پیش‌فرض روی کادر قیمت نمایش داده شود. همهٔ فروشندگانِ همان تنوع در بخش «فروشندگان این تنوع» (زیر کادر قیمت) لیست می‌شوند و مشتری می‌تواند پیشنهاد فروشندهٔ دیگری را انتخاب کند.
+                </p>
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="mb-1.5 block text-[11px] font-bold text-slate-500 dark:text-slate-400">مبنای انتخاب پیش‌فرض</span>
+                        <select wire:model="defaultOfferRule"
+                                class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-800">
+                            @foreach (\App\Support\OfferRules::RULES as $ruleKey => $ruleLabel)
+                                <option value="{{ $ruleKey }}">{{ $ruleLabel }}</option>
+                            @endforeach
+                        </select>
+                        @error('defaultOfferRule') <span class="mt-1 block text-[10px] text-rose-500">{{ $message }}</span> @enderror
+                    </label>
+                    <div class="flex items-end">
+                        <p class="flex w-full items-start gap-2 rounded-lg bg-slate-100/80 px-3 py-2 text-[10px] font-semibold leading-5 text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                            <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-primary-500" />
+                            <span>در همهٔ قواعد، پیشنهادِ «موجود» بر «ناموجود» ترجیح دارد؛ فروشگاه منتخب و امتیاز فروشنده از صفحهٔ فروشگاه در پنل مدیریت تنظیم می‌شود.</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             {{-- save --}}
             <div class="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
                 <button type="submit" wire:loading.attr="disabled"

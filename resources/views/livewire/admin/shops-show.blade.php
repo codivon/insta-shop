@@ -58,6 +58,15 @@
                 <x-icon name="{{ $shop->status === 'active' ? 'pause' : 'circle-check' }}" class="size-3.5" />
                 {{ $shop->status === 'active' ? 'توقف فروشگاه' : 'فعال‌سازی فروشگاه' }}
             </button>
+
+            {{-- v0.80.0 — فروشندهٔ منتخب (قاعدهٔ featured_seller در صفحهٔ محصول) --}}
+            <button type="button" wire:click="toggleFeatured"
+                    class="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-bold transition {{ $shop->is_featured
+                        ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-300'
+                        : 'bg-slate-100 text-slate-500 hover:bg-amber-50 hover:text-amber-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-amber-950/40 dark:hover:text-amber-300' }}">
+                <x-icon name="star" class="size-3.5" />
+                {{ $shop->is_featured ? 'منتخب ✓' : 'فروشندهٔ منتخب' }}
+            </button>
         </div>
     </div>
 
@@ -84,6 +93,36 @@
 
     {{-- ══════════════ overview ══════════════ --}}
     @if ($tab === 'overview')
+        {{-- v0.80.0 — امتیاز فروشنده (قاعدهٔ top_rated در صفحهٔ محصول) --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="flex items-center gap-1.5 text-xs font-extrabold">
+                        <x-icon name="star" class="size-4 text-amber-500" />
+                        امتیاز فروشنده (از دید مدیر)
+                    </h3>
+                    <p class="mt-1 text-[10px] font-semibold leading-5 text-slate-400">
+                        با قاعدهٔ «بیشترین امتیاز» در تنظیمات عمومی، پیشنهادِ امتیازدارتر به‌عنوان پیش‌فرض روی کادر قیمت صفحهٔ محصول می‌نشیند. «بدون امتیاز» یعنی این قاعده برای این فروشگاه اثری ندارد.
+                    </p>
+                </div>
+                <div class="flex items-center gap-1.5" dir="ltr">
+                    @foreach ([null, 1, 2, 3, 4, 5] as $scoreOption)
+                        <button type="button" wire:click="saveScore({{ $scoreOption === null ? 'null' : $scoreOption }})"
+                                wire:key="score-{{ $scoreOption === null ? 'none' : $scoreOption }}"
+                                @class([
+                                    'grid size-9 place-items-center rounded-xl border text-xs font-black transition active:scale-95',
+                                    'border-amber-400 bg-amber-50 text-amber-600 ring-2 ring-amber-300/50 dark:border-amber-500 dark:bg-amber-950/50 dark:text-amber-300' => $shop->admin_score === $scoreOption,
+                                    'border-slate-200 bg-white text-slate-400 hover:border-amber-300 hover:text-amber-500 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-amber-600 dark:hover:text-amber-300' => $shop->admin_score !== $scoreOption,
+                                ])
+                                aria-pressed="{{ $shop->admin_score === $scoreOption ? 'true' : 'false' }}"
+                                aria-label="امتیاز {{ $scoreOption === null ? 'بدون امتیاز' : $scoreOption }}">
+                                {{ $scoreOption === null ? '—' : \App\Support\Fmt::toFa($scoreOption) }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @foreach ([
                 ['label' => 'محصولات', 'value' => \App\Support\Fmt::fa($stats['products']), 'sub' => \App\Support\Fmt::fa($stats['published']).' منتشرشده', 'icon' => 'package', 'tone' => 'from-sky-500 to-cyan-600'],

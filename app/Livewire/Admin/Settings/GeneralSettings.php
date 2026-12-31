@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Support\ActivityLogger;
 use App\Support\Branding;
 use App\Support\ImagePayload;
+use App\Support\OfferRules;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -41,6 +42,13 @@ class GeneralSettings extends Component
 
     public string $sellerCtaText = '';
 
+    /**
+     * v0.80.0 — «قاعدهٔ انتخاب پیش‌فرض فروشنده» در صفحهٔ محصول: وقتی یک
+     * ترکیبِ تنوع چند فروشنده دارد، کدام پیشنهاد پیش‌فرض روی کادر قیمت
+     * بنشیند (کمترین قیمت / بیشترین / پرفروش‌ترین / موجودی / منتخب / امتیاز).
+     */
+    public string $defaultOfferRule = OfferRules::DEFAULT;
+
     /** Livewire temporary uploads */
     public $logo;
 
@@ -54,6 +62,9 @@ class GeneralSettings extends Component
         $this->storeInstagram = (string) Setting::get('store.instagram', '');
         $this->sellerCtaEnabled = (bool) Setting::get('shop.seller_cta_enabled', false);
         $this->sellerCtaText = (string) Setting::get('shop.seller_cta_text', '');
+        $this->defaultOfferRule = OfferRules::normalize(
+            Setting::get(OfferRules::SETTING_KEY, OfferRules::DEFAULT),
+        );
     }
 
     public function rules(): array
@@ -64,6 +75,7 @@ class GeneralSettings extends Component
             'storePhone' => ['nullable', 'max:20'],
             'storeInstagram' => ['nullable', 'max:60', 'regex:/^[A-Za-z0-9._]+$/'],
             'sellerCtaText' => [$this->sellerCtaEnabled ? 'required' : 'nullable', 'string', 'max:120'],
+            'defaultOfferRule' => ['required', 'in:'.implode(',', array_keys(OfferRules::RULES))],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', ImagePayload::rule()],
             'favicon' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp,ico', 'max:1024', ImagePayload::rule()],
         ];
@@ -94,7 +106,7 @@ class GeneralSettings extends Component
     {
         $this->validateWithToast(fn () => $this->validate());
 
-        $snapshot = ActivityLogger::settingsSnapshot(['theme.app_name', 'seo.meta_description', 'store.phone', 'store.instagram', 'shop.seller_cta_enabled', 'shop.seller_cta_text']);
+        $snapshot = ActivityLogger::settingsSnapshot(['theme.app_name', 'seo.meta_description', 'store.phone', 'store.instagram', 'shop.seller_cta_enabled', 'shop.seller_cta_text', 'shop.default_offer_rule']);
 
         Setting::setMany([
             'theme.app_name' => $this->appName,
@@ -102,17 +114,19 @@ class GeneralSettings extends Component
             'store.phone' => $this->storePhone,
             'store.instagram' => $this->storeInstagram,
             'shop.seller_cta_text' => $this->sellerCtaText,
+            'shop.default_offer_rule' => $this->defaultOfferRule,
         ]);
 
         Setting::set('shop.seller_cta_enabled', $this->sellerCtaEnabled, 'boolean');
 
-        ActivityLogger::logSettingsChanged('تنظیمات عمومی (عنوان، توضیح، تماس، بنر فروشنده) ویرایش شد', $snapshot, [
+        ActivityLogger::logSettingsChanged('تنظیمات عمومی (عنوان، توضیح، تماس، بنر فروشنده، قاعدهٔ پیش‌فرض فروشنده) ویرایش شد', $snapshot, [
             'theme.app_name' => $this->appName,
             'seo.meta_description' => $this->metaDescription,
             'store.phone' => $this->storePhone,
             'store.instagram' => $this->storeInstagram,
             'shop.seller_cta_enabled' => $this->sellerCtaEnabled,
             'shop.seller_cta_text' => $this->sellerCtaText,
+            'shop.default_offer_rule' => $this->defaultOfferRule,
         ]);
 
         if ($this->logo) {

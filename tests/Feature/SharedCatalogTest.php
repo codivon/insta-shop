@@ -469,14 +469,14 @@ class SharedCatalogTest extends TestCase
         // صفحهٔ ریشه: عضو منتشرشده دیده می‌شود، پیش‌نویس نه
         $this->get($root->publicUrl())
             ->assertOk()
-            ->assertSee('فروشندگان دیگر این کالا')
+            ->assertSee('فروشندگان این کالا')
             ->assertSee('مغازه چهار')
             ->assertDontSee('مغازه شیش');
 
         // صفحهٔ عضو: پیشنهادِ ریشه هم دیده می‌شود
         $this->get($member->publicUrl())
             ->assertOk()
-            ->assertSee('فروشندگان دیگر این کالا')
+            ->assertSee('فروشندگان این کالا')
             ->assertSee('مغازه پنج');
     }
 
@@ -491,7 +491,7 @@ class SharedCatalogTest extends TestCase
 
         $this->get($root->publicUrl())
             ->assertOk()
-            ->assertDontSee('فروشندگان دیگر این کالا');
+            ->assertDontSee('فروشندگان این کالا');
     }
 
     public function test_product_show_component_resolves_other_offers_via_root(): void
@@ -513,9 +513,10 @@ class SharedCatalogTest extends TestCase
             'slug' => $root->slug,
         ]);
 
-        $offers = $component->instance()->otherOffers;
+        $offers = $component->instance()->offers;
 
-        $this->assertCount(1, $offers);
-        $this->assertSame(880000, $offers->first()->price, 'ارزان‌ترین فروشندهٔ دیگر اول');
+        $this->assertCount(2, $offers, 'هر عضوِ گروه یک پیشنهاد (بدون ویژگی انتخابی)');
+        $this->assertSame(880000, $offers->first()['variant']?->finalPrice() ?? $offers->first()['product']->price, 'ارزان‌ترین فروشنده اول (قاعدهٔ کمترین قیمت)');
+        $this->assertSame($this->shopOf($sellerC)->id, $offers->first()['product']->shop_id, 'پیشنهاد پیش‌فرض = فروشندهٔ ارزان‌تر');
     }
 }
