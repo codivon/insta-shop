@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\BackupDownload;
 use App\Http\Controllers\Admin\BackupUpload;
 use App\Http\Controllers\Admin\PushSubscriptionController;
+use App\Http\Controllers\Admin\VerificationFileView as AdminVerificationFileView;
 use App\Http\Controllers\Auth\PanelLogout;
 use App\Http\Controllers\FaqController;
 use App\Http\Controllers\FeaturesController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\LandingController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\PwaController;
 use App\Http\Controllers\Seller\ProductFileDownload;
+use App\Http\Controllers\Seller\VerificationFileView as SellerVerificationFileView;
 use App\Http\Controllers\Seller\WalletDepositCallback;
 use App\Http\Controllers\Seller\WalletDepositGo;
 use App\Http\Controllers\Shop\CustomerWalletDepositCallback;
@@ -93,6 +95,7 @@ use App\Livewire\Seller\DiscountIndex;
 use App\Livewire\Seller\FilteringManager;
 use App\Livewire\Seller\GuidePage;
 use App\Livewire\Seller\Home;
+use App\Livewire\Seller\IdentityPage as SellerIdentityPage;
 use App\Livewire\Seller\InstallmentProducts;
 use App\Livewire\Seller\Notifications\NotificationsPage as SellerNotificationsPage;
 use App\Livewire\Seller\OrdersPage as SellerOrdersPage;
@@ -235,6 +238,7 @@ Route::get('/ping', fn () => response('pong')->header('Cache-Control', 'no-store
 // admin.no-store: the panel is NEVER stored by LiteSpeed/browser caches —
 // a cached admin page would be served without PHP, defeating the
 // self-healing deploy middleware (see AdminNoStore docblock).
+
 Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(function () {
     Route::middleware('panel.guest')->group(function () {
         Route::get('/login', Login::class)->name('login');
@@ -264,6 +268,13 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
         // ── Users management ──
         Route::get('/users/sellers', SellersIndex::class)->name('users.sellers');
         Route::get('/users/sellers/{seller}', SellerShow::class)->name('users.sellers.show');
+
+        // ── v0.84.0 — اسکن مدارک احراز هویت روی دیسک خصوصی local است؛ فقط
+        //    ادمین (گارد این مسیر) می‌تواند آن را inline ببیند ──
+        Route::get('/users/sellers/verification-files/{file}', AdminVerificationFileView::class)
+            ->whereNumber('file')
+            ->name('users.sellers.verification-file');
+
         Route::get('/users/customers', CustomersIndex::class)->name('users.customers');
         Route::get('/users/customers/{customer}', CustomerShow::class)->name('users.customers.show');
 
@@ -468,6 +479,14 @@ Route::prefix('seller')->name('seller.')->group(function () {
 
         // ── Seller profile (identity, shortcuts, theme, logout) ──
         Route::get('/profile', SellerProfilePage::class)->name('profile');
+
+        // ── v0.84.0 — «اطلاعات شخصی» (احراز هویت فروشنده) — فقط وقتی که
+        //    مدیر «دریافت مدارک و مجوزها» را روشن کرده باشد واقعاً رندر می‌شود ──
+        Route::get('/profile/identity', SellerIdentityPage::class)->name('profile.identity');
+        Route::get('/profile/identity/files/{file}', SellerVerificationFileView::class)
+            ->whereNumber('file')
+            ->name('profile.identity.file');
+
         Route::get('/guide', GuidePage::class)->name('guide');
 
         Route::post('/logout', PanelLogout::class)->name('logout');

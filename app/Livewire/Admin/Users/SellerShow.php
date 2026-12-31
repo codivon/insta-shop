@@ -10,10 +10,16 @@ use App\Models\Discount;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Seller;
+use App\Models\SellerVerification;
+use App\Models\SellerVerificationFile;
 use App\Models\Shop;
 use App\Models\ShopFilter;
 use App\Models\Wallet;
+use App\Support\ActivityLogger;
 use App\Support\Fmt;
+use App\Support\JDate;
+use App\Support\SellerIdentity;
+use App\Support\SellerNotifier;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
@@ -55,6 +61,11 @@ class SellerShow extends Component
     public bool $hasMore = true;
 
     private int $lastLoadAt = 0;
+
+    /* ── v0.84.0 — احراز هویت: مودال رد با دلیل ── */
+    public bool $showRejectModal = false;
+
+    public string $rejectNote = '';
 
     public function mount(Seller $seller): void
     {
@@ -261,6 +272,215 @@ class SellerShow extends Component
             : collect();
     }
 
+    // ── v0.84.0 — احراز هویت فروشنده ─────────────────────────────────
+
+    public function getVerificationProperty(): ?SellerVerification
+    {
+        return $this->sellerId > 0
+            ? SellerVerification::query()->where('seller_id', $this->sellerId)->with('files')->first()
+            : null;
+    }
+
+    /**
+     * All the admin-defined fields WITH the seller's answer (personal grid
+     * + document rows). Fields the seller never opened → null answer.
+     *
+     * @return array{enabled: bool, personal: array<int, array{key: string, label: string, required: bool, value: ?string}>, docs: array<int, array{id: string, label: string, type: string, required: bool, answer: ?SellerVerificationFile, missing: bool}>, missing: array<int, string>}
+     */
+    public function getVerificationViewProperty(): array
+    {
+        $verification = $this->verification;
+
+        $enabled = SellerIdentity::enabled();
+
+        if (! $verification) {
+            return ['enabled' => $enabled, 'personal' => [], 'docs' => [], 'missing' => []];
+        }
+
+        $personal = [];
+        $requiredMap = SellerIdentity::personalRequired();
+
+        foreach (SellerIdentity::PERSONAL_FIELDS as $key => $label) {
+            $value = match ($key) {
+                'first_name' => $verification->first_name,
+                'last_name' => $verification->last_name,
+                'national_code' => $verification->national_code !== null ? Fmt::toFa($verification->national_code) : null,
+                'birth_date' => $verification->birth_date !== null ? JDate::long($verification->birth_date) : null,
+                default => null,
+            };
+
+            $personal[] = [
+                'key' => $key,
+                'label' => $label,
+                'required' => $requiredMap[$key],
+                'value' => $value !== null && $value !== '' ? (string) $value : null,
+            ];
+        }
+
+        $docs = [];
+
+        // هر فیلدِ تعریف‌شدهٔ پنل (فعال و غیرفعال) + پاسخ ثبت‌شدهٔ فروشنده
+        foreach (SellerIdentity::documentFields() as $field) {
+            $answer = $verification->files->firstWhere('field_id', $field['id']);
+
+            $docs[] = [
+                'id' => $field['id'],
+                'label' => $field['label'],
+                'type' => $field['type'],
+                'required' => $field['required'],
+                'active' => $field['active'],
+                'answer' => $answer,
+                'missing' => $field['required'] && $field['active']
+                    && ($answer === null || ! SellerIdentity::answerPresent($answer)),
+            ];
+        }
+
+        // پاسخ‌های یتیم: فیلدی که فروشنده قبلاً پر کرده ولی ادمین بعداً حذفش کرده —
+        // سابقه پاک نمی‌شود، با لیبلِ ذخیره‌شده همان پایین لیست می‌آید.
+        $knownIds = collect($docs)->pluck('id');
+
+        foreach ($verification->files as $file) {
+            if ($knownIds->contains($file->field_id)) {
+                continue;
+            }
+
+            $docs[] = [
+                'id' => $file->field_id,
+                'label' => $file->label.' (حذف‌شده از تنظیمات)',
+                'type' => $file->type,
+                'required' => false,
+                'active' => false,
+                'answer' => $file,
+                'missing' => false,
+            ];
+        }
+
+        return [
+            'enabled' => $enabled,
+            'personal' => $personal,
+            'docs' => $docs,
+            'missing' => SellerIdentity::missingRequired($verification),
+        ];
+    }
+
+    /** «تأیید» — هر وضعیتی جز تأییدشده قابل ارتقا به تأییدشده است. */
+    public function approveVerification(): void
+    {
+        $verification = $this->verification;
+        $seller = $this->seller;
+
+        if (! $verification || ! $seller) {
+            return;
+        }
+
+        if ($verification->status === SellerVerification::STATUS_APPROVED) {
+            $this->dispatch('panel-toast', type: 'info', message: 'این فروشنده قبلاً تأیید شده است.');
+
+            return;
+        }
+
+        $verification->forceFill([
+            'status' => SellerVerification::STATUS_APPROVED,
+            'admin_note' => null,
+            'reviewed_at' => now(),
+        ])->save();
+
+        SellerNotifier::notify(
+            $seller,
+            'verification.status',
+            'احراز هویت شما تأیید شد ✅',
+            'نشان «فروشندهٔ تأییدشده» روی فروشگاه شما برای مشتریان نمایش داده می‌شود.',
+            route('seller.profile.identity'),
+            'shield-check',
+        );
+
+        SellerIdentity::flushOnboarding($seller->id);
+
+        ActivityLogger::log(
+            'seller.verification.approved',
+            'احراز هویت فروشنده '.$this->sellerDisplayName().' تأیید شد',
+            subject: $seller,
+            before: ['status' => $verification->getOriginal('status')],
+            after: ['status' => SellerVerification::STATUS_APPROVED],
+        );
+
+        $this->dispatch('panel-toast', type: 'success', message: 'احراز هویت فروشنده تأیید شد. ✅');
+    }
+
+    /** مودال رد را باز کن (دلیل اجباری است). */
+    public function openRejectVerification(): void
+    {
+        if (! $this->verification) {
+            return;
+        }
+
+        $this->rejectNote = '';
+        $this->resetErrorBag('rejectNote');
+        $this->showRejectModal = true;
+    }
+
+    public function closeRejectVerification(): void
+    {
+        $this->showRejectModal = false;
+        $this->rejectNote = '';
+    }
+
+    /** «رد» با دلیل — دلیل به‌صورت اعلان به فروشنده می‌رود و روی صفحهٔ او دیده می‌شود. */
+    public function rejectVerification(): void
+    {
+        $verification = $this->verification;
+        $seller = $this->seller;
+
+        if (! $verification || ! $seller) {
+            return;
+        }
+
+        $note = trim($this->rejectNote);
+
+        if (mb_strlen($note) < 3) {
+            $this->addError('rejectNote', 'دلیل رد را وارد کنید (حداقل ۳ کاراکتر) — فروشنده این متن را می‌بیند.');
+
+            return;
+        }
+
+        $verification->forceFill([
+            'status' => SellerVerification::STATUS_REJECTED,
+            'admin_note' => mb_substr($note, 0, 500),
+            'reviewed_at' => now(),
+        ])->save();
+
+        SellerNotifier::notify(
+            $seller,
+            'verification.status',
+            'احراز هویت شما رد شد',
+            'دلیل: '.$note,
+            route('seller.profile.identity'),
+            'shield-check',
+        );
+
+        SellerIdentity::flushOnboarding($seller->id);
+
+        ActivityLogger::log(
+            'seller.verification.rejected',
+            'احراز هویت فروشنده '.$this->sellerDisplayName().' رد شد',
+            subject: $seller,
+            before: ['status' => $verification->getOriginal('status')],
+            after: ['status' => SellerVerification::STATUS_REJECTED],
+        );
+
+        $this->showRejectModal = false;
+        $this->rejectNote = '';
+
+        $this->dispatch('panel-toast', type: 'success', message: 'احراز هویت با دلیل رد شد و به فروشنده اعلان داده شد.');
+    }
+
+    private function sellerDisplayName(): string
+    {
+        $seller = $this->seller;
+
+        return $seller ? ($seller->full_name ?: '@'.$seller->instagram_username) : '#'.$this->sellerId;
+    }
+
     public function render()
     {
         $seller = $this->seller;
@@ -282,6 +502,8 @@ class SellerShow extends Component
             'carriers' => $this->carriers,
             'filters' => $this->filters,
             'hasMore' => $this->hasMore,
+            'verification' => $this->verification,
+            'verificationView' => $this->verificationView,
         ])->title('فروشنده: '.($seller->full_name ?: '@'.$seller->instagram_username))
             ->layout('layouts.admin-slot', ['breadcrumb' => 'مدیریت کل — فروشندگان']);
     }

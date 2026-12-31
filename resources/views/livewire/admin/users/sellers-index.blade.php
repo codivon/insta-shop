@@ -100,6 +100,19 @@
                                 <td class="px-3 py-3.5 text-[11px] text-slate-400">{{ \App\Support\JDate::date($seller->created_at) }}</td>
                                 <td class="px-3 py-3.5">
                                     <span class="rounded-full px-2.5 py-1 text-[10px] font-bold {{ $seller->statusClasses() }}">{{ $seller->statusLabel() }}</span>
+                                    {{-- v0.84.0 — وضعیت احراز هویت (وقتی قابلیت روشن است) --}}
+                                    @if (\App\Support\SellerIdentity::enabled())
+                                        @php $vStatus = $seller->verification?->status; @endphp
+                                        @if ($vStatus === 'pending')
+                                            <span class="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-black text-amber-600 dark:bg-amber-950/40 dark:text-amber-400" title="مدارک احراز هویت ارسال شده و در نوبت بررسی است">
+                                                <x-icon name="shield-check" class="size-3" /> احراز در نوبت
+                                            </span>
+                                        @elseif ($vStatus === 'approved')
+                                            <span class="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-black text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400" title="احراز هویت تأیید شده">
+                                                <x-icon name="shield-check" class="size-3" /> احراز تأییدشده
+                                            </span>
+                                        @endif
+                                    @endif
                                 </td>
                                 <td class="px-3 py-3.5 text-[11px]">
                                     @if ($seller->hasCommissionOverride())

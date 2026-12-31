@@ -46,6 +46,7 @@ final class SellerNotifier
         'story.status' => ['وضعیت استوری فروشگاه', 'zap'],
         'subscription.status' => ['وضعیت اشتراک فروشگاه (فعال‌سازی، یادآوری پایان، لغو)', 'crown'],
         'seller.inactive' => ['یادآوری هوشمند فعالیت‌نکردن (v0.53.0)', 'store'],
+        'verification.status' => ['وضعیت احراز هویت شما (تایید/رد مدارک)', 'shield-check'],
         'ticket.reply' => ['پاسخ پشتیبانی به تیکت شما', 'headset'],
         'system.misc' => ['پیام سیستمی', 'bell'],
     ];

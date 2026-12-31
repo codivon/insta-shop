@@ -50,6 +50,27 @@
 
         {{-- ── shortcuts & settings rows — نام و نام خانوادگی به «ویرایش فروشگاه» منتقل شد ── --}}
         <div class="mt-4 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            @if (\App\Support\SellerIdentity::enabled())
+                {{-- v0.84.0 — «اطلاعات شخصی» (احراز هویت): فقط وقتی مدیر «دریافت مدارک و مجوزها» را روشن کرده باشد --}}
+                @php $verificationRow = $seller->verification; @endphp
+                <a href="{{ route('seller.profile.identity') }}" wire:navigate
+                   class="flex w-full items-center justify-between p-4 text-right transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <span class="flex items-center gap-2.5 text-xs font-bold">
+                        <span class="grid size-9 place-items-center rounded-xl bg-teal-100 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400">
+                            <x-icon name="shield-check" class="size-4.5" />
+                        </span>
+                        اطلاعات شخصی و مدارک
+                    </span>
+                    <span class="flex items-center gap-1 text-[10px] text-slate-400">
+                        @if ($verificationRow)
+                            <span class="rounded-full px-2 py-0.5 text-[9px] font-bold {{ $verificationRow->statusClasses() }}">{{ $verificationRow->statusLabel() }}</span>
+                        @else
+                            احراز هویت فروشنده
+                        @endif
+                        <x-icon name="chevron-left" class="size-3.5" />
+                    </span>
+                </a>
+            @endif
             <a href="{{ route('seller.shop') }}" wire:navigate
                class="flex w-full items-center justify-between p-4 text-right transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <span class="flex items-center gap-2.5 text-xs font-bold">

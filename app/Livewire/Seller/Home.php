@@ -12,6 +12,7 @@ use App\Support\Bump\BumpService;
 use App\Support\Fmt;
 use App\Support\JDate;
 use App\Support\SellerExport;
+use App\Support\SellerIdentity;
 use App\Support\SellerOnboarding;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Layout;
@@ -207,6 +208,21 @@ class Home extends Component
                     ->exists() : false,
             ],
         ];
+
+        // v0.84.0 — «تکمیل پروفایل»: قدمِ اولِ چک‌لیست، فقط وقتی مدیر
+        // «دریافت مدارک و مجوزها» را روشن کرده باشد (درخواست صاحب سایت:
+        // «مرحله اول باید قرار بگیره اگه فعال باشه»). تمام‌شدنش یعنی همهٔ
+        // مواردِ اجباری پُر شده و در وضعیتِ «ردشده» هم نیست.
+        if (SellerIdentity::enabled()) {
+            array_unshift($steps, [
+                'key' => 'profile',
+                'title' => 'تکمیل پروفایل',
+                'desc' => 'اطلاعات شخصی و مدارک لازم را برای تأیید فروشندگی وارد کنید.',
+                'href' => route('seller.profile.identity'),
+                'icon' => 'user',
+                'done' => $seller ? SellerIdentity::checklistDone((int) $seller->id) : false,
+            ]);
+        }
 
         $doneCount = count(array_filter($steps, fn ($s) => $s['done']));
 

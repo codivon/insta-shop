@@ -8,6 +8,7 @@ use App\Models\Favorite;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\ProductVariantValue;
+use App\Models\SellerVerification;
 use App\Models\Shop;
 use App\Models\ShopAttribute;
 use App\Models\ShopFilter;
@@ -15,6 +16,7 @@ use App\Models\ShopFilterItem;
 use App\Models\ShopVisit;
 use App\Models\Story;
 use App\Models\StoryView;
+use App\Support\SellerIdentity;
 use App\Support\Seo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -881,6 +883,25 @@ class StorefrontShow extends Component
         return $handle ? route('storefront.root', ['instagram' => $handle]) : url('/shop');
     }
 
+    /**
+     * v0.84.0 — «هویت فروشنده احراز شده»: the shop's seller completed the
+     * identity verification (اطلاعات شخصی + مدارک) and the ADMIN approved
+     * it — AND the feature itself is on. One cheap indexed EXISTS per render.
+     */
+    public function getIdentityVerifiedProperty(): bool
+    {
+        $sellerId = (int) ($this->shop->seller_id ?? 0);
+
+        if ($sellerId <= 0 || ! SellerIdentity::enabled()) {
+            return false;
+        }
+
+        return SellerVerification::query()
+            ->where('seller_id', $sellerId)
+            ->where('status', SellerVerification::STATUS_APPROVED)
+            ->exists();
+    }
+
     public function render()
     {
         if ($this->closed) {
@@ -903,6 +924,8 @@ class StorefrontShow extends Component
             'favoriteIds' => $this->favoriteIds,
             'storefrontUrl' => $this->storefrontUrl,
             'cartCount' => $this->cartCount,
+            // v0.84.0 — نشان اعتماد «هویت فروشنده احراز شده» (فقط وقتی قابلیت روشن و مدیر تأیید کرده باشد)
+            'identityVerified' => $this->identityVerified,
             /*
              * v0.42.0 wave-4 — the filter blocks cost their value queries;
              * the modal is the only consumer that needs them, so they are

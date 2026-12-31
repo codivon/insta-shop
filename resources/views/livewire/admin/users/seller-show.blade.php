@@ -81,6 +81,123 @@
             @endforeach
         </div>
 
+        {{-- ── v0.84.0 — احراز هویت فروشنده: اطلاعات شخصی + مدارک + تایید/رد ── --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900" data-testid="verification-card">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="flex items-center gap-2 text-xs font-extrabold">
+                    <x-icon name="shield-check" class="size-4 text-teal-500" />
+                    احراز هویت فروشنده
+                    @if (! $verificationView['enabled'])
+                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-400 dark:bg-slate-800">قابلیت خاموش است</span>
+                    @endif
+                </h3>
+                @if ($verification)
+                    <div class="flex items-center gap-2">
+                        <span class="rounded-full px-2.5 py-1 text-[10px] font-bold {{ $verification->statusClasses() }}">{{ $verification->statusLabel() }}</span>
+                        @if ($verification->reviewed_at)
+                            <span class="text-[9px] text-slate-400">بازبینی: {{ \App\Support\JDate::date($verification->reviewed_at) }}</span>
+                        @endif
+                    </div>
+                @endif
+            </div>
+
+            @if (! $verification)
+                <p class="mt-3 text-[11px] leading-6 text-slate-400">
+                    @if ($verificationView['enabled'])
+                        این فروشنده هنوز صفحهٔ «اطلاعات شخصی» را باز نکرده یا چیزی ثبت نکرده است. پس از تکمیل و ثبت از سمت فروشنده، همین‌جا اطلاعات و مدارک او را می‌بینید.
+                    @else
+                        قابلیت «دریافت مدارک و مجوزها» در تنظیمات فروشگاه‌ها خاموش است — برای فعال‌سازی و تعیین فیلدها به «تنظیمات ← تنظیمات فروشگاه‌ها» بروید.
+                    @endif
+                </p>
+            @else
+                @if ($verificationView['missing'] !== [] && $verification->status !== \App\Models\SellerVerification::STATUS_APPROVED)
+                    <p class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 px-3 py-2 text-[10px] font-semibold leading-5 text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+                        <x-icon name="alert" class="mt-0.5 size-3.5 shrink-0" />
+                        <span>موارد اجباریِ هنوز ناقص: <b>{{ implode('، ', $verificationView['missing']) }}</b></span>
+                    </p>
+                @endif
+
+                {{-- اطلاعات شخصی --}}
+                <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    @foreach ($verificationView['personal'] as $item)
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[9.5px] font-bold text-slate-400">{{ $item['label'] }}</span>
+                                @if ($item['required'])
+                                    <span class="text-[8.5px] font-black text-rose-400">اجباری</span>
+                                @endif
+                            </div>
+                            <div class="mt-1 text-xs font-extrabold {{ $item['value'] ? '' : 'text-slate-300 dark:text-slate-600' }}">
+                                {{ $item['value'] ?? '—' }}
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                {{-- مدارک و مجوزها --}}
+                @if ($verificationView['docs'] !== [])
+                    <div class="mt-4 space-y-2">
+                        @foreach ($verificationView['docs'] as $doc)
+                            <div class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" wire:key="vdoc-{{ $doc['id'] }}">
+                                <span class="grid size-8 shrink-0 place-items-center rounded-lg {{ $doc['type'] === 'image' ? 'bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' : 'bg-sky-100 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400' }}">
+                                    <x-icon name="{{ $doc['type'] === 'image' ? 'image' : 'file-text' }}" class="size-4" />
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1.5 text-[11px] font-extrabold">
+                                        {{ $doc['label'] }}
+                                        @if ($doc['required'])
+                                            <span class="text-[8.5px] font-black text-rose-400">اجباری</span>
+                                        @endif
+                                        @if (! $doc['active'])
+                                            <span class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[8.5px] font-bold text-slate-400 dark:bg-slate-800">غیرفعال</span>
+                                        @endif
+                                    </div>
+                                    <div class="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                                        @if ($doc['answer'] === null)
+                                            <span class="text-slate-400">پاسخی ثبت نشده</span>
+                                        @elseif ($doc['type'] === 'image')
+                                            {{ $doc['answer']->file_path ? 'فایل آپلودشده ↓' : 'بدون فایل' }}
+                                        @else
+                                            {{ $doc['answer']->value !== null && $doc['answer']->value !== '' ? $doc['answer']->displayValue() : 'خالی' }}
+                                        @endif
+                                    </div>
+                                </div>
+                                @if ($doc['missing'])
+                                    <span class="rounded-full bg-rose-50 px-2 py-1 text-[9px] font-black text-rose-500 dark:bg-rose-950/40 dark:text-rose-400">نفرستاده</span>
+                                @endif
+                                @if ($doc['answer'] && $doc['type'] === 'image' && $doc['answer']->file_path)
+                                    <a href="{{ route('admin.users.sellers.verification-file', ['file' => $doc['answer']->id]) }}" target="_blank" rel="noopener"
+                                       class="shrink-0" title="نمایش فایل در اندازهٔ کامل">
+                                        <img src="{{ route('admin.users.sellers.verification-file', ['file' => $doc['answer']->id]) }}"
+                                             alt="{{ $doc['label'] }}"
+                                             class="h-16 w-24 rounded-lg border border-slate-200 object-cover dark:border-slate-700">
+                                    </a>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
+                {{-- اکشن‌ها --}}
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    @if ($verification->status !== \App\Models\SellerVerification::STATUS_APPROVED)
+                        <button type="button" wire:click="approveVerification" wire:loading.attr="disabled" wire:target="approveVerification"
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60">
+                            <x-icon name="shield-check" class="size-3.5" />
+                            تأیید احراز هویت
+                        </button>
+                    @endif
+                    @if ($verification->status !== \App\Models\SellerVerification::STATUS_REJECTED)
+                        <button type="button" wire:click="openRejectVerification"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-[11px] font-extrabold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400">
+                            <x-icon name="circle-x" class="size-3.5" />
+                            رد {{ $verification->status === \App\Models\SellerVerification::STATUS_APPROVED ? '(لغو تأیید)' : 'با دلیل' }}
+                        </button>
+                    @endif
+                </div>
+            @endif
+        </div>
+
         {{-- 14-day chart --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
             <div class="flex items-center justify-between">
@@ -388,4 +505,37 @@
             </div>
         </div>
     @endif
+
+    {{-- ── v0.84.0 — مودال رد احراز هویت با دلیل ── --}}
+    <x-modal-panel open="$wire.showRejectModal" max-width="md" labelledby="reject-verification-title"
+                   close-js="__ipOpen = false; $wire.closeRejectVerification()">
+        <form wire:submit.prevent="rejectVerification" class="p-5">
+            <h2 id="reject-verification-title" class="flex items-center gap-2 text-sm font-extrabold">
+                <span class="grid size-9 place-items-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                    <x-icon name="circle-x" class="size-4.5" />
+                </span>
+                رد احراز هویت فروشنده
+            </h2>
+            <p class="mt-2 text-[11px] leading-6 text-slate-400">
+                دلیل رد را بنویسید — این متن به‌صورت اعلان به فروشنده می‌رسد و در صفحهٔ «اطلاعات شخصی» او نمایش داده می‌شود تا بتواند اصلاح و دوباره ثبت کند.
+            </p>
+            <div class="mt-3">
+                <label class="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">دلیل رد</label>
+                <textarea wire:model="rejectNote" rows="3" placeholder="مثلاً: تصویر کارت ملی واضح نیست — از روی نسخهٔ اصلی عکس بگیرید."
+                          class="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold outline-none transition focus:border-rose-400 dark:border-slate-700 dark:bg-slate-800"></textarea>
+                @error('rejectNote') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+            </div>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button type="button" wire:click="closeRejectVerification"
+                        class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-extrabold text-slate-500 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                    انصراف
+                </button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="rejectVerification"
+                        class="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60">
+                    <span wire:loading wire:target="rejectVerification" class="size-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                    رد و اطلاع‌رسانی به فروشنده
+                </button>
+            </div>
+        </form>
+    </x-modal-panel>
 </div>

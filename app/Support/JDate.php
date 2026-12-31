@@ -22,6 +22,20 @@ class JDate
         11 => 'بهمن', 12 => 'اسفند',
     ];
 
+    /** Jalali month names 1..12 (v0.84.0 — «اطلاعات شخصی» date selects). */
+    public static function monthNames(): array
+    {
+        return self::MONTHS;
+    }
+
+    /** Current Jalali year (int) — upper bound of birth-year selects. */
+    public static function currentJalaliYear(): int
+    {
+        [$jy] = self::toJalali((int) date('Y'), (int) date('n'), (int) date('j'));
+
+        return $jy;
+    }
+
     /** [jy, jm, jd] for the given Gregorian date. */
     public static function toJalali(int $gy, int $gm, int $gd): array
     {

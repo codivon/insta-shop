@@ -360,6 +360,7 @@ class SellersIndex extends Component
                 ->orWhere('instagram_username', 'like', '%'.ltrim($this->search, '@').'%')))
             ->when($this->status !== 'all', fn ($q) => $q->where('status', $this->status))
             ->with('shop:id,seller_id,name,status')
+            ->with('verification:id,seller_id,status')
             ->withCount('products')
             ->latest('id');
 

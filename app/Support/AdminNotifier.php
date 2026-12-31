@@ -38,6 +38,7 @@ final class AdminNotifier
         'seller.approved' => ['تایید فروشنده', 'check'],
         'story.pending' => ['استوری در انتظار تأیید', 'zap'],
         'seller.suspended' => ['تعلیق فروشنده', 'circle-slash'],
+        'seller.verification' => ['ارسال مدارک احراز هویت فروشنده', 'shield-check'],
         'customer.new' => ['ثبت‌نام مشتری جدید', 'user'],
         'product.new' => ['محصول جدید', 'package'],
         'wallet.withdraw' => ['درخواست برداشت کیف پول', 'wallet'],

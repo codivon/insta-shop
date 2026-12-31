@@ -105,6 +105,13 @@
                         </span>
                         فروشگاه فعال و تأییدشده
                     </span>
+                    @if ($identityVerified)
+                        {{-- v0.84.0 — نشان اعتماد: مدیر، مدارک احراز هویت این فروشنده را تأیید کرده است --}}
+                        <span class="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2.5 py-1 text-[10px] font-extrabold text-teal-700 sm:text-[11px] dark:bg-teal-950/50 dark:text-teal-300" title="مدیر سایت، اطلاعات شخصی و مدارک این فروشنده را تأیید کرده است">
+                            <x-icon name="shield-check" class="size-3" />
+                            هویت فروشنده احراز شده
+                        </span>
+                    @endif
                 </div>
 
                 @if ($shop->about)

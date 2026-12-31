@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SellerIdentity;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -154,6 +155,28 @@ class Seller extends Authenticatable
     public function shop(): HasOne
     {
         return $this->hasOne(Shop::class);
+    }
+
+    /** v0.84.0 — «احراز هویت فروشنده» (اطلاعات شخصی + مدارک، یک ردیف برای هر فروشنده). */
+    public function verification(): HasOne
+    {
+        return $this->hasOne(SellerVerification::class);
+    }
+
+    /** Identity-verification APPROVED? (used by the storefront trust badge) */
+    public function hasApprovedVerification(): bool
+    {
+        if (! SellerIdentity::enabled()) {
+            return false;
+        }
+
+        if ($this->relationLoaded('verification')) {
+            return $this->verification?->status === SellerVerification::STATUS_APPROVED;
+        }
+
+        return $this->verification()
+            ->where('status', SellerVerification::STATUS_APPROVED)
+            ->exists();
     }
 
     public function products(): HasManyThrough

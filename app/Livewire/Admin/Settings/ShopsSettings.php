@@ -6,6 +6,8 @@ use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Setting;
 use App\Support\ActivityLogger;
+use App\Support\SellerIdentity;
+use App\Support\SellerOnboarding;
 use Livewire\Component;
 
 /**
@@ -28,7 +30,14 @@ use Livewire\Component;
  *
  * Stored as settings group "shops": auto_approve_seller /
  * auto_free_subscription / commission_type / commission_value /
- * commission_ceiling_enabled / commission_ceiling / bump_enabled.
+ * commission_ceiling_enabled / commission_ceiling / bump_enabled +
+ * v0.84.0 «احراز هویت فروشنده»: verification_enabled (master toggle),
+ * verification_personal (which of the 4 personal fields are REQUIRED)
+ * and verification_documents (the admin-built document/license list —
+ * each item: id/label/type text|number|image/required/active). The whole
+ * seller identity flow (checklist step, «اطلاعات شخصی» page, review card
+ * in seller detail, storefront badge) reads ONLY these three keys —
+ * «فقط بتونیم از پنل مدیریت شخصی سازی کنیم».
  * Default commission = صفر.
  *
  * v0.46.0 — سقف کمیسیون: a master toggle + a Toman amount; when enabled,
@@ -82,6 +91,24 @@ class ShopsSettings extends Component
 
     public string $nudgeInactiveDays = '7';
 
+    /* ── v0.84.0 — «دریافت مدارک و مجوزها» (احراز هویت فروشنده) ── */
+
+    /** کلید اصلی — وقتی خاموش است هیچ‌جا هیچ ردی از این قابلیت دیده نمی‌شود. */
+    public bool $verificationEnabled = false;
+
+    /** کدام فیلدهای اطلاعات شخصی اجباری‌اند (کلید => اجباری). */
+    public array $verificationPersonal = [];
+
+    /** لیست فیلدهای مدارک و مجوزها (توسط مدیر ساخته می‌شود). */
+    public array $verificationDocuments = [];
+
+    /* ── فرم «افزودن مورد جدید» ── */
+    public string $newDocLabel = '';
+
+    public string $newDocType = 'text';
+
+    public bool $newDocRequired = false;
+
     public function mount(): void
     {
         $this->autoApprove = (bool) Setting::get('shops.auto_approve_seller', false);
@@ -106,11 +133,67 @@ class ShopsSettings extends Component
         $this->loyaltyPercent = (string) (int) Setting::get('shops.loyalty_percent', 10);
         $this->loyaltyMinRenewals = (string) (int) Setting::get('shops.loyalty_min_renewals', 2);
         $this->nudgeInactiveDays = (string) (int) Setting::get('shops.nudge_inactive_days', 7);
+
+        $this->verificationEnabled = SellerIdentity::enabled();
+        $this->verificationPersonal = SellerIdentity::personalRequired();
+        $this->verificationDocuments = SellerIdentity::documentFields();
+    }
+
+    /** «افزودن مورد جدید» در لیست مدارک و مجوزها — به لیستِ محلی می‌نشیند و با دکمهٔ ذخیره ثبت می‌شود. */
+    public function addDocument(): void
+    {
+        $label = trim($this->newDocLabel);
+
+        if ($label === '') {
+            $this->addError('newDocLabel', 'عنوان مدرک یا مجوز را وارد کنید.');
+
+            return;
+        }
+
+        if (mb_strlen($label) > 120) {
+            $this->addError('newDocLabel', 'عنوان حداکثر ۱۲۰ کاراکتر است.');
+
+            return;
+        }
+
+        if (! isset(SellerIdentity::FIELD_TYPES[$this->newDocType])) {
+            $this->newDocType = 'text';
+        }
+
+        $this->verificationDocuments[] = [
+            'id' => 'f'.substr((string) md5($label.'|'.$this->newDocType.'|'.microtime(true)), 0, 10),
+            'label' => $label,
+            'type' => $this->newDocType,
+            'required' => $this->newDocRequired,
+            'active' => true,
+        ];
+
+        $this->newDocLabel = '';
+        $this->newDocType = 'text';
+        $this->newDocRequired = false;
+        $this->resetErrorBag('newDocLabel');
+    }
+
+    /** حذف یک فیلد از لیست محلی (با دکمهٔ ذخیره نهایی می‌شود). */
+    public function removeDocument(int $index): void
+    {
+        if (isset($this->verificationDocuments[$index])) {
+            unset($this->verificationDocuments[$index]);
+            $this->verificationDocuments = array_values($this->verificationDocuments);
+        }
     }
 
     public function updatedCommissionType(): void
     {
         $this->commissionValue = '0';
+    }
+
+    /** تغییر تایپ فیلد جدید نیمه‌ساخته — فقط همان فیلد را سالم نگه می‌دارد. */
+    public function updatedNewDocType(): void
+    {
+        if (! isset(SellerIdentity::FIELD_TYPES[$this->newDocType])) {
+            $this->newDocType = 'text';
+        }
     }
 
     protected function rules(): array
@@ -143,6 +226,15 @@ class ShopsSettings extends Component
             'loyaltyPercent' => ['required', 'integer', 'min:1', 'max:90'],
             'loyaltyMinRenewals' => ['required', 'integer', 'min:1', 'max:50'],
             'nudgeInactiveDays' => ['required', 'integer', 'min:3', 'max:180'],
+
+            'verificationEnabled' => ['boolean'],
+            'verificationPersonal' => ['array'],
+            'verificationPersonal.*' => ['boolean'],
+            'verificationDocuments' => ['array'],
+            'verificationDocuments.*.label' => ['required', 'string', 'min:2', 'max:120'],
+            'verificationDocuments.*.type' => ['required', 'in:text,number,image'],
+            'verificationDocuments.*.required' => ['boolean'],
+            'verificationDocuments.*.active' => ['boolean'],
         ];
     }
 
@@ -157,6 +249,8 @@ class ShopsSettings extends Component
             'commissionCeiling.integer' => 'مبلغ سقف کمیسیون باید عدد باشد.',
             'commissionCeiling.min' => 'سقف کمیسیون نمی‌تواند منفی باشد.',
             'commissionCeiling.max' => 'مبلغ سقف کمیسیون بیش از حد بزرگ است.',
+            'verificationDocuments.*.label.required' => 'عنوان هر مدرک را وارد کنید (یا آن را حذف کنید).',
+            'verificationDocuments.*.label.min' => 'عنوان هر مدرک حداقل ۲ کاراکتر است.',
         ];
     }
 
@@ -194,7 +288,49 @@ class ShopsSettings extends Component
         Setting::set('shops.loyalty_min_renewals', (int) $this->loyaltyMinRenewals, 'number');
         Setting::set('shops.nudge_inactive_days', (int) $this->nudgeInactiveDays, 'number');
 
-        ActivityLogger::logSettingsChanged('تنظیمات فروشگاه‌ها (تایید خودکار، اشتراک رایگان خودکار، کمیسیون سراسری، سقف کمیسیون و کلید نردبان) ویرایش شد', $snapshot, $pairs);
+        // v0.84.0 — احراز هویت: کلید اصلی + اجباری‌بودن فیلدهای شخصی + لیست مدارک.
+        // لیست مدارک پیش از ذخیره با همان قواعد SellerIdentity پاک‌سازی می‌شود
+        // (ردیف بی‌لیبل/تایپ‌نامعتبر هرگز وارد تنظیمات نمی‌شود).
+        $personalPairs = [];
+
+        foreach (SellerIdentity::PERSONAL_FIELDS as $key => $label) {
+            $personalPairs[$key] = (bool) ($this->verificationPersonal[$key] ?? SellerIdentity::PERSONAL_DEFAULTS[$key]);
+        }
+
+        $cleanDocuments = collect($this->verificationDocuments)
+            ->map(function ($row) {
+                if (! is_array($row)) {
+                    return null;
+                }
+
+                $label = trim((string) ($row['label'] ?? ''));
+                $type = (string) ($row['type'] ?? 'text');
+
+                if ($label === '' || ! isset(SellerIdentity::FIELD_TYPES[$type])) {
+                    return null;
+                }
+
+                return [
+                    'id' => (string) ($row['id'] ?? ''),
+                    'label' => $label,
+                    'type' => $type,
+                    'required' => (bool) ($row['required'] ?? false),
+                    'active' => (bool) ($row['active'] ?? true),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        Setting::set('shops.verification_enabled', $this->verificationEnabled, 'boolean');
+        Setting::set('shops.verification_personal', $personalPairs, 'json');
+        Setting::set('shops.verification_documents', $cleanDocuments, 'json');
+
+        // ادمین تازه فیلد اجباری اضافه/کم کرده — چک‌لیست همهٔ فروشندگان از
+        // حقیقت تازه بخواند (کش ۶۰ ثانیه‌ای مرحلهٔ پروفایل بی‌اثر شود).
+        SellerOnboarding::flushAll();
+
+        ActivityLogger::logSettingsChanged('تنظیمات فروشگاه‌ها (تایید خودکار، اشتراک رایگان خودکار، کمیسیون سراسری، سقف کمیسیون، کلید نردبان و دریافت مدارک و مجوزها) ویرایش شد', $snapshot, $pairs);
 
         $this->dispatch('panel-toast', message: 'تنظیمات فروشگاه‌ها ذخیره شد. ✅', type: 'success');
     }

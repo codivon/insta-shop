@@ -49,6 +49,13 @@
                                wire:model="phone" required autofocus>
                     </div>
                     @error('phone') <p class="mt-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+                    @if ($mode === 'register')
+                        {{-- v0.84.0 — درخواست صاحب سایت: «در هنگام ثبت نام فروشنده بنویس که شماره باید به نام خودتان باشد» --}}
+                        <p class="mt-2 flex items-start gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-semibold leading-5 text-amber-700 dark:border dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+                            <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
+                            <span>شمارهٔ موبایل باید به <b>نام خودتان</b> باشد — این شماره، شمارهٔ تسویهٔ فروش و احراز فروشندگی شماست.</span>
+                        </p>
+                    @endif
                 </div>
 
                 @if ($mode === 'register')

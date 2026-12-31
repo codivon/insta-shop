@@ -281,5 +281,134 @@
                 </a>
             </div>
         </div>
+
+        {{-- ── دریافت مدارک و مجوزها — احراز هویت فروشنده (v0.84.0) ── --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-100 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400">
+                        <x-icon name="shield-check" class="size-5" />
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-extrabold">دریافت مدارک و مجوزها (احراز هویت فروشنده)</h3>
+                        <p class="mt-1 text-[11px] leading-5 text-slate-400">
+                            با روشن‌بودن این گزینه، گامِ «تکمیل پروفایل» به‌عنوان قدم اولِ چک‌لیست راه‌اندازی پنل فروشنده اضافه می‌شود و فروشنده باید اطلاعاتی که شما تعیین می‌کنید را وارد یا آپلود کند تا شما از پنل فروشندگان هویتش را تأیید یا رد کنید.
+                        </p>
+                    </div>
+                </div>
+                <label class="relative inline-flex shrink-0 cursor-pointer items-center">
+                    <input type="checkbox" wire:model="verificationEnabled" class="peer sr-only">
+                    <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
+                    <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                </label>
+            </div>
+
+            @if ($verificationEnabled)
+                {{-- ── فیلدهای اطلاعات شخصی ── --}}
+                <div class="mt-5">
+                    <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">اطلاعات شخصی</h4>
+                    <p class="mt-1 text-[10px] leading-5 text-slate-400">
+                        چهار فیلد پایه همیشه در صفحهٔ «اطلاعات شخصی» فروشنده هست؛ فقط تعیین کنید کدام‌ها اجباری باشند. کد ملی با الگوریتم رسمی کنترل می‌شود.
+                    </p>
+                    <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                        @foreach (\App\Support\SellerIdentity::PERSONAL_FIELDS as $key => $label)
+                            <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 transition dark:border-slate-700">
+                                <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">{{ $label }}</span>
+                                <span class="relative inline-flex shrink-0 items-center">
+                                    <input type="checkbox" wire:model="verificationPersonal.{{ $key }}" class="peer sr-only">
+                                    <span class="h-5 w-9 rounded-full bg-slate-200 transition peer-checked:bg-teal-500 dark:bg-slate-700"></span>
+                                    <span class="absolute start-0.5 top-0.5 size-4 rounded-full bg-white shadow transition peer-checked:start-[1.125rem]"></span>
+                                </span>
+                                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                    اجباری
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+
+                {{-- ── مدارک و مجوزها ── --}}
+                <div class="mt-5">
+                    <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">مدارک و مجوزها</h4>
+                    <p class="mt-1 text-[10px] leading-5 text-slate-400">
+                        هر چیزی که از فروشنده می‌خواهید وارد یا آپلود کند اینجا اضافه کنید — مثلاً «شماره دوم» با تایپ عدد یا «تصویر کد ملی» با تایپ تصویر. اجباری‌بودن هر مورد جداگانه کنترل می‌شود.
+                    </p>
+
+                    <div class="mt-3 space-y-2">
+                        @forelse ($verificationDocuments as $index => $doc)
+                            <div wire:key="doc-{{ $doc['id'] ?? $index }}" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+                                <input type="text" wire:model.blur="verificationDocuments.{{ $index }}.label" placeholder="عنوان مورد"
+                                       class="min-w-40 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none transition focus:border-teal-400 dark:border-slate-700 dark:bg-slate-900">
+                                <select wire:model="verificationDocuments.{{ $index }}.type"
+                                        class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold outline-none dark:border-slate-700 dark:bg-slate-900">
+                                    @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
+                                        <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                                    @endforeach
+                                </select>
+                                <label class="flex cursor-pointer items-center gap-1.5 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
+                                    <input type="checkbox" wire:model="verificationDocuments.{{ $index }}.required" class="size-3.5 accent-teal-600">
+                                    اجباری
+                                </label>
+                                <label class="flex cursor-pointer items-center gap-1.5 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
+                                    <input type="checkbox" wire:model="verificationDocuments.{{ $index }}.active" class="size-3.5 accent-teal-600">
+                                    فعال
+                                </label>
+                                <button type="button" wire:click="removeDocument({{ $index }})" wire:loading.attr="disabled"
+                                        class="grid size-8 place-items-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400"
+                                        title="حذف مورد">
+                                    <x-icon name="trash" class="size-3.5" />
+                                </button>
+                                @error('verificationDocuments.'.$index.'.label') <p class="w-full text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                                @error('verificationDocuments.'.$index.'.type') <p class="w-full text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+                        @empty
+                            <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-4 text-center text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800/40">
+                                هنوز موردی اضافه نشده — مثلاً «تصویر کد ملی» با تایپ تصویر یا «شماره دوم» با تایپ عدد اضافه کنید.
+                            </div>
+                        @endforelse
+                    </div>
+
+                    {{-- افزودن مورد جدید --}}
+                    <div class="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-primary-200 bg-primary-50/50 px-3 py-3 dark:border-primary-900 dark:bg-primary-950/20">
+                        <div class="min-w-40 flex-1">
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">عنوان مورد جدید</label>
+                            <input type="text" wire:model="newDocLabel" placeholder="مثلاً تصویر کد ملی یا شماره دوم"
+                                   class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold outline-none transition focus:border-primary-400 dark:border-slate-700 dark:bg-slate-900">
+                            @error('newDocLabel') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-[10px] font-bold text-slate-400">تایپ</label>
+                            <select wire:model="newDocType"
+                                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold outline-none dark:border-slate-700 dark:bg-slate-900">
+                                @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
+                                    <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <label class="flex cursor-pointer items-center gap-1.5 pb-2 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
+                            <input type="checkbox" wire:model="newDocRequired" class="size-3.5 accent-teal-600">
+                            اجباری
+                        </label>
+                        <button type="button" wire:click="addDocument"
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-primary-700">
+                            <x-icon name="plus" class="size-3.5" />
+                            افزودن مورد
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex items-start gap-2 rounded-xl border border-dashed border-teal-300 bg-teal-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-teal-700 dark:border-teal-800 dark:bg-teal-950/20 dark:text-teal-300">
+                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
+                    <span>
+                        وضعیت احراز هر فروشنده در «فروشندگان ← صفحهٔ فروشنده» دیده می‌شود؛ تایید یا رد شما به‌صورت اعلان به فروشنده می‌رسد. پس از تأیید، نشان «فروشندهٔ تأییدشده» روی صفحهٔ فروشگاهش برای مشتریان نمایش داده می‌شود.
+                    </span>
+                </div>
+            @else
+                <div class="mt-4 flex items-start gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
+                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-teal-500" />
+                    <span>حالت خاموش (پیش‌فرض): صفحهٔ «اطلاعات شخصی» و گام «تکمیل پروفایل» در پنل فروشنده نمایش داده نمی‌شوند. با روشن‌کردن، فیلدهای اطلاعات شخصی و مدارک را همین‌جا تعیین کنید.</span>
+                </div>
+            @endif
+        </div>
     </div>
 </div>

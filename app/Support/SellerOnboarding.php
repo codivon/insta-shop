@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Seller;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -32,5 +33,22 @@ final class SellerOnboarding
         if ($sellerId !== null && $sellerId > 0) {
             Cache::forget(self::cacheKey($sellerId));
         }
+    }
+
+    /**
+     * v0.84.0 — out-of-band change that affects EVERY seller at once: the
+     * admin just toggled «دریافت مدارک و مجوزها» or edited the required
+     * document list, so every seller's memoized checklist (which may now
+     * carry or lose the «تکمیل پروفایل» first step) must re-read reality.
+     */
+    public static function flushAll(): void
+    {
+        // فروشندگان شمارش‌شان معمولاً صدهاست — یک اسکن ایندکس‌دار سبک؛
+        // در عوض هیچ کشِ کهنه‌ای با قدم جدید ناسازگار نمی‌ماند.
+        Seller::query()->select('id')->orderBy('id')->chunkById(500, function ($sellers): void {
+            foreach ($sellers as $seller) {
+                Cache::forget(self::cacheKey($seller->id));
+            }
+        });
     }
 }

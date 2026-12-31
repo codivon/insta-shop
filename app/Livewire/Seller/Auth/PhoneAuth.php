@@ -352,6 +352,26 @@ class PhoneAuth extends Component
         }
 
         if ($this->mode === 'register') {
+            // v0.84.0 — گاردِ ثبتِ تکراری در لحظهٔ verify (دابل‌کلیک / مسابقهٔ
+            // دو ثبت‌نام هم‌زمان): sendOtp فقط هنگام ارسال کد چک می‌کند؛ اگر
+            // بینِ ارسالِ کد و ثبت، شماره/شناسه به هر دلیل ثبت شده باشد، اینجا
+            // باید پیامِ دوستانه بیاید نه خطای ۵۰۰ UNIQUE (گزارش E2E مرورگری).
+            if (Seller::query()->where('phone', $this->phone)->exists()) {
+                $this->addError('phone', 'این شماره در همین فاصله ثبت شد. وارد شوید.');
+
+                return;
+            }
+
+            $instaTakenNow = Seller::query()
+                ->where('instagram_username', $this->instagram)
+                ->exists();
+
+            if ($instaTakenNow) {
+                $this->addError('instagram', 'این شناسه اینستاگرام در همین فاصله ثبت شده — دیگری را امتحان کنید.');
+
+                return;
+            }
+
             // «تایید خودکار فروشنده» (batch 79): when the admin enables it,
             // new sellers skip the pending queue entirely.
             $autoApproved = (bool) Setting::get('shops.auto_approve_seller', false);
