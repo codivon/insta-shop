@@ -41,14 +41,34 @@
     </div>
 
     <div class="px-4 pt-4 pb-8">
-        {{-- ── pending approval banner ── --}}
+        {{-- ── pending approval banner (v0.86.0) — درخواست صاحب سایت:
+             «در صفحه اصلی در بالا بنویس که پروفایلش را تکمیل کند و منتظر
+             بماند تایید شود و تا زمان تایید شدنش بتواند مراحل چک لیست
+             راه اندازی فروشگاه را انجام دهد» ── --}}
         @if (auth('seller')->user()->status === 'pending')
-            <div class="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                <x-icon name="clock" class="mt-0.5 size-4 shrink-0" />
-                <span>
-                    <b>فروشگاه شما در انتظار تأیید است.</b>
-                    تا زمان تأیید توسط مدیر می‌توانید فروشگاه و محصولات را بسازید؛ اما نمایش عمومی پس از تأیید فعال می‌شود.
-                </span>
+            <div class="mb-4 overflow-hidden rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-orange-50/80 to-white shadow-sm dark:border-amber-900 dark:from-amber-950/40 dark:via-amber-950/20 dark:to-slate-900">
+                <div class="flex items-start gap-3 p-4">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-600 shadow-sm dark:bg-amber-950/60 dark:text-amber-300">
+                        <x-icon name="clock" class="size-5" />
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-extrabold text-amber-800 dark:text-amber-200">فروشگاه شما در انتظار تأیید مدیریت است</span>
+                            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-black text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">در انتظار تأیید</span>
+                        </div>
+                        <div class="mt-1.5 text-[11px] leading-6 text-amber-700/90 dark:text-amber-300/80">
+                            <b>۱) پروفایل خود را کامل کنید</b> — اطلاعات شخصی و مدارکی که مدیر گرفته است را بفرستید؛ تأیید شما بر اساس همین پروفایل انجام می‌شود.
+                            <b>۲) تا زمان تأیید، مراحل چک‌لیست راه‌اندازی فروشگاه را انجام دهید</b> — پس از تأیید مدیریت، فروشگاه شما برای مشتریان نمایش داده می‌شود.
+                        </div>
+                        @if (\App\Support\SellerIdentity::enabled())
+                            <a href="{{ route('seller.profile.identity') }}" wire:navigate
+                               class="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-amber-500 to-orange-500 px-4 py-2.5 text-[11px] font-extrabold text-white shadow-md shadow-amber-500/25 transition hover:brightness-105 active:scale-95">
+                                <x-icon name="shield-check" class="size-3.5" />
+                                تکمیل پروفایل و ارسال مدارک
+                            </a>
+                        @endif
+                    </div>
+                </div>
             </div>
         @endif
 

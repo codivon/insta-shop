@@ -44,7 +44,17 @@ class AuthenticatePanel
         return $next($request);
     }
 
-    /** Blocked customers / suspended sellers lose live sessions immediately. */
+    /** Blocked customers / suspended sellers lose live sessions immediately.
+     *
+     * v0.86.0 — a PENDING seller (در انتظار تأیید مدیریت) is no longer
+     * disqualified: the owner asked «وقتی یک فروشنده جدید ثبت نام میکند و
+     * در انتظار تایید توسط مدیریت هست، بعد از ثبت نام وارد پنل بتواند شود
+     * و بتواند پروفایل خودش را تکمیل کند… و تا زمان تایید شدنش بتواند
+     * مراحل چک لیست راه اندازی فروشگاه را انجام دهد». Pending sellers may
+     * build everything (profile, documents, products, checklist) — only
+     * their storefront stays hidden until the admin approves them. Only
+     * 'suspended' still kills the session on the spot.
+     */
     private function accountDisqualified(string $guard): bool
     {
         $user = Auth::guard($guard)->user();
@@ -55,7 +65,7 @@ class AuthenticatePanel
 
         return match ($guard) {
             'customer' => (string) $user->status === 'blocked',
-            'seller' => (string) $user->status !== 'approved',
+            'seller' => (string) $user->status === 'suspended',
             default => false,
         };
     }

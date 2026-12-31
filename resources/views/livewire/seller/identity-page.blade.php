@@ -118,11 +118,42 @@
                         <label class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
                             کد ملی @if ($personalRequired['national_code'])<span class="text-rose-500">*</span>@endif
                         </label>
-                        <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="nationalCode" {{ $readOnly ? 'disabled' : '' }}
-                               placeholder="0012345678"
-                               class="h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-[13px] font-bold tracking-[0.18em] outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-700 dark:bg-slate-800">
-                        <p class="mt-1 text-[9px] leading-4 text-slate-400">۱۰ رقم، بدون خط تیره — صحت آن خودکار کنترل می‌شود؛ ارقام فارسی هم قابل قبول است.</p>
-                        @error('nationalCode') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        @if ($nationalCodeLocked)
+                            {{-- v0.86.0 — قفلِ استعلام شاهکار: کد تأییدشده غیرقابل تغییر؛
+                                 «برای تغییرش باید تیکت ارسال کنند» — نمایشِ مدرن و صادق --}}
+                            <div class="relative">
+                                <input type="text" dir="ltr" value="{{ $verification->national_code }}" disabled
+                                       class="h-11 w-full cursor-not-allowed rounded-xl border border-emerald-300 bg-emerald-50/70 text-[13px] font-bold tracking-[0.18em] text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 ps-24 pe-11">
+                                <x-icon name="lock" class="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-emerald-500" />
+                                <span class="absolute end-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[9px] font-black text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
+                                    <x-icon name="shield-check" class="size-3" />
+                                    تأییدشده
+                                </span>
+                            </div>
+                            <div class="mt-2 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 dark:border-emerald-900 dark:bg-emerald-950/25">
+                                <x-icon name="shield-check" class="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                <div class="min-w-0 flex-1 text-[10px] font-semibold leading-5 text-emerald-700 dark:text-emerald-300">
+                                    کد ملی شما با استعلام شاهکار تأیید شده
+                                    @if ($verifiedMobile)
+                                        برای شمارهٔ <bdi dir="ltr" class="font-black">{{ $verifiedMobile }}</bdi>
+                                    @endif
+                                    و دیگر قابل تغییر نیست.
+                                    <div class="mt-1.5">
+                                        <a href="{{ route('seller.support') }}" wire:navigate
+                                           class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[10px] font-extrabold text-white shadow-sm transition hover:bg-emerald-700 active:scale-95">
+                                            <x-icon name="mail" class="size-3" />
+                                            برای تغییر کد ملی، تیکت ارسال کنید
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        @else
+                            <input type="text" inputmode="numeric" dir="ltr" wire:model.blur="nationalCode" {{ $readOnly ? 'disabled' : '' }}
+                                   placeholder="0012345678"
+                                   class="h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-[13px] font-bold tracking-[0.18em] outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 disabled:cursor-not-allowed disabled:opacity-70 dark:border-slate-700 dark:bg-slate-800">
+                            <p class="mt-1 text-[9px] leading-4 text-slate-400">۱۰ رقم، بدون خط تیره — صحت آن خودکار کنترل می‌شود؛ ارقام فارسی هم قابل قبول است.@if ($inquiryActive && ! $readOnly) با ذخیره، تطبیق کد ملی و شمارهٔ موبایل شما به‌صورت خودکار استعلام می‌شود؛ پس از تأیید، کد ملی قفل می‌شود.@endif</p>
+                            @error('nationalCode') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        @endif
                     </div>
 
                     {{-- تاریخ تولد — تمام‌عرض تا هر سه انتخابِ سال/ماه/روز جا باز کنند (فیکس v0.85.0) --}}

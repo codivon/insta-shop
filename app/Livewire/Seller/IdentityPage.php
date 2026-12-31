@@ -7,6 +7,7 @@ use App\Models\SellerVerification;
 use App\Models\SellerVerificationFile;
 use App\Support\AdminNotifier;
 use App\Support\Fmt;
+use App\Support\IdentityInquiry;
 use App\Support\JDate;
 use App\Support\SellerIdentity;
 use Illuminate\Support\Carbon;
@@ -156,6 +157,24 @@ class IdentityPage extends Component
         ];
     }
 
+    /** v0.86.0 — کد ملی با استعلام شاهکار تأیید و قفل شده؟ (بک‌اند + UI) */
+    public function getNationalCodeLockedProperty(): bool
+    {
+        return $this->verification->isNationalCodeLocked();
+    }
+
+    /** شمارهٔ موبایلی که استعلام تأییدشده است (برای چیپِ «تأییدشده برای …»). */
+    public function getVerifiedMobileProperty(): ?string
+    {
+        return $this->verification->verifiedMobile();
+    }
+
+    /** استعلام فعال و کامل تنظیم شده؟ (برای hintِ زیر فیلد کد ملی) */
+    public function getInquiryActiveProperty(): bool
+    {
+        return IdentityInquiry::active();
+    }
+
     public function getBirthYearsProperty(): array
     {
         $out = [];
@@ -188,6 +207,24 @@ class IdentityPage extends Component
             return;
         }
 
+        // v0.86.0 — قفلِ بک‌اند: کدِ تأییدشده با استعلام قابل تغییر نیست، حتی
+        // اگر disabled با DevTools حذف شود — دستکاریِ آشکار با خطای صادق رد
+        // می‌شود و هر ورودی دیگری با مقدارِ ذخیره‌شده جایگزین می‌شود.
+        if ($this->verification->isNationalCodeLocked()) {
+            $incoming = SellerIdentity::normalizeNationalCode($this->nationalCode);
+
+            if ($incoming !== null && $incoming !== (string) $this->verification->national_code) {
+                $message = 'کد ملی شما با استعلام شاهکار تأیید شده و قابل تغییر نیست — برای تغییر، از پشتیبانی تیکت ارسال کنید.';
+
+                $this->addError('nationalCode', $message);
+                $this->dispatch('panel-toast', type: 'error', message: $message);
+
+                return;
+            }
+
+            $this->nationalCode = (string) $this->verification->national_code;
+        }
+
         $this->applyBirthDateGuard();
 
         $this->validateWithToast(fn () => $this->validate($this->rules(), $this->messages()));
@@ -196,18 +233,60 @@ class IdentityPage extends Component
 
         $birthDate = $this->resolvedBirthDate();
 
+        // v0.86.0 — استعلام شاهکار: کد ملیِ سالم و قفل‌نشده با شمارهٔ موبایلِ
+        // فروشنده تطبیق داده می‌شود (هر استعلام هزینه دارد؛ فقط همین‌جا و فقط
+        // وقتی هنوز تأیید نشده صدا می‌شود — پس از تأیید، کد قفل است و دیگر
+        // استعلامی در کار نیست).
+        $inquiryMatched = false;
+        $code = $this->normalizedNationalCode();
+
+        if ($code !== null
+            && ! $verification->isNationalCodeLocked()
+            && IdentityInquiry::active()
+            && $seller->phone) {
+            $result = IdentityInquiry::match($code, (string) $seller->phone);
+
+            if ($result['ok'] && $result['matched'] === true) {
+                $inquiryMatched = true;
+            } elseif ($result['ok'] && $result['matched'] === false) {
+                // پاسخِ قطعیِ «نمی‌خواند» — هیچ چیزی ذخیره نمی‌شود تا فروشنده
+                // کد را اصلاح کند؛ نتیجهٔ هزینه‌شده بی‌صدا دور ریخته نمی‌شود.
+                $message = 'استعلام شاهکار: شمارهٔ موبایل شما ('.SellerIdentity::normalizeMobile((string) $seller->phone)
+                    .') به نام این کد ملی ثبت نشده است — کد ملی را اصلاح کنید؛ اگر شمارهٔ موبایل به نام شما نیست، از پشتیبانی تیکت ارسال کنید.';
+
+                $this->addError('nationalCode', $message);
+                $this->dispatch('panel-toast', type: 'error', message: $message);
+
+                return;
+            } else {
+                // سرویس پایین/تنظیم‌نشده — پیش‌نویس بدون استعلام و بدون قفل ذخیره می‌شود
+                $this->dispatch('panel-toast', type: 'warning',
+                    message: $result['message'].' اطلاعات بدون استعلام ذخیره شد؛ پس از ذخیرهٔ بعدی دوباره استعلام می‌شود.');
+            }
+        }
+
         $verification->update([
             'first_name' => trim($this->firstName) !== '' ? trim($this->firstName) : null,
             'last_name' => trim($this->lastName) !== '' ? trim($this->lastName) : null,
-            'national_code' => $this->normalizedNationalCode(),
+            'national_code' => $code,
             'birth_date' => $birthDate,
         ]);
+
+        if ($inquiryMatched) {
+            // قفلِ دائمیِ کد ملی — فقط مدیر (بعد از تیکت) می‌تواند بازش کند
+            $verification->forceFill([
+                'national_code_verified_at' => now(),
+                'national_code_verified_mobile' => SellerIdentity::normalizeMobile((string) $seller->phone),
+            ])->save();
+        }
 
         $this->syncDocumentAnswers($verification);
 
         SellerIdentity::flushOnboarding($seller->id);
 
-        $this->dispatch('panel-toast', type: 'success', message: 'اطلاعات شخصی ذخیره شد.');
+        $this->dispatch('panel-toast', type: 'success', message: $inquiryMatched
+            ? 'اطلاعات شخصی ذخیره شد و کد ملی با استعلام شاهکار تأیید شد — کد ملی شما قفل شد. 🔒'
+            : 'اطلاعات شخصی ذخیره شد.');
     }
 
     /** ثبت برای بررسی — همهٔ مواردِ اجباری باید پر شده باشند. */
@@ -282,6 +361,22 @@ class IdentityPage extends Component
                         $fail('کد ملی باید ۱۰ رقم باشد.');
 
                         return;
+                    }
+
+                    // v0.86.0 — قفلِ بک‌اند: کدِ تأییدشده با استعلام قابل تغییر
+                    // نیست، حتی اگر disabled با DevTools حذف شود (save() مقدارِ
+                    // ذخیره‌شده را هم مجدداً می‌نویسد؛ این closure پیامِ صادق می‌دهد)
+                    $locked = $this->verification->isNationalCodeLocked();
+
+                    if ($locked
+                        && $normalized !== (string) $this->verification->national_code) {
+                        $fail('کد ملی شما با استعلام شاهکار تأیید شده و قابل تغییر نیست — برای تغییر، از پشتیبانی تیکت ارسال کنید.');
+
+                        return;
+                    }
+
+                    if ($locked) {
+                        return; // همان کدِ قبلی — یکتایی به‌هرحال حفظ است
                     }
 
                     if (! SellerIdentity::isValidNationalCode($normalized)) {
@@ -491,6 +586,9 @@ class IdentityPage extends Component
             'missing' => $this->missing,
             'progress' => $this->progress,
             'birthYears' => $this->birthYears,
+            'nationalCodeLocked' => $this->nationalCodeLocked,
+            'verifiedMobile' => $this->verifiedMobile,
+            'inquiryActive' => $this->inquiryActive,
         ])->title('اطلاعات شخصی');
     }
 }

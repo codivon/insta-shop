@@ -407,6 +407,58 @@ class SellerShow extends Component
         $this->dispatch('panel-toast', type: 'success', message: 'احراز هویت فروشنده تأیید شد. ✅');
     }
 
+    /**
+     * v0.86.0 — «رفع قفل کد ملی» — بعد از تیکتِ تغییر کد ملی، مدیر قفل را
+     * باز می‌کند تا فروشنده بتواند کد را ویرایش کند؛ ذخیرهٔ بعدیِ فروشنده
+     * دوباره استعلام شاهکار می‌زند و با تطبیق، قفل می‌شود. قفل همیشه در
+     * بک‌اند است — این دکمه تنها راهِ قانونیِ بازکردن آن است.
+     */
+    public function unlockNationalCode(): void
+    {
+        $verification = $this->verification;
+        $seller = $this->seller;
+
+        if (! $verification || ! $seller) {
+            return;
+        }
+
+        if (! $verification->isNationalCodeLocked()) {
+            $this->dispatch('panel-toast', type: 'info', message: 'کد ملی این فروشنده قفل نیست.');
+
+            return;
+        }
+
+        $before = [
+            'national_code' => $verification->national_code,
+            'verified_mobile' => $verification->verifiedMobile(),
+        ];
+
+        $verification->forceFill([
+            'national_code_verified_at' => null,
+            'national_code_verified_mobile' => null,
+        ])->save();
+
+        SellerNotifier::notify(
+            $seller,
+            'verification.status',
+            'قفل کد ملی شما باز شد 🔓',
+            'اکنون می‌توانید در «اطلاعات شخصی» کد ملی را ویرایش کنید؛ با ذخیره، استعلام تازه زده می‌شود و در صورت تطبیق، دوباره قفل می‌شود.',
+            route('seller.profile.identity'),
+            'shield-check',
+        );
+
+        ActivityLogger::log(
+            'seller.verification.national_unlocked',
+            'قفل کد ملی فروشنده '.$this->sellerDisplayName().' باز شد (رفع قفل بعد از تیکت)',
+            subject: $seller,
+            before: $before,
+            after: ['national_code_verified_at' => null, 'national_code_verified_mobile' => null],
+        );
+
+        $this->dispatch('panel-toast', type: 'success',
+            message: 'قفل کد ملی باز شد — فروشنده می‌تواند کد را ویرایش کند و ذخیرهٔ بعدی دوباره استعلام می‌گیرد. ✅');
+    }
+
     /** مودال رد را باز کن (دلیل اجباری است). */
     public function openRejectVerification(): void
     {
@@ -417,12 +469,6 @@ class SellerShow extends Component
         $this->rejectNote = '';
         $this->resetErrorBag('rejectNote');
         $this->showRejectModal = true;
-    }
-
-    public function closeRejectVerification(): void
-    {
-        $this->showRejectModal = false;
-        $this->rejectNote = '';
     }
 
     /** «رد» با دلیل — دلیل به‌صورت اعلان به فروشنده می‌رود و روی صفحهٔ او دیده می‌شود. */

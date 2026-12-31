@@ -35,6 +35,7 @@ class SellerVerification extends Model
         return [
             'birth_date' => 'date',
             'reviewed_at' => 'datetime',
+            'national_code_verified_at' => 'datetime',
         ];
     }
 
@@ -74,5 +75,28 @@ class SellerVerification extends Model
     public function isEditable(): bool
     {
         return in_array($this->status, [self::STATUS_DRAFT, self::STATUS_REJECTED], true);
+    }
+
+    /* ───────────── v0.86.0 — the national-code INQUIRY lock ───────────── */
+
+    /**
+     * «فیلد کد ملی قفل شود و قابل تغییر نباشد (از طریق بک اند این محدودیت
+     * رو بزار)» — the code passed the paid mobile-matching inquiry and is
+     * stamped; the stamp survives any client-side tampering because every
+     * write path re-checks it server-side. Only the admin's «رفع قفل»
+     * (after a support ticket) clears it.
+     */
+    public function isNationalCodeLocked(): bool
+    {
+        return $this->national_code_verified_at !== null;
+    }
+
+    /** The mobile the matching inquiry approved (for the honest «تأییدشده برای …» label). */
+    public function verifiedMobile(): ?string
+    {
+        return $this->national_code_verified_mobile !== null
+            && $this->national_code_verified_mobile !== ''
+                ? $this->national_code_verified_mobile
+                : null;
     }
 }

@@ -130,6 +130,16 @@
                             <div class="mt-1 text-xs font-extrabold {{ $item['value'] ? '' : 'text-slate-300 dark:text-slate-600' }}">
                                 {{ $item['value'] ?? '—' }}
                             </div>
+                            {{-- v0.86.0 — قفلِ استعلام شاهکار روی کد ملی --}}
+                            @if ($item['key'] === 'national_code' && $verification->isNationalCodeLocked())
+                                <div class="mt-1.5 flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[8.5px] font-black text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                    <x-icon name="lock" class="size-3 shrink-0" />
+                                    تأییدشده با استعلام
+                                    @if ($verification->verifiedMobile())
+                                        · <bdi dir="ltr">{{ $verification->verifiedMobile() }}</bdi>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -204,6 +214,16 @@
                                 class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-[11px] font-extrabold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400">
                             <x-icon name="circle-x" class="size-3.5" />
                             رد {{ $verification->status === \App\Models\SellerVerification::STATUS_APPROVED ? '(لغو تأیید)' : 'با دلیل' }}
+                        </button>
+                    @endif
+                    {{-- v0.86.0 — رفع قفل کد ملی (بعد از تیکت تغییر کد ملی) --}}
+                    @if ($verification->isNationalCodeLocked())
+                        <button type="button" wire:click="unlockNationalCode" wire:loading.attr="disabled" wire:target="unlockNationalCode"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[11px] font-extrabold text-amber-700 transition hover:bg-amber-100 disabled:opacity-60 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+                                title="بعد از تیکتِ تغییر کد ملی، قفل را باز کنید تا فروشنده بتواند کد را ویرایش کند؛ ذخیرهٔ بعدی دوباره استعلام و قفل می‌شود">
+                            <span wire:loading wire:target="unlockNationalCode" class="size-3.5 animate-spin rounded-full border border-amber-400 border-t-transparent"></span>
+                            <x-icon name="lock" wire:loading.remove wire:target="unlockNationalCode" class="size-3.5" />
+                            رفع قفل کد ملی
                         </button>
                     @endif
                 </div>

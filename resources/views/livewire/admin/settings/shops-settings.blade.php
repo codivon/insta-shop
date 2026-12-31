@@ -464,5 +464,105 @@
                 </div>
             @endif
         </div>
+
+        {{-- ── استعلام‌ها — تطبیق کد ملی و شمارهٔ موبایل (شاهکار) (v0.86.0 · لحظه‌ای) ── --}}
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400">
+                        <x-icon name="search" class="size-5" />
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-extrabold">استعلام‌ها (تطبیق کد ملی و شمارهٔ موبایل — شاهکار)</h3>
+                        <p class="mt-1 text-[11px] leading-5 text-slate-400">
+                            با روشن‌بودن، در صفحهٔ «اطلاعات شخصی» فروشنده، هنگام ذخیرهٔ کد ملی، تطبیق آن با شمارهٔ موبایل ثبت‌نام به‌صورت خودکار از سرویس‌دهنده استعلام می‌شود؛ اگر تأیید شد، کد ملی قفل می‌شود و تغییر آن فقط با تیکت پشتیبانی و رفع قفل توسط شما ممکن است. هر استعلام هزینه دارد (مثلاً ~۸۰۰ تومان به‌ازای هر درخواست).
+                        </p>
+                    </div>
+                </div>
+                <label class="relative inline-flex shrink-0 cursor-pointer items-center">
+                    <input type="checkbox" wire:model.live="inquiryEnabled" class="peer sr-only">
+                    <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-violet-500 dark:bg-slate-700"></span>
+                    <span class="absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:start-[1.375rem]"></span>
+                </label>
+            </div>
+
+            @if ($inquiryEnabled)
+                <div class="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                            <x-icon name="sliders" class="size-4 text-violet-500" />
+                            سرویس‌دهندهٔ استعلام
+                        </h4>
+                        @if (trim($inquiryApiKey) !== '')
+                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-black text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                <x-icon name="check-circle-2" class="size-3" />
+                                کلید API تنظیم شده
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[9px] font-black text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                                <x-icon name="alert" class="size-3" />
+                                کلید API تنظیم نشده — تا تنظیم، هیچ استعلامی زده نمی‌شود
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1.5 block text-[10px] font-bold text-slate-400">سرویس‌دهنده</label>
+                            <select wire:model.live="inquiryProvider"
+                                    class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-slate-700 dark:bg-slate-900">
+                                @foreach (\App\Support\IdentityInquiry::PROVIDERS as $providerKey => $providerLabel)
+                                    <option value="{{ $providerKey }}">{{ $providerLabel }}</option>
+                                @endforeach
+                            </select>
+                            <p class="mt-1 text-[9px] leading-4 text-slate-400">سرویس‌دهنده‌های تازه در نسخه‌های بعدی اضافه می‌شوند.</p>
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block text-[10px] font-bold text-slate-400">آدرس API (اختیاری — خالی = پیش‌فرض مستندات)</label>
+                            <input type="url" dir="ltr" wire:model.blur="inquiryEndpoint" placeholder="https://napi.jibit.ir/ide/v1/services/matching"
+                                   class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-left text-[13px] font-bold outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-slate-700 dark:bg-slate-900">
+                            @error('inquiryEndpoint') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="mb-1.5 block text-[10px] font-bold text-slate-400">کلید API سرویس‌دهنده</label>
+                            <div x-data="{ show: false }" class="relative">
+                                <input :type="show ? 'text' : 'password'" dir="ltr" autocomplete="off" wire:model.blur="inquiryApiKey"
+                                       placeholder="کلید API را از پنل سرویس‌دهنده بگیرید و اینجا بگذارید"
+                                       class="h-11 w-full rounded-xl border border-slate-200 bg-white pe-11 ps-3.5 text-left text-[13px] font-bold outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-slate-700 dark:bg-slate-900">
+                                <button type="button" @click="show = !show"
+                                        class="absolute end-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                                        :title="show ? 'پنهان کردن کلید' : 'نمایش کلید'" aria-label="نمایش/پنهان کلید API">
+                                    <x-icon name="eye" x-show="!show" class="size-4" />
+                                    <x-icon name="eye-off" x-show="show" class="size-4" x-cloak />
+                                </button>
+                            </div>
+                            <p class="mt-1 text-[9px] leading-4 text-slate-400">کلید در تنظیمات ذخیره می‌شود و به‌ازای هر استعلامِ موفق هزینهٔ سرویس‌دهنده برداشته می‌شود.</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 flex flex-wrap items-center gap-2.5">
+                        <button type="button" wire:click="saveInquiry" wire:loading.attr="disabled" wire:target="saveInquiry"
+                                class="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-md shadow-violet-600/25 transition hover:bg-violet-700 active:scale-95 disabled:opacity-60">
+                            <span wire:loading wire:target="saveInquiry" class="size-3.5 animate-spin rounded-full border border-white/40 border-t-white"></span>
+                            <span wire:loading.remove wire:target="saveInquiry"><x-icon name="check" class="size-3.5" /></span>
+                            ذخیرهٔ اطلاعات سرویس‌دهنده
+                        </button>
+                        <span class="text-[10px] font-semibold text-slate-400">کلید اصلی «روشن/خاموش» بالای کارت همان لحظه ذخیره می‌شود و به دکمهٔ ذخیره نیاز ندارد.</span>
+                    </div>
+
+                    <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-violet-300 bg-violet-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-violet-700 dark:border-violet-800 dark:bg-violet-950/20 dark:text-violet-300">
+                        <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                            سرویس فعلی: <b>شاهراه (شاهکار)</b> — مستندات: shahrah.dev/marketplace/ehraz-plus/matching · هر استعلام «تطبیق کد ملی و موبایل» هزینه دارد و فقط وقتی زده می‌شود که فروشنده کد ملیِ سالمِ قفل‌نشده را ذخیره کند؛ پس از تأیید، کد قفل است و دیگر استعلامی برای همان فروشنده زده نمی‌شود. رفع قفل از «فروشندگان ← صفحهٔ فروشنده».
+                        </span>
+                    </div>
+                </div>
+            @else
+                <div class="mt-4 flex items-start gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
+                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-violet-500" />
+                    <span>حالت خاموش (پیش‌فرض): هیچ استعلامی زده نمی‌شود و کد ملی فروشندگان آزادانه قابل ویرایش است. با روشن‌کردن، سرویس‌دهنده و کلید API را همین‌جا وارد کنید.</span>
+                </div>
+            @endif
+        </div>
     </div>
 </div>

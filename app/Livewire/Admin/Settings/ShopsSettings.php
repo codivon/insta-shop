@@ -6,6 +6,7 @@ use App\Livewire\Admin\Concerns\GuardsPermissions;
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\Setting;
 use App\Support\ActivityLogger;
+use App\Support\IdentityInquiry;
 use App\Support\SellerIdentity;
 use App\Support\SellerOnboarding;
 use Illuminate\Support\Str;
@@ -110,6 +111,20 @@ class ShopsSettings extends Component
 
     public bool $newDocRequired = false;
 
+    /* ── v0.86.0 — «استعلام‌ها» (تطبیق کد ملی و شمارهٔ موبایل — شاهکار) ── */
+
+    /** کلید اصلی استعلام — خاموش یعنی هیچ استعلام هزینه‌داری در هیچ جایی زده نمی‌شود. */
+    public bool $inquiryEnabled = false;
+
+    /** سرویس‌دهندهٔ استعلام (فعلاً فقط شاهراه). */
+    public string $inquiryProvider = 'shahrah';
+
+    /** کلید API سرویس‌دهنده (در settings ذخیره می‌شود). */
+    public string $inquiryApiKey = '';
+
+    /** آدرس API — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
+    public string $inquiryEndpoint = '';
+
     public function mount(): void
     {
         $this->autoApprove = (bool) Setting::get('shops.auto_approve_seller', false);
@@ -138,6 +153,11 @@ class ShopsSettings extends Component
         $this->verificationEnabled = SellerIdentity::enabled();
         $this->verificationPersonal = SellerIdentity::personalRequired();
         $this->verificationDocuments = SellerIdentity::documentFields();
+
+        $this->inquiryEnabled = IdentityInquiry::enabled();
+        $this->inquiryProvider = IdentityInquiry::provider();
+        $this->inquiryApiKey = IdentityInquiry::apiKey();
+        $this->inquiryEndpoint = trim((string) Setting::get('shops.inquiry_shahrah_url', ''));
     }
 
     /* ═══════════ v0.85.0 — «در لحظه» رفتار کردن کلیدها ═══════════
@@ -191,6 +211,72 @@ class ShopsSettings extends Component
         SellerOnboarding::flushAll();
 
         $this->dispatch('panel-toast', type: 'success', message: 'فیلدهای مدارک و مجوزها ذخیره شد. ✅');
+    }
+
+    /* ═══════════ v0.86.0 — «استعلام‌ها»: رفتارِ لحظه‌ای + اطلاعات سرویس‌دهنده ═══════════
+     *
+     * درخواست صاحب سایت: «در تنضیمات فروشنده در پنل مدیریت یک گزینه بزار
+     * به اسم استعلام ها یا ... و بتونیم سرویس دهند را انتخاب کنیم و اطلاعات
+     * لازم اون پرووایدر را وارد کنیم» — کلیدِ اصلی همان لحظه ذخیره می‌شود
+     * (همان رفتارِ لحظه‌ایِ v0.85.0) و کلیدِ API با دکمهٔ خودِ کارت ذخیره
+     * می‌شود. هیچ استعلامِ هزینه‌داری بدون این کلیدها زده نمی‌شود.
+     */
+
+    /** کلید اصلی استعلام — همان لحظه ذخیره می‌شود. */
+    public function updatedInquiryEnabled(bool $value): void
+    {
+        $pairs = ['shops.inquiry_enabled' => $value ? '1' : '0'];
+        $snapshot = ActivityLogger::settingsSnapshot(array_keys($pairs));
+
+        Setting::set('shops.inquiry_enabled', $value, 'boolean');
+
+        ActivityLogger::logSettingsChanged('کلید «استعلام‌ها (تطبیق کد ملی و موبایل)» '.($value ? 'روشن' : 'خاموش').' شد (ذخیرهٔ لحظه‌ای)', $snapshot, $pairs);
+
+        $this->dispatch('panel-toast', type: 'success', message: $value
+            ? 'استعلام شاهکار روشن شد — کد ملی فروشندگان با شمارهٔ موبایلشان تطبیق داده می‌شود و پس از تأیید قفل می‌شود. ✅'
+            : 'استعلام شاهکار خاموش شد — هیچ استعلام هزینه‌داری زده نمی‌شود و کدهای ملی قفل‌شده به قفلِ خود می‌مانند. ✅');
+    }
+
+    /** تغییر سرویس‌دهنده — همان لحظه ذخیره می‌شود (فعلاً فقط شاهراه). */
+    public function updatedInquiryProvider(): void
+    {
+        if (! isset(IdentityInquiry::PROVIDERS[$this->inquiryProvider])) {
+            $this->inquiryProvider = 'shahrah';
+        }
+
+        Setting::set('shops.inquiry_provider', $this->inquiryProvider, 'text');
+
+        $this->dispatch('panel-toast', type: 'success',
+            message: 'سرویس‌دهندهٔ استعلام: '.IdentityInquiry::PROVIDERS[$this->inquiryProvider].' — ذخیره شد. ✅');
+    }
+
+    /** ذخیرهٔ اطلاعات سرویس‌دهندهٔ استعلام (کلید API + آدرس اختیاری) — دکمهٔ داخل کارت. */
+    public function saveInquiry(): void
+    {
+        $this->validateWithToast(fn () => $this->validate([
+            'inquiryProvider' => ['required', 'in:'.implode(',', array_keys(IdentityInquiry::PROVIDERS))],
+            'inquiryApiKey' => ['nullable', 'string', 'max:500'],
+            'inquiryEndpoint' => ['nullable', 'string', 'max:500', 'url'],
+        ], [
+            'inquiryProvider.in' => 'سرویس‌دهندهٔ استعلام را انتخاب کنید.',
+            'inquiryEndpoint.url' => 'آدرس API باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
+        ]));
+
+        $snapshot = ActivityLogger::settingsSnapshot(['shops.inquiry_provider', 'shops.inquiry_shahrah_key', 'shops.inquiry_shahrah_url']);
+
+        Setting::set('shops.inquiry_provider', $this->inquiryProvider, 'text');
+        Setting::set('shops.inquiry_shahrah_key', trim($this->inquiryApiKey), 'text');
+        Setting::set('shops.inquiry_shahrah_url', trim($this->inquiryEndpoint), 'text');
+
+        ActivityLogger::logSettingsChanged('اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد', $snapshot, [
+            'shops.inquiry_provider' => $this->inquiryProvider,
+            'shops.inquiry_shahrah_key' => $this->inquiryApiKey !== '' ? '(تنظیم شده)' : '(خالی)',
+            'shops.inquiry_shahrah_url' => trim($this->inquiryEndpoint) !== '' ? trim($this->inquiryEndpoint) : '(پیش‌فرض)',
+        ]);
+
+        $this->dispatch('panel-toast', type: 'success', message: $this->inquiryApiKey !== ''
+            ? 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد — استعلام آمادهٔ کار است. ✅'
+            : 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد (کلید API خالی است — استعلام فعلاً کار نمی‌کند). ⚠️');
     }
 
     private function persistPersonalRequired(): void
@@ -347,6 +433,11 @@ class ShopsSettings extends Component
             'verificationDocuments.*.type' => ['required', 'in:'.implode(',', array_keys(SellerIdentity::FIELD_TYPES))],
             'verificationDocuments.*.required' => ['boolean'],
             'verificationDocuments.*.active' => ['boolean'],
+
+            'inquiryEnabled' => ['boolean'],
+            'inquiryProvider' => ['required', 'in:'.implode(',', array_keys(IdentityInquiry::PROVIDERS))],
+            'inquiryApiKey' => ['nullable', 'string', 'max:500'],
+            'inquiryEndpoint' => ['nullable', 'string', 'max:500', 'url'],
         ];
     }
 
