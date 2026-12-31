@@ -275,13 +275,18 @@ class ProductsIndex extends Component
         }
 
         $name = $product->name;
-        $product->delete();
+
+        // v0.82.0 — حذف با تحویل گروه کاتالوگ: اگر فروشندگان دیگری به این کالا
+        // «شما هم بفروشید» پیوسته باشند، قدیمی‌ترین عضو به‌جای ریشه می‌نشیند.
+        $handedOver = $product->deleteWithCatalogHandover();
 
         // PERF: discount-form sheet + filters picker cache per-shop data
         Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
         Cache::forget('ip:filters:data:'.((int) $product->shop_id).':v1');
 
-        $this->dispatch('panel-toast', type: 'success', message: 'محصول «'.$name.'» حذف شد.');
+        $this->dispatch('panel-toast', type: 'success', message: $handedOver
+            ? 'محصول «'.$name.'» حذف شد — فروشندگانِ پیوسته به اولین فروشنده منتقل شدند.'
+            : 'محصول «'.$name.'» حذف شد.');
     }
 
     /* ══════════ rules ══════════ */

@@ -664,8 +664,45 @@ class ProductForm extends Component
         ));
     }
 
+    /**
+     * BUG (v0.82.0 — گزارش صاحب سایت): «افزودن تنوع جدید» وقتی ردیفِ
+     * جای‌نگه‌دارِ خالیِ mount هنوز سر جایش بود، ردیفِ دومی می‌ساخت؛
+     * نتیجه «یک تنوع پر + یک تنوع خالیِ خودکار» بود که ذخیره را با خطای
+     * «قیمت هر تنوع الزامی است» می‌بُرد. حالا ردیفِ خالیِ بدون انتخاب،
+     * پیش‌نویسِ مودال می‌شود (بازیافت) — نه ردیف تازه.
+     */
+    private function isEmptyPlaceholderRow(array $row): bool
+    {
+        if (($row['id'] ?? null) !== null
+            || trim((string) ($row['price'] ?? '')) !== ''
+            || trim((string) ($row['stock'] ?? '')) !== '') {
+            return false;
+        }
+
+        foreach ($row['values'] ?? [] as $pick) {
+            if ((int) ($pick['value_id'] ?? 0) !== 0
+                || trim((string) ($pick['text'] ?? '')) !== '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function openVariantModal(?int $index = null): void
     {
+        if ($index === null || ! isset($this->variants[$index])) {
+            // v0.82.0 — بازیافت ردیف جای‌نگه‌دارِ خالی به‌جای ساختن ردیف دوم
+            foreach ($this->variants as $i => $row) {
+                if (($row['_draft'] ?? false) === false && $this->isEmptyPlaceholderRow($row)) {
+                    $this->variants[$i]['_draft'] = true;
+                    $index = (int) $i;
+
+                    break;
+                }
+            }
+        }
+
         if ($index === null || ! isset($this->variants[$index])) {
             $values = [];
 
@@ -927,6 +964,13 @@ class ProductForm extends Component
 
     public function save(): void
     {
+        // v0.82.0 — ردیف جای‌نگه‌دارِ خالی هرگز حق ندارد ذخیره را با خطای
+        // «قیمت هر تنوع الزامی است» ببُرد یا به‌صورت تنوعِ بدونِ قیمت ذخیره شود.
+        $this->variants = array_values(array_filter(
+            $this->variants,
+            fn (array $row) => ($row['_draft'] ?? false) || ! $this->isEmptyPlaceholderRow($row),
+        ));
+
         try {
             $this->validateBase();
             $this->productType === Product::TYPE_DOWNLOADABLE

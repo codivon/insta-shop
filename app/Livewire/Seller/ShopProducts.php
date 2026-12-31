@@ -240,7 +240,9 @@ class ShopProducts extends Component
             $image->deleteFile();
         }
 
-        $product->delete();
+        // v0.82.0 — اگر فروشندگان دیگری با «شما هم بفروشید» به این کالا پیوسته
+        // باشند، قدیمی‌ترین عضو به‌جای ریشه می‌نشیند و گروه کاتالوگ نمی‌شکند.
+        $handedOver = $product->deleteWithCatalogHandover();
 
         // PERF: discount-form sheet + filters picker cache per-shop data
         Cache::forget('ip:df:products:'.((int) $product->shop_id).':v2');
@@ -248,7 +250,9 @@ class ShopProducts extends Component
 
         // فرزندِ صفحه است — فلش والد با کامیت فرزند رندر نمی‌شود؛
         // بازخورد را با توست سراسری می‌دهیم (جای session('shop-flash')).
-        $this->dispatch('panel-toast', message: 'محصول حذف شد.', type: 'success');
+        $this->dispatch('panel-toast', message: $handedOver
+            ? 'محصول حذف شد — فروشندگانِ پیوسته به این کالا به اولین فروشنده منتقل شدند.'
+            : 'محصول حذف شد.', type: 'success');
     }
 
     public function resetFilters(): void

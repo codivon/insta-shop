@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 #[Fillable(['shop_id', 'category_id', 'name', 'slug', 'description', 'meta_title', 'meta_description', 'specifications', 'spec_type', 'type', 'price', 'compare_at_price', 'stock', 'weight_grams', 'unit', 'status', 'is_special', 'special_ends_at', 'canonical_product_id'])]
@@ -172,6 +173,54 @@ class Product extends Model
     public function rootId(): int
     {
         return (int) ($this->canonical_product_id ?: $this->id);
+    }
+
+    /**
+     * حذفِ امنِ کالا با تحویل گروه کاتالوگ (v0.82.0 — گزارش صاحب سایت).
+     *
+     * اگر فروشگاهِ اصلی کالای ریشه را حذف کند ولی فروشندگان دیگری با
+     * «شما هم بفروشید» به آن پیوسته باشند، حذفِ خام باعث می‌شد FK
+     * canonical_product_id همهٔ اعضا را NULL کند — یعنی گروهِ کاتالوگ
+     * بی‌صدا می‌شکست: بخش «فروشندگان این تنوع»، پیوند «شما هم بفروشید» و
+     * گروه‌بندی پنل مدیریت همه از هم گسسته می‌شدند.
+     *
+     * راه‌حل (تأیید صاحب سایت): قدیمی‌ترین عضو (اولین فروشنده‌ای که تنوع
+     * اضافه کرده) به‌جای ریشه ارتقا می‌یابد (canonical_product_id = NULL)
+     * و بقیهٔ اعضا به او گره می‌خورند؛ سپس ریشهٔ اصلی حذف می‌شود.
+     * ردیف هر عضو مستقل است (سبد/سفارش/تسهیم از variant → product → shop
+     * همان مسیر قبلی) — هیچ اثر مالی‌ای ندارد.
+     *
+     * @return bool true = ریشهٔ جدیدی منصوب شد؛ false = حذف معمولی بدون عضو
+     */
+    public function deleteWithCatalogHandover(): bool
+    {
+        $hadMembers = false;
+
+        DB::transaction(function () use (&$hadMembers) {
+            /** @var self|null $successor قدیمی‌ترین عضو — اولین فروشندهٔ پیوسته */
+            $successor = self::query()
+                ->where('canonical_product_id', $this->id)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+
+            $hadMembers = $successor !== null;
+
+            if ($successor !== null) {
+                // اول اعضای دیگر به جانشین گره می‌خورند، بعد جانشین ریشه می‌شود
+                self::query()
+                    ->where('canonical_product_id', $this->id)
+                    ->whereKeyNot($successor->id)
+                    ->update(['canonical_product_id' => $successor->id]);
+
+                $successor->forceFill(['canonical_product_id' => null])->save();
+            }
+
+            $this->delete();
+        });
+
+        return $hadMembers;
     }
 
     /** فقط ریشه‌های کاتالوگ (کالاهایی که عضو کالای دیگری نیستند). */
