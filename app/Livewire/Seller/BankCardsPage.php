@@ -56,6 +56,22 @@ class BankCardsPage extends Component
 
     public function openAdd(): void
     {
+        // v0.90.0 — درخواست صاحب سایت: «وقتی روی افزودن کلیک میشه این مورد
+        // را برسی کن و بهش بگو» — کلیکِ «افزودن» قبل از باز کردنِ مودال،
+        // گیتِ احراز را چک می‌کند؛ اگر «اطلاعات شخصی» احراز نشده یا استعلامِ
+        // موفق نداشته، مودال اصلاً باز نمی‌شود و فقط پیامِ راهنما می‌آید.
+        $seller = auth('seller')->user();
+
+        if ($seller) {
+            $gateMessage = $this->identityGateMessage($seller);
+
+            if ($gateMessage !== null) {
+                $this->dispatch('panel-toast', type: 'warning', message: $gateMessage);
+
+                return;
+            }
+        }
+
         if ($this->cardsCount() >= self::MAX_CARDS) {
             $this->dispatch('panel-toast', type: 'warning', message: 'حداکثر '.self::MAX_CARDS.' کارت می‌توانید اضافه کنید.');
 
@@ -229,12 +245,12 @@ class BankCardsPage extends Component
      * actually configured — otherwise the legacy behavior stays.
      *
      *  · no valid national code on «اطلاعات شخصی» → «کامل کنید»;
-     *  · the شاهکار service is live AND the code is neither inquiry-locked
-     *    nor admin-approved → «احراز نشده — اول اطلاعات شخصی را تکمیل و
-     *    احراز کنید» (the paid card call would be wasted on an unverified
-     *    identity);
-     *  · admin-approved identity (احرازِ مدیر) or an inquiry-locked code
-     *    passes even when شاهکار is off.
+     *  · v0.90.0 — the identity itself must be ESTABLISHED, independent of
+     *    whether the شاهکار service happens to be on: either an inquiry
+     *    lock (استعلام موفق) or the admin's approval. Before, when only
+     *    the card/sheba matching was enabled (شاهکار خاموش), a mere valid
+     *    code slipped through and the card was created — the owner saw the
+     *    message but the card was still added.
      *
      * @return string|null null = the gate is open.
      */
@@ -255,10 +271,9 @@ class BankCardsPage extends Component
             return 'برای افزودن کارت بانکی، ابتدا «اطلاعات شخصی» را در پنل فروشنده کامل کنید و کد ملی خود را ثبت نمایید — مالکیتِ کارت با کد ملی استعلام می‌شود.';
         }
 
-        if (IdentityInquiry::active(IdentityInquiry::SERVICE_SHAHKAR)
-            && ! $verification->isNationalCodeLocked()
+        if (! $verification->isNationalCodeLocked()
             && (string) $verification->status !== SellerVerification::STATUS_APPROVED) {
-            return 'استعلام «کد ملی و شمارهٔ موبایل» شما هنوز موفق نشده است — ابتدا «اطلاعات شخصی» را تکمیل و احراز کنید، سپس کارت بانکی اضافه کنید.';
+            return 'برای افزودن کارت بانکی، «اطلاعات شخصی» شما باید احراز شده باشد یا استعلامِ کد ملی‌اش موفق بوده باشد — فعلاً احراز نشده است؛ ابتدا «اطلاعات شخصی» را تکمیل و احراز کنید، سپس کارت اضافه کنید.';
         }
 
         return null;

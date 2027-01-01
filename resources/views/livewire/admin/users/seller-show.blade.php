@@ -19,8 +19,10 @@
                         <span class="flex items-center gap-1" dir="ltr"><x-icon name="instagram" class="size-3" /> {{ $seller->instagram_username }}</span>
                     @endif
                     <span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $seller->statusClasses() }}">{{ $seller->statusLabel() }}</span>
+                </div>
             </div>
         </div>
+    </div>
 
         @if ($shop)
             <a href="{{ route('admin.shops.show', $shop->id) }}" wire:navigate
@@ -35,7 +37,6 @@
                 بدون فروشگاه
             </span>
         @endif
-    </div>
 
     {{-- ── tabs ── --}}
     <div class="scrollbar-hide -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="بخش‌های صفحه فروشنده">
@@ -688,10 +689,9 @@
             </div>
         </form>
     </x-modal-panel>
-</div>
 
-{{-- ══════════════ v0.89.0 — مودال ویرایش کارت بانکی ══════════════ --}}
-<div>
+    {{-- ══════════════ v0.89.0 — مودال ویرایش کارت بانکی ══════════════ --}}
+    <div>
     <x-modal-panel open="$wire.cardModalOpen" max-width="sm" labelledby="card-edit-title" in-frame
                    close-js="$wire.closeCardModal()">
         <x-slot:header>
@@ -1155,6 +1155,4 @@
             </div>
         </form>
     </x-modal-panel>
-</div>
-
-</div>
+</div></div>

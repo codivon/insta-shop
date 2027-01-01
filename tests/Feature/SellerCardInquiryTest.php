@@ -270,12 +270,69 @@ class SellerCardInquiryTest extends TestCase
         $seller = $this->makeSeller('7006');
         $this->giveSellerCode($seller);
 
+        // v0.90.0 — گیتِ احراز حالا مستقل از شاهکار است: تا «اطلاعات شخصی»
+        // احراز/استعلام نشود، حتی با کدِ سالمِ ثبت‌شده، کارت ثبت نمی‌شود.
+        $this->lockSellerCode($seller);
+
         $this->addCardComponent($seller)
             ->call('submitCard')
             ->assertHasNoErrors();
 
         $this->assertTrue(BankCard::query()->where('seller_id', $seller->id)->exists());
         Http::assertNothingSent();
+    }
+
+    /** v0.90.0 — گزارشِ صاحب سایت: «پیغامش رو اضافه کردی، ولی باز میتوان
+     * کارت را اضافه کرد» — وقتی فقط تطبیقِ کارت/شبا فعال است (شاهکار خاموش)
+     * کدِ سالمِ احرازنشده از گیت می‌گذشت و کارت ساخته می‌شد؛ حالا گیت به
+     * احرازِ واقعی (قفلِ استعلام یا تأییدِ مدیر) وابسته است، نه به روشن بودنِ
+     * سرویسِ شاهکار. */
+    public function test_unestablished_identity_is_blocked_even_when_only_card_matching_is_on(): void
+    {
+        $this->enableCardService(); // شاهکار خاموش، فقط تطبیق کارت روشن
+
+        Http::fake([
+            '*'.$this::SHAHRAH_CARD => Http::response(['matched' => true, 'message' => '', 'error_code' => '']),
+        ]);
+
+        $seller = $this->makeSeller('7007');
+        $this->giveSellerCode($seller); // کدِ سالم ولی بدون قفلِ استعلام و بدون تأییدِ مدیر
+
+        $this->addCardComponent($seller)
+            ->call('submitCard')
+            ->assertDispatched('panel-toast');
+
+        $this->assertFalse(BankCard::query()->where('seller_id', $seller->id)->exists(),
+            'a valid but unverified national code must not open the card gate');
+
+        Http::assertNothingSent(); // استعلامِ هزینه‌دار روی هویتِ احرازنشده زده نمی‌شود
+    }
+
+    /** v0.90.0 — درخواستِ صاحب سایت: «وقتی روی افزودن کلیک میشه این مورد را
+     * برسی کن و بهش بگو» — کلیکِ «افزودن» خودش گیت را چک می‌کند؛ مودال باز
+     * نمی‌شود و فقط پیام می‌آید. */
+    public function test_open_add_click_checks_the_identity_gate_and_never_opens_the_modal(): void
+    {
+        $this->enableCardService();
+
+        Http::fake();
+
+        $seller = $this->makeSeller('7008');
+        $this->giveSellerCode($seller); // بدون احراز
+
+        $this->addCardComponent($seller)
+            ->call('openAdd')
+            ->assertDispatched('panel-toast')
+            ->assertSet('addOpen', false); // مودال تا احراز باز نمی‌شود
+
+        Http::assertNothingSent();
+
+        // حالا احراز می‌شود — همان کلیک، مودال را باز می‌کند
+        $this->lockSellerCode($seller);
+
+        $this->addCardComponent($seller)
+            ->call('openAdd')
+            ->assertSet('addOpen', true);
     }
 
     public function test_v087_card_only_key_still_works_until_a_shared_key_is_set(): void
