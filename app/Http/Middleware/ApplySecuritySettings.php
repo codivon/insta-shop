@@ -30,6 +30,9 @@ use Symfony\Component\HttpFoundation\Response;
  *  5. Security headers — X-Frame-Options, X-Content-Type-Options,
  *                        Referrer-Policy, Permissions-Policy (+ HSTS on
  *                        TLS while the separate hsts toggle is on).
+ *                        The experimental CSP-Report-Only header of
+ *                        v0.21–v0.92 was REMOVED in v0.93.0 — see the
+ *                        comment at its old site below.
  *
  * Appended to the `web` group AFTER the session middleware, mirroring
  * CheckMaintenanceMode. Every DB read is guarded so pre-install requests
@@ -91,25 +94,6 @@ class ApplySecuritySettings
                 $headers->set('X-Content-Type-Options', 'nosniff');
                 $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
                 $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-
-                /*
-                 * v0.21.0: report-only CSP — adds the modern framing control
-                 * (frame-ancestors) plus a baseline script/style policy without
-                 * breaking the inline Alpine/JSON-LD/scripts this app relies
-                 * on. Violations land in the browser console; once clean it
-                 * can be flipped to enforce mode.
-                 */
-                $headers->set('Content-Security-Policy-Report-Only',
-                    "default-src 'self'; ".
-                    "script-src 'self' 'unsafe-inline'; ".
-                    "style-src 'self' 'unsafe-inline'; ".
-                    "img-src 'self' data: blob: https:; ".
-                    "media-src 'self' https: blob:; ".
-                    "font-src 'self' data:; ".
-                    "connect-src 'self'; ".
-                    "frame-ancestors 'self'; ".
-                    "base-uri 'self'; ".
-                    "form-action 'self'");
 
                 // v0.33.0 — HSTS is its OWN toggle now (هدرهای امنیتی → HSTS):
                 // any TLS-terminated response gets it while enabled, even

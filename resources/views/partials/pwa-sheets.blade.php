@@ -38,17 +38,18 @@
      a same-origin image always loads, which would announce
      «VPN روشن است» for every visitor (the whole signal is that a
      FILTERED host fails without a tunnel and loads with one).
-     ③ Auto-sheet queue — the two sheets above NEVER stack: both are
-     auto-opening sheets and must first claim ONE shared slot
-     (window.__ipAutoSheetOpen). The install banner claims the slot the
-     moment beforeinstallprompt arrives (or the iOS guide is scheduled),
-     so it always leads; the VPN notice claims when its probe resolves
-     and is parked while the slot is busy. EVERY close path (بستن,
-     backdrop, swipe, buttons, wire:navigate) frees the slot through the
-     sheets' x-effect → __ipwa.releaseSheet(), and a parked sheet slides
-     up automatically right after (ip-auto-sheet-closed event fires too,
-     for observability). Permanent «دیگه نمایش نده» naturally lets the
-     queue continue with the next sheet.
+     ③ Auto-sheet queue — the auto-opening sheets NEVER stack: each
+     claims ONE shared slot (window.__ipAutoSheetOpen). v0.93.0: on
+     Chromium the BROWSER'S OWN install banner owns the install (see
+     the beforeinstallprompt handler below) so the install sheet only
+     auto-opens for the iOS weekly guide; the VPN notice claims when
+     its probe resolves and is parked while the slot is busy. EVERY
+     close path (بستن, backdrop, swipe, buttons, wire:navigate) frees
+     the slot through the sheets' x-effect → __ipwa.releaseSheet(),
+     and a parked sheet slides up automatically right after
+     (ip-auto-sheet-closed event fires too, for observability).
+     Permanent «دیگه نمایش نده» naturally lets the queue continue with
+     the next sheet.
      Debug/E2E API: window.__ipwa
 ═══════════════════════════════════════════════════════════ --}}
 @php
@@ -339,9 +340,6 @@
         return !standalone() && !dismissedForever() && !bannerDismissed() && !snoozed() && !onAuthPage();
     }
     function canAutoVpn() { return !onAuthPage() && ls('ip.vpn.dismissed') !== '1'; }
-    function installEligible() {
-        return deferredPrompt !== null && !installShownThisLoad && canAutoInstall();
-    }
 
     function maybeQueueVpn() {
         // the VPN check waits for its turn while the install sheet is open —
@@ -534,22 +532,29 @@
         hideVpn: function () { fire('ip-pwa-vpn', false); },
         releaseSheet: autoSheetRelease, // frees the auto-sheet queue slot (used by the sheets' x-effect)
         installNow: function () {
-            if (!deferredPrompt) {
-                // no browser prompt available (iOS / already installed) —
-                // fall back to the manual guide
+            // v0.93.0 — the beforeinstallprompt event is NO LONGER
+            // prevented (silence in the console, see the handler below),
+            // and prompt() on a non-prevented event rejects/throws
+            // (InvalidStateError). Every failure — no captured event,
+            // rejection, throw — falls back to the manual guide, which
+            // works on every platform through the browser menu.
+            var manual = function () {
                 fire('ip-pwa-install-ios', true);
                 installShownThisLoad = true;
                 installOpen = true;
-                return;
-            }
-            deferredPrompt.prompt();
-            deferredPrompt.userChoice.then(function (choice) {
-                if (choice && choice.outcome === 'accepted') {
-                    ls('ip.pwa.installed.' + ROLE, '1');
-                }
-                deferredPrompt = null;
-                fire('ip-pwa-install', false);
-            });
+            };
+
+            if (!deferredPrompt) { manual(); return; }
+
+            try {
+                deferredPrompt.prompt().then(function (choice) {
+                    if (choice && choice.outcome === 'accepted') {
+                        ls('ip.pwa.installed.' + ROLE, '1');
+                    }
+                    deferredPrompt = null;
+                    fire('ip-pwa-install', false);
+                }).catch(manual);
+            } catch (e) { manual(); }
         },
         dismissForever: function () { ls('ip.pwa.dismissed.' + ROLE, '1'); },
         dismissVpn: function () { ls('ip.vpn.dismissed', '1'); },
@@ -598,24 +603,19 @@
         if (window.__ipAutoSheetVisible) autoSheetRelease(window.__ipAutoSheetVisible);
     });
 
+    // ── v0.93.0 — «کلا هیچ پیغامی نباید باشه» ─────────────────────
+    // The event is intentionally left UNPREVENTED: calling
+    // preventDefault() makes Chrome print «Banner not shown:
+    // beforeinstallpromptevent.preventDefault() called. The page must
+    // call beforeinstallpromptevent.prompt() to show the banner.» in
+    // the console of EVERY installable page load — the owner's third
+    // console complaint. The browser's OWN install banner (native,
+    // zero console noise, paced by Chrome itself) now does the install
+    // job on Chromium; this app keeps the custom sheet for the iOS
+    // weekly manual guide and manual/debug opens. The captured event is
+    // still recorded so installNow() and the debug state stay honest.
     window.addEventListener('beforeinstallprompt', function (e) {
-        e.preventDefault();
         deferredPrompt = e;
-
-        if (installEligible()) {
-            installShownThisLoad = true;
-            installOpen = true;
-            // claim the auto-sheet slot NOW (before the 2.5s display
-            // delay) so the VPN notice — whose probe resolves around the
-            // same moment — must wait its turn behind the banner
-            autoSheetClaim('install', function () {
-                setTimeout(function () {
-                    if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
-                    if (onAuthPage()) return; // navigated onto an auth page meanwhile — OTP first
-                    fire('ip-pwa-install', true);
-                }, 2500);
-            });
-        }
     });
 
     window.addEventListener('appinstalled', function () {
