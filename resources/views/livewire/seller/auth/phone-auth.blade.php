@@ -184,6 +184,14 @@
 @once
     @push('scripts')
         <script>
+        /* v0.92.0 — IIFE guard, same as the customer phone-login view (keep
+           the two in sync): wire:navigate re-executes this script on every
+           page swap and the previous top-level `let webOtpAbort` threw
+           «Identifier 'webOtpAbort' has already been declared» the second
+           time, aborting Livewire's body swap and freezing navigation.
+           Closure-scoping makes re-execution safe; window.__otpCd stays
+           explicitly global so the countdown timer survives re-runs. */
+        (function () {
             document.addEventListener('otp-countdown', (event) => {
                 let seconds = event.detail?.seconds ?? 0;
                 const wait   = document.querySelector('.otp-wait');
@@ -284,6 +292,7 @@
                     document.dispatchEvent(new Event('otp-autofilled')); // pop + focus + auto-submit
                 }).catch(() => { /* aborted / unsupported — manual entry stays */ });
             }
+        })();
         </script>
     @endpush
 @endonce

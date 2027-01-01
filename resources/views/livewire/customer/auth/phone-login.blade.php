@@ -101,6 +101,17 @@
 @once
     @push('scripts')
         <script>
+        /* v0.92.0 — the whole script now lives inside an IIFE. wire:navigate
+           re-executes body scripts on every page swap, and the previous
+           top-level `let webOtpAbort` / function declarations crashed the
+           SECOND execution with «Identifier 'webOtpAbort' has already been
+           declared» — an Uncaught SyntaxError thrown from inside Livewire's
+           swapCurrentPageWithNewHtml (document.body.replaceWith), which
+           aborted the swap and froze navigation until a full reload.
+           Closure-scoping makes re-execution safe. window.__otpCd stays
+           explicitly global on purpose: the countdown timer must survive
+           re-runs and be clearable by the next run. */
+        (function () {
             document.addEventListener('otp-countdown', (event) => {
                 let seconds = event.detail?.seconds ?? 0;
                 const wait   = document.querySelector('.otp-wait');
@@ -200,6 +211,7 @@
                     document.dispatchEvent(new Event('otp-autofilled')); // pop + focus + auto-submit
                 }).catch(() => { /* aborted / unsupported — manual entry stays */ });
             }
+        })();
         </script>
     @endpush
 @endonce

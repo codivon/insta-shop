@@ -9,6 +9,7 @@ use App\Services\PackageApiException;
 use App\Services\PackageApiService;
 use App\Support\ActivityLogger;
 use App\Support\BotTrap;
+use App\Support\ConfigCacheWriter;
 use App\Support\EnvEditor;
 use App\Support\Fmt;
 use App\Support\JDate;
@@ -722,43 +723,19 @@ class DeveloperSettings extends Component
     }
 
     /**
-     * Write bootstrap/cache/config.php from the CURRENT in-memory config —
-     * the same artifact `artisan config:cache` produces, but without booting
-     * a second app (see optimize()). The written file is require()'d as a
-     * guard; anything non-serializable deletes the file and fails soft.
+     * Write bootstrap/cache/config.php — v0.92.0 delegates to the shared
+     * ConfigCacheWriter, which bakes a FRESH boot's config (files + .env of
+     * this release) instead of this request's in-memory snapshot. That fixes
+     * a latent bug in the old inline writer: it baked whatever ResolvePanel
+     * had swapped into the config at runtime — the ADMIN panel's session
+     * table/cookie — so clicking «بهینه‌سازی سرعت» would freeze the admin
+     * session config onto every other panel until the next deploy. It also
+     * stops baking a stale snapshot when the request booted from an older
+     * config cache. Same artifact, same include-guard, same fail-soft.
      */
     protected function writeConfigCache(): bool
     {
-        try {
-            $path = base_path('bootstrap/cache/config.php');
-
-            if (! is_dir(dirname($path)) || ! is_writable(dirname($path))) {
-                return false;
-            }
-
-            $content = '<?php return '.var_export(config()->all(), true).';'.PHP_EOL;
-
-            file_put_contents($path, $content, LOCK_EX);
-
-            // guard: an unserializable value (a Closure in some config key…)
-            // would fatal the NEXT request — validate and roll back at once.
-            // NOTE: `include` (not require) returns false on failure instead
-            // of fatalling, and parentheses are MANDATORY here:
-            // `include $path === false` would parse as `include ($path === false)`.
-            $loaded = include $path;
-
-            if (! is_array($loaded)) {
-                @unlink($path);
-
-                return false;
-            }
-
-            return true;
-        } catch (\Throwable) {
-            @unlink(base_path('bootstrap/cache/config.php'));
-
-            return false;
-        }
+        return ConfigCacheWriter::write();
     }
 
     /* ════════════════════════ MIGRATIONS ════════════════════════ */

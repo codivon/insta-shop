@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\ConfigCacheWriter;
 use App\Support\Version;
 use Closure;
 use Illuminate\Http\Request;
@@ -82,6 +83,16 @@ class RefreshDeploymentCache
                     @opcache_reset();
                 }
 
+                // v0.92.0 — REBUILD the caches optimize:clear just removed. A
+                // self-healing deploy has no human afterwards, so the app sat
+                // UNCACHED after every git pull: every request re-parsed the
+                // .env and all config files and re-compiled Blade — the
+                // reported «the site got slow» regression that began at each
+                // release. (nobody SSHes into the shared host to run
+                // `php artisan optimize`, and the panel's optimize button is
+                // a manual step an owner should not have to remember.)
+                self::rebuildCaches();
+
                 self::pruneStaleViews($version);
 
                 // Persist the activation. On hosts where storage is not
@@ -92,7 +103,7 @@ class RefreshDeploymentCache
                     Cache::forever('ip:deployed-version', $version);
                 }
 
-                Log::info('Deployment caches refreshed for v'.$version);
+                Log::info('Deployment caches refreshed AND rebuilt for v'.$version);
                 $refreshed = true;
                 self::$verifiedVersion = $version;
             } catch (\Throwable $e) {
@@ -122,6 +133,47 @@ class RefreshDeploymentCache
         }
 
         return $response;
+    }
+
+    /**
+     * v0.92.0 — rebuild the production caches that optimize:clear (and any
+     * config:clear) removed. Runs INSIDE the deployment-activation request,
+     * so every command must fail soft on its own: a cache that could not be
+     * built only costs speed, never availability.
+     *
+     *   • view:cache   — compiles every Blade file into THIS release's
+     *                    versioned directory (useVersionedViews() has already
+     *                    pointed the compiler singletons there), so the first
+     *                    hit of every page is bytecode-ready;
+     *   • event:cache  — request-safe through Artisan;
+     *   • config cache — written by ConfigCacheWriter with a fresh boot +
+     *                    container/handler restore. `config:cache` through
+     *                    Artisan is forbidden inside a request (boots a second
+     *                    app and swaps the static Facade roots — see
+     *                    ConfigCacheWriter's docblock), and `route:cache` is
+     *                    IMPOSSIBLE here by design: routes/web.php ships
+     *                    closure routes (robots.txt / sitemap.xml / the bot
+     *                    traps), which Laravel refuses to cache.
+     *
+     * $configPath exists ONLY for tests — the real write targets
+     * bootstrap/cache/config.php, and a test must never bake its own config
+     * there (the next PHPUnit process would boot from it).
+     */
+    public static function rebuildCaches(?string $configPath = null): void
+    {
+        @set_time_limit(120);
+
+        foreach (['view:cache', 'event:cache'] as $command) {
+            try {
+                Artisan::call($command);
+            } catch (\Throwable $e) {
+                Log::warning("Deploy cache rebuild — {$command} failed: ".$e->getMessage());
+            }
+        }
+
+        if (! ConfigCacheWriter::write($configPath)) {
+            Log::warning('Deploy cache rebuild — config cache could not be written; app continues uncached (same as pre-v0.92.0).');
+        }
     }
 
     /**

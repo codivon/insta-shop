@@ -20,6 +20,24 @@
      Fires once per session (sessionStorage): each time the app opens
      the user is told once, never nagged again until the next open.
      «دیگه نمایش نده» → localStorage (per role).
+
+     v0.92.0 COST CONTROL (owner report: the probe images hit FILTERED
+     hosts — ERR_CONNECTION_REFUSED / QUIC timeouts in the console on
+     EVERY page load, and the site felt slow): previously the probe
+     re-ran after every wire:navigate with 8 requests and no memory.
+     Now:
+     • the verdict is CACHED in localStorage («on» 1h / «off» 6h) —
+       repeat page loads inside the TTL fire ZERO probe requests;
+     • ONE url per platform family (4 probes instead of 8) — the
+       criterion is unchanged (≥2 DIFFERENT families must answer;
+       hosts of the same family fail together under the same regime);
+     • dismissed («دیگه نمایش نده») users and auth pages never probe;
+     • the probe runs once per SPA document (window flag), so a
+       wire:navigate re-run of this script never fires a second volley.
+     NOTE: the probe images CANNOT be served from local project paths —
+     a same-origin image always loads, which would announce
+     «VPN روشن است» for every visitor (the whole signal is that a
+     FILTERED host fails without a tunnel and loads with one).
      ③ Auto-sheet queue — the two sheets above NEVER stack: both are
      auto-opening sheets and must first claim ONE shared slot
      (window.__ipAutoSheetOpen). The install banner claims the slot the
@@ -333,6 +351,34 @@
 
     function runVpnProbe() {
         if (vpnProbeDone) return;
+
+        // v0.92.0 — never spend the probe requests when the notice can not
+        // even be shown: dismissed users and auth pages skip probing
+        // entirely (previously the network cost was paid regardless).
+        if (!canAutoVpn()) {
+            vpnProbeDone = true;
+            return;
+        }
+
+        // v0.92.0 — a fresh localStorage verdict («on» 1h / «off» 6h)
+        // answers WITHOUT any request; this is what turns the filtered
+        // probe hosts from an every-page-load cost into a once-per-TTL one.
+        var cached = vpnCached();
+        if (cached !== null) {
+            vpnProbeDone = true;
+            vpnState = cached;
+            if (cached === 'on' && !vpnShownThisSession()) {
+                markVpnShown();
+                autoSheetClaim('vpn', function () { fire('ip-pwa-vpn', true); });
+            }
+            return;
+        }
+
+        // v0.92.0 — once per SPA document: this script re-runs after every
+        // wire:navigate; the first run's verdict lands in localStorage, so
+        // later re-runs take the cached path above (no second volley).
+        if (window.__ipwaVpnProbed) { vpnProbeDone = true; return; }
+        window.__ipwaVpnProbed = true;
         vpnProbeDone = true;
 
         probeVpn().then(function (on) {
@@ -368,23 +414,49 @@
     //   ≥2 families answered  ⇒ definitely tunnelled ⇒ VPN on
     //   0–1 family answered   ⇒ ambiguous / direct ⇒ VPN off (silent)
     var VPN_FAMILIES = {
-        google:   [
+        // v0.92.0 — ONE probe host per family (4 requests instead of 8).
+        // The tunnel criterion is unchanged: ≥2 DIFFERENT platform families
+        // answering means tunneled traffic. Redundancy WITHIN a family added
+        // little — both hosts of the same family live under the same country
+        // block regime, so they fail and succeed together. Dropped: the
+        // youtube.com, instagram.com, x.com and t.me duplicates (their
+        // console noise was the owner's complaint; the QUIC-hanging ones are
+        // the worst offenders because they occupy the browser's sockets the
+        // longest).
+        google: [
             'https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png',
-            'https://www.youtube.com/favicon.ico',
         ],
-        meta:     [
+        meta: [
             'https://www.facebook.com/favicon.ico',
-            'https://www.instagram.com/favicon.ico',
         ],
-        twitter:  [
+        twitter: [
             'https://abs.twimg.com/favicons/twitter.3.ico',
-            'https://x.com/favicon.ico',
         ],
         telegram: [
             'https://telegram.org/favicon.ico',
-            'https://t.me/favicon.ico',
         ],
     };
+
+    // ── v0.92.0 — verdict cache (localStorage) ───────────────────────
+    // Value shape: "on|<ms>" / "off|<ms>". TTLs: a fresh «on» verdict is
+    // re-probed after ONE hour (VPNs get turned off fairly often and the
+    // notice must return promptly), a fresh «off» verdict is trusted for
+    // SIX hours (turning a VPN ON is rarer and only delays the notice).
+    function vpnCached() {
+        var raw = ls('ip.vpn.state');
+        if (!raw) return null;
+        var i = raw.indexOf('|');
+        if (i < 1) return null;
+        var state = raw.slice(0, i);
+        var at = Number(raw.slice(i + 1));
+        if ((state !== 'on' && state !== 'off') || !at) return null;
+        if (Date.now() - at > (state === 'on' ? 3600e3 : 6 * 3600e3)) return null;
+        return state;
+    }
+
+    function vpnRemember(state) {
+        ls('ip.vpn.state', state + '|' + Date.now());
+    }
 
     function probeVpn() {
         if (vpnState === 'on' || vpnState === 'off') {
@@ -399,6 +471,7 @@
                 if (settled) return;
                 settled = true;
                 vpnState = on ? 'on' : 'off';
+                vpnRemember(vpnState); // v0.92.0 — persist the verdict (TTL in vpnCached)
                 resolve(on);
             }
 
@@ -424,11 +497,14 @@
                         if (imgDone) return;
                         imgDone = true;
                         if (++done === total) {
-                            finish(familiesOk >= 2 && okCount >= 3);
+                            finish(familiesOk >= 2 && okCount >= 2); // v0.92.0 — 1 url/family ⇒ familiesOk == okCount
                         }
                     }
 
-                    var timer = setTimeout(settled, 6500);
+                    // v0.92.0 — 6.5s → 4.5s: the verdict waits for ALL probes,
+                    // and QUIC-style blackhole hangs never resolve anyway — a
+                    // quicker settle means the notice (or its absence) lands sooner.
+                    var timer = setTimeout(settled, 4500);
 
                     img.onload = function () {
                         clearTimeout(timer);

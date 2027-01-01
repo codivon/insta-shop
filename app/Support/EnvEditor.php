@@ -170,9 +170,27 @@ final class EnvEditor
         return $value;
     }
 
-    /** Clear config caches so the next request sees the new values. */
+    /**
+     * Make the just-written .env visible to the app AND keep it cached.
+     *
+     * v0.92.0 — ConfigCacheWriter boots a FRESH app for the bake, so it
+     * re-reads the NEW .env from disk (the in-memory config of this request
+     * is stale the moment the file changes) — the edit therefore applies on
+     * the very next request AND stays cached, instead of leaving the site
+     * uncached until the next deploy. When the bake is impossible
+     * (unwritable bootstrap/cache), fall back to the plain clear — the
+     * pre-v0.92 behaviour: the next request re-reads the .env uncached.
+     */
     protected static function refreshConfig(): void
     {
+        try {
+            if (ConfigCacheWriter::write()) {
+                return;
+            }
+        } catch (Throwable) {
+            // fall through to the clear below
+        }
+
         try {
             \Artisan::call('config:clear');
         } catch (Throwable) {
