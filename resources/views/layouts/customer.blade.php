@@ -42,7 +42,13 @@
               pins its own bottom bar (buy bar / reply composer), so
               mobile overscroll can never drag the bar up. ───────── --}}
         @php
-            $focusedShell = request()->routeIs(['shop.product.show', 'shop.storefront.product', 'shop.support.show']);
+            // v0.94.0 — the fast-order landing (/p/{id}) joined the focused
+            // pages: the seller-share link is a SINGLE-JOB page (تصویر +
+            // مشخصات + انتخاب تنوع + افزودن به سبد). The tab bar + footer
+            // there used to push the pinned add-to-cart bar up and collide
+            // with the seller-return pill (owner screenshot) — now the page
+            // owns the whole shell and its own bottom CTA bar.
+            $focusedShell = request()->routeIs(['shop.product.show', 'shop.storefront.product', 'shop.support.show', 'product.landing']);
             $showTabBar   = ! $focusedShell;
         @endphp
         <main class="min-h-0 flex-1 overscroll-contain {{ $focusedShell ? 'flex flex-col overflow-hidden' : 'flex flex-col scroll-slim overflow-y-auto' }} {{ $showTabBar ? 'max-lg:pb-[calc(80px_+_env(safe-area-inset-bottom))]' : '' }}">

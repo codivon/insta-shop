@@ -10,8 +10,11 @@
 @endphp
 <link rel="manifest" href="{{ route("pwa.manifest.{$pwaRole}") }}">
 <link rel="apple-touch-icon" sizes="180x180" href="/pwa/icons/{{ $pwaRole }}-180.png">
+{{-- v0.94.0 — iOS home-screen label: the owner's exact titles — the
+     customer app is «Mallona», the seller app is «Mallona | فروشنده»
+     (mirrors the manifests in PwaController). --}}
 @if ($pwaRole === 'seller')
-    <meta name="apple-mobile-web-app-title" content="اپ فروشنده">
+    <meta name="apple-mobile-web-app-title" content="{{ $pwaAppName.' | فروشنده' }}">
 @else
     <meta name="apple-mobile-web-app-title" content="{{ \Illuminate\Support\Str::limit($pwaAppName, 12, '') }}">
 @endif

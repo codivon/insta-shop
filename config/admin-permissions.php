@@ -114,6 +114,7 @@ return [
                 'admin.settings.appearance' => 'ظاهر و رنگ‌بندی',
                 'admin.settings.sms' => 'پیامک و پرووایدر',
                 'admin.settings.sms.templates' => 'قالب‌های پیامک',
+                'admin.settings.bale' => 'ربات بله (کلید فعال، توکن API و پیام‌های بله)',
                 'admin.settings.payment' => 'درگاه پرداخت',
                 'admin.settings.shops' => 'تنظیمات فروشگاه‌ها (تایید خودکار، کمیسیون)',
                 'admin.settings.stories' => 'تنظیمات استوری (سقف استوری فعال، حالت تایید)',

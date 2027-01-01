@@ -180,6 +180,7 @@
                     || $can('admin.settings.general')
                     || $can('admin.settings.appearance')
                     || $can('admin.settings.sms')
+                    || $can('admin.settings.bale')
                     || $can('admin.settings.payment')
                     || $can('admin.settings.stories')
                     || $can('admin.settings.backups');

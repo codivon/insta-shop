@@ -1,8 +1,10 @@
 {
+    "id": "/admin/",
     "name": "Mallona — پنل مدیریت",
     "short_name": "Mallona",
     "description": "نوتیفیکیشن‌های پنل مدیریت Mallona",
     "start_url": "/admin",
+    "scope": "/admin",
     "display": "standalone",
     "dir": "rtl",
     "lang": "fa",

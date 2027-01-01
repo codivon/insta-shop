@@ -72,7 +72,6 @@ use App\Livewire\Customer\Auth\PhoneLogin;
 use App\Livewire\Customer\BankCardsPage as CustomerBankCardsPage;
 use App\Livewire\Customer\CartPage;
 use App\Livewire\Customer\CategoriesPage;
-use App\Livewire\Customer\ProductLanding;
 use App\Livewire\Customer\CategoryShowPage;
 use App\Livewire\Customer\CheckoutPage;
 use App\Livewire\Customer\FavoritesPage;
@@ -80,6 +79,7 @@ use App\Livewire\Customer\Home as CustomerHome;
 use App\Livewire\Customer\OrderDetailPage;
 use App\Livewire\Customer\OrderResultPage;
 use App\Livewire\Customer\OrdersPage;
+use App\Livewire\Customer\ProductLanding;
 use App\Livewire\Customer\ProductShow;
 use App\Livewire\Customer\ProfilePage;
 use App\Livewire\Customer\Support\TicketShowPage as CustomerTicketShowPage;
@@ -359,6 +359,11 @@ Route::prefix('admin')->name('admin.')->middleware('admin.no-store')->group(func
             ->name('settings.appearance');
         Route::get('/settings/sms', fn () => redirect()->route('admin.settings', ['tab' => 'sms']))
             ->name('settings.sms');
+
+        // ── v0.94.0 — «ربات بله»: shareable address for the hub's Bale
+        //    section (connection + message templates on ONE page).
+        Route::get('/settings/bale', fn () => redirect()->route('admin.settings', ['tab' => 'bale']))
+            ->name('settings.bale');
 
         // ── SMS template center: STANDALONE page (outside the settings
         //    hub sidebar) — reached only from «پیامک و پرووایدر» section.

@@ -4,6 +4,7 @@ namespace App\Support\Sms;
 
 use App\Models\Setting;
 use App\Models\SmsLog;
+use App\Support\Bale\BaleService;
 use App\Support\FreeTier;
 use App\Support\Sms\Contracts\SmsDriver;
 use App\Support\Sms\Drivers\FarazIPPanelDriver;
@@ -66,6 +67,24 @@ class SmsManager
     /** Send through the active driver + persist an sms_logs audit row. */
     public function send(SmsMessage $message, ?string $driverName = null): SmsResult
     {
+        // v0.94.0 — «ربات بله»: every template-keyed send is MIRRORED to
+        // the Bale bot (owner's second notification channel — same
+        // templates, same variables). The mirror is independent of the
+        // SMS result and must also run when the SMS template itself is
+        // disabled (the two channels have separate switches) — hence
+        // this hook BEFORE the suppressed early-return. Only the admin's
+        // explicit behind-the-scenes driver (log) skips the mirror;
+        // the free-tier divert below is a cost measure, not a test.
+        $explicitLogDriver = $driverName === 'log';
+
+        if ($message->templateKey !== null && ! $explicitLogDriver) {
+            try {
+                BaleService::relay($message);
+            } catch (\Throwable $e) {
+                // a messenger hiccup must never break an SMS-driven flow
+            }
+        }
+
         // v0.58.0 — a DISABLED template stops the send entirely: no driver
         // call, no cost. The audit row keeps the event visible («چرا پیامک
         // نرسید؟») with a dedicated skipped status instead of a fake failure.

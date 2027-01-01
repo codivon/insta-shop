@@ -9,7 +9,10 @@
 ──────────────────────────────────────────────────────────── --}}
 @php
     $panelSeller = \App\Support\PanelAuth::sellerAcrossPanels();
-    $fabCoversBar = request()->routeIs('shop.support.show');
+    // v0.94.0 — the fast-order landing (/p/{id}) pins its own add-to-cart
+    // bar on the bottom edge (focused page, no tab bar) — the pill would
+    // sit ON the bar exactly like the owner's screenshot.
+    $fabCoversBar = request()->routeIs(['shop.support.show', 'product.landing']);
 @endphp
 @if ($panelSeller && ! $fabCoversBar)
     <a href="{{ route('seller.home') }}" wire:navigate

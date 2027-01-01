@@ -48,6 +48,7 @@ class SettingsHub extends Component
             'admin.settings.landing',
             'admin.settings.appearance',
             'admin.settings.sms',
+            'admin.settings.bale',
             'admin.settings.payment',
             'admin.settings.shops',
             'admin.settings.stories',
@@ -98,6 +99,15 @@ class SettingsHub extends Component
                 'label' => 'پیامک و پرووایدر',
                 'description' => 'پروایدر ارسال و اعتبارنامه‌ها',
                 'perm' => 'admin.settings.sms',
+            ],
+            // v0.94.0 — «ربات بله»: the Bale messenger bot as the SECOND
+            // notification channel (owner: «یک صفحه هم برای بله در تنظیمات
+            // مدیریت میخوایم»).
+            'bale' => [
+                'icon' => 'send',
+                'label' => 'ربات بله',
+                'description' => 'کلید فعال، توکن API و پیام‌های بله',
+                'perm' => 'admin.settings.bale',
             ],
             'payment' => [
                 'icon' => 'credit-card',

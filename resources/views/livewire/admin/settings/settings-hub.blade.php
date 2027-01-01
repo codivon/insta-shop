@@ -76,6 +76,8 @@
                 @livewire(\App\Livewire\Admin\AppearanceSettings::class, [], key('settings-appearance'))
             @elseif ($tab === 'sms')
                 @livewire(\App\Livewire\Admin\Settings\SmsSettings::class, [], key('settings-sms'))
+            @elseif ($tab === 'bale')
+                @livewire(\App\Livewire\Admin\Settings\BaleSettings::class, [], key('settings-bale'))
             @elseif ($tab === 'payment')
                 @livewire(\App\Livewire\Admin\Settings\PaymentSettings::class, [], key('settings-payment'))
             @elseif ($tab === 'shops')

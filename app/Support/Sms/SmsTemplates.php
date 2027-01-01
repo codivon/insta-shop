@@ -164,6 +164,12 @@ class SmsTemplates
         // Audit anchor: which template produced this message.
         $message->templateKey = $key;
 
+        // v0.94.0 — the variable map rides along EVEN when the SMS template
+        // is disabled: the Bale relay (an independent channel with its own
+        // per-template switch) renders its text from this map, so turning
+        // the SMS off must not blind the Bale mirror.
+        $message->data = $data;
+
         // v0.58.0 — a DISABLED template stops the send completely (the
         // «غیرفعال» toggle in قالب‌های پیامک means OFF for pattern
         // providers too). The audit row is still written by SmsManager

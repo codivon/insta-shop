@@ -49,6 +49,7 @@ class EnsureAdminPermission
             'admin.settings.general',
             'admin.settings.appearance',
             'admin.settings.sms',
+            'admin.settings.bale',
             'admin.settings.payment',
             'admin.settings.shops',
             'admin.settings.notifications',
