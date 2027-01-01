@@ -44,6 +44,17 @@ class CustomerWallet extends Model
          * indexed SELECT — the checkout render is the only hot path and it
          * already runs several queries.
          */
-        return static::query()->firstOrCreate(['customer_id' => $customerId]);
+        $wallet = static::query()->firstOrCreate(['customer_id' => $customerId]);
+
+        // v0.91.0 — Eloquent مقادیرِ defaultِ دیتابیس را در مدلِ تازه‌ساخته
+        // نمی‌گذارد؛ balance در ستون defaultِ ۰ دارد ولی مدلِ درست‌اشده
+        // null می‌خوانَد و اولین بازدیدِ کیف پولِ هر مشتریِ جدید در
+        // Fmt::moneyShort($wallet->balance) با TypeError می‌شکند.
+        // فقط روی مسیرِ نخستِ ساخته‌شدن — یک SELECT اضافه، یک‌بار برای همیشه.
+        if ($wallet->balance === null) {
+            $wallet->refresh();
+        }
+
+        return $wallet;
     }
 }
