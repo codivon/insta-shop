@@ -90,6 +90,19 @@ class SellerCardInquiryTest extends TestCase
         ]);
     }
 
+    /**
+     * v0.89.0 — گامِ تازهٔ صاحب سایت: تا «اطلاعات شخصی» احراز نشده (استعلامِ
+     * شاهکارِ موفق = قفلِ کد، یا تأییدِ مدیر)، افزودنِ کارتِ بانکی بسته است؛
+     * آزمون‌هایِ استعلامِ کارت پس از احراز، کارت اضافه می‌کنند.
+     */
+    private function lockSellerCode(Seller $seller, string $code = self::CODE_A): void
+    {
+        SellerIdentity::ensureForSeller($seller)->forceFill([
+            'national_code_verified_at' => now(),
+            'national_code_verified_mobile' => $seller->phone,
+        ])->save();
+    }
+
     private function enableMaster(): void
     {
         Setting::set('shops.inquiry_enabled', true, 'boolean');
@@ -163,6 +176,7 @@ class SellerCardInquiryTest extends TestCase
 
         $seller = $this->makeSeller('7002');
         $this->giveSellerCode($seller);
+        $this->lockSellerCode($seller);
 
         $this->addCardComponent($seller)
             ->call('submitCard')
@@ -196,6 +210,7 @@ class SellerCardInquiryTest extends TestCase
 
         $seller = $this->makeSeller('7003');
         $this->giveSellerCode($seller);
+        $this->lockSellerCode($seller);
 
         $this->addCardComponent($seller)
             ->call('submitCard')
@@ -215,6 +230,7 @@ class SellerCardInquiryTest extends TestCase
 
         $seller = $this->makeSeller('7004');
         $this->giveSellerCode($seller);
+        $this->lockSellerCode($seller);
 
         $this->addCardComponent($seller)
             ->call('submitCard')
@@ -233,14 +249,15 @@ class SellerCardInquiryTest extends TestCase
 
         $seller = $this->makeSeller('7005'); // بدون «اطلاعات شخصی»
 
+        // v0.89.0 — گامِ صاحب سایت: بی‌کدملیِ احرازشده، افزودن کارت بسته است
         $this->addCardComponent($seller)
             ->call('submitCard')
             ->assertHasNoErrors()
             ->assertDispatched('panel-toast');
 
-        $card = BankCard::query()->where('seller_id', $seller->id)->firstOrFail();
+        $this->assertFalse(BankCard::query()->where('seller_id', $seller->id)->exists(),
+            'without a completed personal-info the gate must keep the card out');
 
-        $this->assertFalse($card->isVerified());
         Http::assertNothingSent(); // بدون کد ملی، استعلامِ هزینه‌دار معنی ندارد
     }
 

@@ -132,6 +132,22 @@
                     }"
                      x-effect="if ($wire.addOpen) { cardRaw = ''; shebaRaw = ''; }"
                      class="space-y-4 px-5 py-5">
+
+                {{-- v0.89.0 — گامِ اولِ صاحب سایت: تا «اطلاعات شخصی» احراز نشده،
+                     کارت ثبت نمی‌شود — بنرِ صادقِ داخلِ مودال مسیر را نشان می‌دهد. --}}
+                @if ($this->identityGate)
+                    <div class="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-[11px] font-bold leading-5 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        <x-icon name="shield" class="mt-0.5 size-4 shrink-0" />
+                        <span>
+                             {{ $this->identityGate }} 
+                            <a href="{{ route('seller.profile.identity') }}" wire:navigate
+                               class="mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3 py-2 text-[10.5px] font-extrabold text-white transition hover:bg-amber-700">
+                                رفتن به «اطلاعات شخصی»
+                            </a>
+                        </span>
+                    </div>
+                @endif
+
                 <label class="block">
                     <span class="mb-1.5 block text-[11px] font-bold text-slate-600 dark:text-slate-300">نام و نام خانوادگی صاحب کارت <span class="text-rose-500">*</span></span>
                     <input type="text" wire:model="cardName" placeholder="مثلاً: مهدی رضایی" maxlength="60"

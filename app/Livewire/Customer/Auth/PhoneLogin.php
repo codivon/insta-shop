@@ -45,7 +45,10 @@ class PhoneLogin extends Component
     {
         // Flash from AuthenticatePanel — grabbed into a component property
         // NOW, because the flash itself would expire before verify() runs.
+        // v0.89.0 — consumed (forgotten) right away so a stale intent from
+        // an old visit can never hijack a later unrelated login.
         $this->intent = session('auth-intent');
+        session()->forget('auth-intent');
 
         Captcha::stampForm('customer_login');
         $this->regenerateCaptcha();
@@ -314,13 +317,26 @@ class PhoneLogin extends Component
         // middleware on the very next request — no action needed here.
 
         // Return the customer to where the login wall intercepted them
-        // (usually «ادامه و پرداخت» / checkout) instead of the home feed.
-        // The property is client-tamperable → only same-origin URLs pass.
+        // (usually «ادامه و پرداخت» / checkout) instead of the home feed —
+        // the owner's rule: «اگر مشتری، در ادامه سبد خرید لاگین یا ثبت نام
+        // کرد، به همون مرحله بعد از سبد خرید بره مستقیم».
+        // v0.89.0 — the redirect is built from the intent's PATH ONLY and
+        // resolved on the CURRENT host: browsing via www.mallona.ir while
+        // APP_URL is mallona.ir (or vice versa) used to fail the old
+        // full-URL prefix check and bounced the customer to the home feed
+        // right after login. A path can never be cross-origin, so this is
+        // safe against the client-tamperable property too.
         $fallback = route('shop.home');
         $intent = (string) ($this->intent ?? '');
 
+        $path = is_string(parse_url($intent, PHP_URL_PATH)) ? (string) parse_url($intent, PHP_URL_PATH) : '';
+        $query = parse_url($intent, PHP_URL_QUERY);
+        $safeIntent = str_starts_with($path, '/')
+            ? $path.(is_string($query) && $query !== '' ? '?'.$query : '')
+            : '';
+
         $this->redirect(
-            str_starts_with($intent, url('/').'/') ? $intent : $fallback,
+            $safeIntent !== '' ? $safeIntent : $fallback,
             navigate: true,
         );
     }

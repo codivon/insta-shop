@@ -229,7 +229,6 @@ class Product extends Model
         return $query->whereNull('canonical_product_id');
     }
 
-
     /** Purchase-line snapshots that point at this product (survive deletion). */
     public function orderItems(): HasMany
     {

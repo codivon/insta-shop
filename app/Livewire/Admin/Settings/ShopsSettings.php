@@ -150,6 +150,12 @@ class ShopsSettings extends Component
     /** آدرس API استعلام کارت — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
     public string $inquiryCardEndpoint = '';
 
+    /** v0.89.0 — استعلام «تطبیق کد ملی و شماره شبا» — چک‌باکسِ لحظه‌ای. */
+    public bool $inquiryShebaEnabled = false;
+
+    /** v0.89.0 — آدرس API استعلام شبا — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
+    public string $inquiryShebaEndpoint = '';
+
     public function mount(): void
     {
         $this->autoApprove = (bool) Setting::get('shops.auto_approve_seller', false);
@@ -186,6 +192,8 @@ class ShopsSettings extends Component
         $this->inquiryEndpoint = trim((string) Setting::get('shops.inquiry_shahrah_url', ''));
         $this->inquiryCardEnabled = IdentityInquiry::serviceEnabled(IdentityInquiry::SERVICE_CARD);
         $this->inquiryCardEndpoint = trim((string) Setting::get('shops.inquiry_card_url', ''));
+        $this->inquiryShebaEnabled = IdentityInquiry::serviceEnabled(IdentityInquiry::SERVICE_SHEBA);
+        $this->inquiryShebaEndpoint = trim((string) Setting::get('shops.inquiry_sheba_url', ''));
     }
 
     /* ═══════════ v0.85.0 — «در لحظه» رفتار کردن کلیدها ═══════════
@@ -295,6 +303,21 @@ class ShopsSettings extends Component
             : 'سرویس تطبیق کارت خاموش شد — کارت‌ها بدون استعلام ثبت می‌شوند. ✅');
     }
 
+    /** v0.89.0 — کلید سرویس «تطبیق کد ملی و شماره شبا» — همان لحظه ذخیره می‌شود. */
+    public function updatedInquiryShebaEnabled(bool $value): void
+    {
+        $pairs = ['shops.inquiry_sheba_enabled' => $value ? '1' : '0'];
+        $snapshot = ActivityLogger::settingsSnapshot(array_keys($pairs));
+
+        Setting::set('shops.inquiry_sheba_enabled', $value, 'boolean');
+
+        ActivityLogger::logSettingsChanged('سرویس «تطبیق کد ملی و شماره شبا» '.($value ? 'روشن' : 'خاموش').' شد (ذخیرهٔ لحظه‌ای)', $snapshot, $pairs);
+
+        $this->dispatch('panel-toast', type: 'success', message: $value
+            ? 'سرویس تطبیق شبا روشن شد — هنگام افزودن هر کارتِ تازه، مالکیت شبا با کد ملی فروشنده استعلام می‌شود. ✅'
+            : 'سرویس تطبیق شبا خاموش شد — شبای کارت‌ها بدون استعلام ثبت می‌شود. ✅');
+    }
+
     /** تغییر سرویس‌دهندهٔ استعلام (مشترکِ هر دو استعلام) — همان لحظه ذخیره می‌شود. */
     public function updatedInquiryProvider(): void
     {
@@ -308,7 +331,7 @@ class ShopsSettings extends Component
             message: 'سرویس‌دهندهٔ استعلام: '.IdentityInquiry::PROVIDERS[$this->inquiryProvider]['label'].' — ذخیره شد. ✅');
     }
 
-    /** ذخیرهٔ اطلاعات سرویس‌دهندهٔ استعلام — کلیدِ مشترک + هر دو آدرسِ اختیاری. */
+    /** ذخیرهٔ اطلاعات سرویس‌دهندهٔ استعلام — کلیدِ مشترک + هر سه آدرسِ اختیاری. */
     public function saveInquiry(): void
     {
         $this->validateWithToast(fn () => $this->validate([
@@ -316,28 +339,32 @@ class ShopsSettings extends Component
             'inquiryApiKey' => ['nullable', 'string', 'max:500'],
             'inquiryEndpoint' => ['nullable', 'string', 'max:500', 'url'],
             'inquiryCardEndpoint' => ['nullable', 'string', 'max:500', 'url'],
+            'inquiryShebaEndpoint' => ['nullable', 'string', 'max:500', 'url'],
         ], [
             'inquiryProvider.in' => 'سرویس‌دهندهٔ استعلام را انتخاب کنید.',
             'inquiryEndpoint.url' => 'آدرس API استعلام هویتی باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
             'inquiryCardEndpoint.url' => 'آدرس API استعلام بانکی باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
+            'inquiryShebaEndpoint.url' => 'آدرس API استعلام شبا باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
         ]));
 
-        $snapshot = ActivityLogger::settingsSnapshot(['shops.inquiry_provider', 'shops.inquiry_shahrah_key', 'shops.inquiry_shahrah_url', 'shops.inquiry_card_url']);
+        $snapshot = ActivityLogger::settingsSnapshot(['shops.inquiry_provider', 'shops.inquiry_shahrah_key', 'shops.inquiry_shahrah_url', 'shops.inquiry_card_url', 'shops.inquiry_sheba_url']);
 
         Setting::set('shops.inquiry_provider', $this->inquiryProvider, 'text');
         Setting::set('shops.inquiry_shahrah_key', trim($this->inquiryApiKey), 'text');
         Setting::set('shops.inquiry_shahrah_url', trim($this->inquiryEndpoint), 'text');
         Setting::set('shops.inquiry_card_url', trim($this->inquiryCardEndpoint), 'text');
+        Setting::set('shops.inquiry_sheba_url', trim($this->inquiryShebaEndpoint), 'text');
 
         ActivityLogger::logSettingsChanged('اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد', $snapshot, [
             'shops.inquiry_provider' => $this->inquiryProvider,
             'shops.inquiry_shahrah_key' => $this->inquiryApiKey !== '' ? '(تنظیم شده)' : '(خالی)',
             'shops.inquiry_shahrah_url' => trim($this->inquiryEndpoint) !== '' ? trim($this->inquiryEndpoint) : '(پیش‌فرض)',
             'shops.inquiry_card_url' => trim($this->inquiryCardEndpoint) !== '' ? trim($this->inquiryCardEndpoint) : '(پیش‌فرض)',
+            'shops.inquiry_sheba_url' => trim($this->inquiryShebaEndpoint) !== '' ? trim($this->inquiryShebaEndpoint) : '(پیش‌فرض)',
         ]);
 
         $this->dispatch('panel-toast', type: 'success', message: $this->inquiryApiKey !== ''
-            ? 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد — با دکمهٔ «آزمایش اتصال» سلامتِ هر دو سرویس را بسنجید. ✅'
+            ? 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد — با دکمهٔ «آزمایش اتصال» سلامتِ هر سه سرویس را بسنجید. ✅'
             : 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد (کلید API خالی است — استعلام فعلاً کار نمی‌کند). ⚠️');
     }
 
@@ -355,6 +382,11 @@ class ShopsSettings extends Component
             $provider = $this->inquiryProvider;
             $key = $this->inquiryApiKey;
             $endpoint = $this->inquiryCardEndpoint;
+        } elseif ($service === IdentityInquiry::SERVICE_SHEBA) {
+            $service = IdentityInquiry::SERVICE_SHEBA;
+            $provider = $this->inquiryProvider;
+            $key = $this->inquiryApiKey;
+            $endpoint = $this->inquiryShebaEndpoint;
         } else {
             $service = IdentityInquiry::SERVICE_SHAHKAR;
             $provider = $this->inquiryProvider;
@@ -367,10 +399,12 @@ class ShopsSettings extends Component
         $label = IdentityInquiry::SERVICES[$service];
 
         if ($result['ok']) {
-            $verdict = $result['matched'] ? 'تطبیق = بله' : 'تطبیق = خیر';
+            $verdict = $result['matched']
+                ? 'تطبیق = بله'
+                : 'تطبیق = خیر (طبیعی است — دادهٔ نمونه به هیچ شخص واقعی تعلق ندارد؛ مهم این است که سرویس پاسخ داد و کلید سالم است)';
 
             $this->dispatch('panel-toast', type: 'success',
-                message: 'آزمایش «'.$label.'» موفق بود (کد ۲۰۰) — '.$verdict.'. اتصال و کلید سالم است. ✅');
+                message: 'آزمایش «'.$label.'» موفق بود (کد ۲۰۰) — '.$verdict.' ✅');
 
             return;
         }
@@ -549,6 +583,8 @@ class ShopsSettings extends Component
             'inquiryEndpoint' => ['nullable', 'string', 'max:500', 'url'],
             'inquiryCardEnabled' => ['boolean'],
             'inquiryCardEndpoint' => ['nullable', 'string', 'max:500', 'url'],
+            'inquiryShebaEnabled' => ['boolean'],
+            'inquiryShebaEndpoint' => ['nullable', 'string', 'max:500', 'url'],
         ];
     }
 

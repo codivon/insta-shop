@@ -138,6 +138,15 @@
 
                 {{-- quick actions --}}
                 <div class="flex items-center justify-end gap-1 border-t border-slate-100 px-3 py-1.5 dark:border-slate-800">
+                    {{-- v0.89.0 — «لینک فروش»: صفحهٔ خریدِ سریع فقط با تنوع‌های همین فروشنده --}}
+                    @if ($product->status === 'published')
+                        <button type="button" wire:click="openShare({{ $product->id }})"
+                                class="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-slate-500 transition hover:bg-primary-50 hover:text-primary-600 dark:hover:bg-primary-950/40 dark:hover:text-primary-400"
+                                title="لینک خریدِ سریع — فقط تنوع‌های شما را نشان می‌دهد؛ برای گذاشتن در بایو و استوری اینستاگرام">
+                            <x-icon name="link" class="size-3.5" />
+                            لینک فروش
+                        </button>
+                    @endif
                     {{-- نردبان (v0.25.0) — فقط وقتی در مدیریت فعال است و محصول منتشرشده است --}}
                     @if ($bumpEnabled && $product->status === 'published')
                         <button type="button" wire:click="openBuy({{ $product->id }})"
@@ -300,4 +309,46 @@
             @endif
         </div>
     </x-modal-panel>
+
+    {{-- ───────── v0.89.0 — share-link modal (لینک فروش / خریدِ سریع) ───────── --}}
+    <div x-data="{ copied: false }" x-effect="copied = false; if ($wire.shareProductId) { setTimeout(() => navigator.clipboard?.writeText($wire.shareUrl).catch(() => {}), 50); }">
+        <x-modal-panel open="$wire.shareProductId !== null" max-width="sm" labelledby="share-link-title" in-frame
+                       close-js="$wire.closeShare()">
+            <x-slot:header>
+                <div class="flex items-center justify-between px-5 py-4">
+                    <h3 id="share-link-title" class="flex items-center gap-2 text-sm font-extrabold">
+                        <span class="grid size-8 place-items-center rounded-xl bg-primary-600/10 text-primary-600 dark:bg-primary-500/15 dark:text-primary-400">
+                            <x-icon name="link" class="size-4" />
+                        </span>
+                        لینک فروش این محصول
+                    </h3>
+                    <button type="button" x-on:click="__ipOpen = false; $wire.closeShare()"
+                            class="grid size-8 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="بستن">
+                        <x-icon name="x" class="size-4" />
+                    </button>
+                </div>
+            </x-slot:header>
+
+            <div class="p-5">
+                <p class="text-[11px] leading-6 text-slate-500 dark:text-slate-400">
+                    این لینک را در بایو، استوری یا پست‌های اینستاگرام بگذارید. بازکنندهٔ لینک یک <b class="text-slate-700 dark:text-slate-200">صفحهٔ خریدِ سریع</b> می‌بیند: تصویر و مشخصات همین محصول، فقط تنوع‌های <b class="text-slate-700 dark:text-slate-200">فروشگاه شما</b>، و با یک لمس به سبد خرید اضافه می‌شود (محصولِ بدون تنوع مستقیم به سبد می‌رود).
+                </p>
+
+                <div class="mt-3 flex items-stretch gap-2" dir="ltr">
+                    <input type="text" readonly value="{{ $this->shareUrl }}"
+                           class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left font-mono text-[11px] font-bold text-slate-600 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <button type="button" @click="navigator.clipboard?.writeText('{{ $this->shareUrl }}'); copied = true; setTimeout(() => copied = false, 2200); $wire.dispatch('panel-toast', { type: 'success', message: 'لینک فروش کپی شد. ✅' })"
+                            class="shrink-0 rounded-xl bg-primary-600 px-4 text-[10.5px] font-extrabold text-white transition hover:bg-primary-700">
+                        <span x-show="!copied">کپی</span>
+                        <span x-show="copied" x-cloak>✓</span>
+                    </button>
+                </div>
+
+                <p class="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-5 text-slate-400 dark:bg-slate-800/60">
+                    نشانی کوتاه است: <span dir="ltr">{{ parse_url(url('/'), PHP_URL_HOST) }}/p/{{ $this->shareProductId }}</span>
+                </p>
+            </div>
+        </x-modal-panel>
+    </div>
+
 </div>

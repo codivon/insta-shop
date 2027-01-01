@@ -4,6 +4,7 @@ namespace App\Livewire\Seller;
 
 use App\Livewire\Concerns\NotifiesOnValidation;
 use App\Models\BankCard;
+use App\Models\SellerVerification;
 use App\Support\Banking;
 use App\Support\Fmt;
 use App\Support\IdentityInquiry;
@@ -156,14 +157,30 @@ class BankCardsPage extends Component
             return;
         }
 
+        // v0.89.0 — گامِ اول (درخواست صاحب سایت): «وقتی احراز هویت کارت بانکی
+        // فعال هست، اول باید بررسی بشه که اطلاعات شخصی احراز و یا استعلام
+        // موفق داشته یا خیر، اگر نبود باید بگه اول اونجا رو تکمیل کنه» —
+        // تا «اطلاعات شخصی» احراز نشده، هیچ استعلامِ هزینه‌داری برای کارت زده
+        // نمی‌شود و کارت هم ثبت نمی‌شود؛ پیامِ صادق مسیرِ درست را نشان می‌دهد.
+        $gateMessage = $this->identityGateMessage($seller);
+
+        if ($gateMessage !== null) {
+            $this->dispatch('panel-toast', type: 'error', message: $gateMessage);
+
+            return;
+        }
+
         // v0.87.0 — استعلام کارت و کد ملی: وقتی سرویس تطبیق کارت در تنظیمات
         // مدیریت فعال و کامل است، مالکیت کارت با کد ملی فروشنده استعلام
         // هزینه‌دار می‌شود؛ «نمی‌خواند» مانعِ ثبت است، «ناتوانیِ سرویس»
         // کارت را بدون مُهرِ تأیید ثبت می‌کند (صادق، نه سنگربند).
-        [$cardVerifiedAt, $inquiryNote] = $this->verifyCardOwnership($seller);
+        // v0.89.0 — مالکیتِ «شبا» هم با سرویس تطبیق کد ملی و شماره شبا
+        // مستقلاً استعلام می‌شود (هر دو مُهر مستقل‌اند؛ ناهمخوانیِ هرکدام
+        // مانعِ ثبتِ کل کارت است).
+        [$cardVerifiedAt, $shebaVerifiedAt, $inquiryNote] = $this->verifyOwnership($seller);
 
-        if ($cardVerifiedAt === false) {
-            // matched=false — کارت به نام این کد ملی نیست؛ هیچ چیزی ثبت نمی‌شود
+        if ($cardVerifiedAt === false || $shebaVerifiedAt === false) {
+            // ناهمخوانیِ قطعی — کارت به نام این کد ملی نیست؛ هیچ چیزی ثبت نمی‌شود
             $this->addError('cardNumber', $inquiryNote);
             $this->dispatch('panel-toast', type: 'error', message: $inquiryNote);
 
@@ -179,6 +196,7 @@ class BankCardsPage extends Component
             'sheba' => $fullSheba,        // stored as IR + 24 digits
             'is_default' => $isFirst,
             'card_verified_at' => $cardVerifiedAt,
+            'sheba_verified_at' => $shebaVerifiedAt,
         ]);
 
         $this->closeAdd();
@@ -191,28 +209,42 @@ class BankCardsPage extends Component
         // (was: unset($this->cards) on the single component)
         $this->dispatch('ip-cards-changed');
 
-        $this->dispatch('panel-toast', type: 'success', message: $cardVerifiedAt !== null
-            ? 'کارت بانکی ثبت شد و مالکیت آن با استعلام کد ملی تأیید شد. ✅'
+        $stamps = array_filter([
+            $cardVerifiedAt !== null ? 'کارت ✅' : null,
+            $shebaVerifiedAt !== null ? 'شبا ✅' : null,
+        ]);
+
+        $this->dispatch('panel-toast', type: 'success', message: $stamps !== []
+            ? 'کارت بانکی ثبت شد و مالکیت آن با استعلام کد ملی تأیید شد ('.implode(' · ', $stamps).'). ✅'
             : (trim((string) $inquiryNote) !== ''
                 ? $inquiryNote
                 : 'کارت بانکی ثبت شد. ✅'));
     }
 
     /**
-     * v0.87.0 — «هر سرویس بررسی کارت و کدملی بررسی بشه که مطلق به فروشنده
-     * باشه» — one paid ownership call when the CARD service is configured
-     * AND the seller has a checksum-valid national code on «اطلاعات شخصی»:
-     *   matched=true  → [stamp, '']             (card created WITH the stamp)
-     *   matched=false → [false, message]        (card creation REJECTED)
-     *   unusable      → [null, warning message] (created WITHOUT the stamp)
-     *   unconfigured / no code yet → [null, ''] (silently as before)
+     * v0.89.0 — the IDENTITY GATE of the bank-card flow (owner rule):
+     * «وقتی احراز هویت کارت بانکی فعال هست، اول باید برسی بشه که اطلاعات
+     * شخصی احراز و یا استعلام موفق داشته یا خیر، اگر نبود باید بگه اول
+     * اونجارو تکمل کنه». Only meaningful when a bank matching service is
+     * actually configured — otherwise the legacy behavior stays.
      *
-     * @return array{Immutable|false|null, string}
+     *  · no valid national code on «اطلاعات شخصی» → «کامل کنید»;
+     *  · the شاهکار service is live AND the code is neither inquiry-locked
+     *    nor admin-approved → «احراز نشده — اول اطلاعات شخصی را تکمیل و
+     *    احراز کنید» (the paid card call would be wasted on an unverified
+     *    identity);
+     *  · admin-approved identity (احرازِ مدیر) or an inquiry-locked code
+     *    passes even when شاهکار is off.
+     *
+     * @return string|null null = the gate is open.
      */
-    private function verifyCardOwnership($seller): array
+    private function identityGateMessage($seller): ?string
     {
-        if (! IdentityInquiry::active(IdentityInquiry::SERVICE_CARD)) {
-            return [null, ''];
+        $cardActive = IdentityInquiry::active(IdentityInquiry::SERVICE_CARD);
+        $shebaActive = IdentityInquiry::active(IdentityInquiry::SERVICE_SHEBA);
+
+        if (! $cardActive && ! $shebaActive) {
+            return null; // هیچ استعلامِ بانکی فعال نیست — رفتار قدیمی
         }
 
         $verification = SellerIdentity::forSeller((int) $seller->id);
@@ -220,21 +252,75 @@ class BankCardsPage extends Component
         $code = (string) ($verification?->national_code ?? '');
 
         if ($code === '' || ! SellerIdentity::isValidNationalCode($code)) {
-            return [null, 'کارت بدون استعلام ذخیره شد — برای تأیید مالکیت کارت، ابتدا کد ملی خود را در «اطلاعات شخصی» ثبت کنید.'];
+            return 'برای افزودن کارت بانکی، ابتدا «اطلاعات شخصی» را در پنل فروشنده کامل کنید و کد ملی خود را ثبت نمایید — مالکیتِ کارت با کد ملی استعلام می‌شود.';
         }
 
-        $result = IdentityInquiry::matchCard($code, $this->cardNumber, $verification->birth_date);
-
-        if ($result['ok'] && $result['matched'] === true) {
-            return [now(), ''];
+        if (IdentityInquiry::active(IdentityInquiry::SERVICE_SHAHKAR)
+            && ! $verification->isNationalCodeLocked()
+            && (string) $verification->status !== SellerVerification::STATUS_APPROVED) {
+            return 'استعلام «کد ملی و شمارهٔ موبایل» شما هنوز موفق نشده است — ابتدا «اطلاعات شخصی» را تکمیل و احراز کنید، سپس کارت بانکی اضافه کنید.';
         }
 
-        if ($result['ok'] && $result['matched'] === false) {
-            return [false, 'استعلام بانکی: این کارت به نام کد ملی شما ('.Fmt::toFa($code)
-                .') ثبت نشده است — کارت ثبت نشد؛ اگر کارت به نام شماست، کد ملی را در «اطلاعات شخصی» اصلاح کنید یا با پشتیبانی تیکت بزنید.'];
+        return null;
+    }
+
+    /**
+     * v0.87.0/v0.89.0 — «هر سرویس بررسی کارت و کدملی بررسی بشه که مطلق به
+     * فروشنده باشه» — one paid ownership call per ENABLED service when the
+     * seller has a checksum-valid national code on «اطلاعات شخصی»:
+     *   matched=true  → [stamp, …]             (with the stamp)
+     *   matched=false → [false, …, message]    (card creation REJECTED)
+     *   unusable      → [null, …, warning]     (created WITHOUT the stamp)
+     *   unconfigured  → [null, null, '']       (silently as before)
+     *
+     * @return array{Immutable|false|null, Immutable|false|null, string}
+     */
+    private function verifyOwnership($seller): array
+    {
+        if (! IdentityInquiry::active(IdentityInquiry::SERVICE_CARD)
+            && ! IdentityInquiry::active(IdentityInquiry::SERVICE_SHEBA)) {
+            return [null, null, ''];
         }
 
-        return [null, $result['message'].' کارت بدون استعلام ذخیره شد.'];
+        $verification = SellerIdentity::forSeller((int) $seller->id);
+
+        $code = (string) ($verification?->national_code ?? '');
+
+        if ($code === '' || ! SellerIdentity::isValidNationalCode($code)) {
+            return [null, null, 'کارت بدون استعلام ذخیره شد — برای تأیید مالکیت کارت، ابتدا کد ملی خود را در «اطلاعات شخصی» ثبت کنید.'];
+        }
+
+        $cardVerifiedAt = null;
+        $shebaVerifiedAt = null;
+        $notes = [];
+
+        if (IdentityInquiry::active(IdentityInquiry::SERVICE_CARD)) {
+            $result = IdentityInquiry::matchCard($code, $this->cardNumber, $verification->birth_date);
+
+            if ($result['ok'] && $result['matched'] === true) {
+                $cardVerifiedAt = now();
+            } elseif ($result['ok'] && $result['matched'] === false) {
+                return [false, null, 'استعلام بانکی: این کارت به نام کد ملی شما ('.Fmt::toFa($code)
+                    .') ثبت نشده است — کارت ثبت نشد؛ اگر کارت به نام شماست، کد ملی را در «اطلاعات شخصی» اصلاح کنید یا با پشتیبانی تیکت بزنید.'];
+            } else {
+                $notes[] = $result['message'];
+            }
+        }
+
+        if (IdentityInquiry::active(IdentityInquiry::SERVICE_SHEBA)) {
+            $result = IdentityInquiry::matchSheba($code, 'IR'.$this->shebaDigits, $verification->birth_date);
+
+            if ($result['ok'] && $result['matched'] === true) {
+                $shebaVerifiedAt = now();
+            } elseif ($result['ok'] && $result['matched'] === false) {
+                return [null, false, 'استعلام شبا: این شبا به نام کد ملی شما ('.Fmt::toFa($code)
+                    .') ثبت نشده است — کارت ثبت نشد؛ اگر شبا به نام شماست، کد ملی را در «اطلاعات شخصی» اصلاح کنید یا با پشتیبانی تیکت بزنید.'];
+            } else {
+                $notes[] = $result['message'];
+            }
+        }
+
+        return [$cardVerifiedAt, $shebaVerifiedAt, trim(implode(' ', $notes))];
     }
 
     /** Child deleted / re-defaulted a card → re-render the shell so the
@@ -244,6 +330,15 @@ class BankCardsPage extends Component
     {
         // empty on purpose: the handled event marks this component dirty
         // and render() below re-queries the count.
+    }
+
+    /** v0.89.0 — the identity gate rendered as a banner inside the add-card
+     * modal (null = everything is verified, the modal shows no warning). */
+    public function getIdentityGateProperty(): ?string
+    {
+        $seller = auth('seller')->user();
+
+        return $seller ? $this->identityGateMessage($seller) : null;
     }
 
     /* ───────────────────────── data ───────────────────────── */

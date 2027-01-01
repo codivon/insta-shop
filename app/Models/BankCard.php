@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['seller_id', 'full_name', 'card_number', 'sheba', 'is_default', 'card_verified_at'])]
+#[Fillable(['seller_id', 'full_name', 'card_number', 'sheba', 'is_default', 'card_verified_at', 'sheba_verified_at'])]
 class BankCard extends Model
 {
     protected function casts(): array
@@ -15,6 +15,7 @@ class BankCard extends Model
         return [
             'is_default' => 'boolean',
             'card_verified_at' => 'datetime',
+            'sheba_verified_at' => 'datetime',
         ];
     }
 
@@ -24,6 +25,12 @@ class BankCard extends Model
     public function isVerified(): bool
     {
         return $this->card_verified_at !== null;
+    }
+
+    /** v0.89.0 — the paid sheba↔national-code matching approved the SHEBA. */
+    public function isShebaVerified(): bool
+    {
+        return $this->sheba_verified_at !== null;
     }
 
     public function seller(): BelongsTo

@@ -475,7 +475,7 @@
                     <div>
                         <h3 class="text-sm font-extrabold">استعلام‌ها</h3>
                         <p class="mt-1 text-[11px] leading-5 text-slate-400">
-                            سرویس‌دهندهٔ استعلام را انتخاب می‌کنید و کلید API او را وارد می‌کنید؛ بعد دو نوع استعلام را با چک‌باکس روشن یا خاموش می‌کنید: «تطبیق کد ملی و شمارهٔ موبایل» هنگام ذخیرهٔ کد ملی در «اطلاعات شخصی» اجرا می‌شود و پس از تأیید، کد ملی قفل می‌شود؛ «تطبیق کارت بانکی و کد ملی» هنگام افزودن هر کارتِ تازه در «کارت‌های بانکی» مالکیت کارت را بررسی می‌کند. هر استعلام هزینه دارد و فقط وقتی زده می‌شود که همان چک‌باکس روشن و کلید تنظیم شده باشد.
+                            سرویس‌دهندهٔ استعلام را انتخاب می‌کنید و کلید API او را وارد می‌کنید؛ بعد سه نوع استعلام را با چک‌باکس روشن یا خاموش می‌کنید: «تطبیق کد ملی و شمارهٔ موبایل» هنگام ذخیرهٔ کد ملی در «اطلاعات شخصی» اجرا می‌شود و پس از تأیید، کد ملی قفل می‌شود؛ «تطبیق کارت بانکی و کد ملی» و «تطبیق کد ملی و شماره شبا» هنگام افزودن هر کارتِ تازه در «کارت‌های بانکی» مالکیت کارت و شبا را بررسی می‌کنند. هر استعلام هزینه دارد و فقط وقتی زده می‌شود که همان چک‌باکس روشن و کلید تنظیم شده باشد.
                         </p>
                     </div>
                 </div>
@@ -626,13 +626,58 @@
                                 <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
                                     <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
                                     <span>
-                                        با روشن‌ماندن، هنگام افزودن هر کارتِ تازه مالکیت کارت با کد ملی فروشنده استعلام می‌شود: «تطبیق» کارت را با نشانِ «کارت تأییدشده» ثبت می‌کند و «عدمِ تطبیق» اجازهٔ ثبت نمی‌دهد؛ اگر سرویس‌دهنده پاسخ ندهد، کارت بدون نشان ثبت می‌شود و پیامِ صادق می‌بینید. سرویس تطبیق کارت به تاریخ تولدِ ثبت‌شده در «اطلاعات شخصی» هم نیاز دارد.
+                                        با روشن‌ماندن، هنگام افزودن هر کارتِ تازه مالکیت کارت با کد ملی فروشنده استعلام می‌شود: «تطبیق» کارت را با نشانِ «کارت تأییدشده» ثبت می‌کند و «عدمِ تطبیق» اجازهٔ ثبت نمی‌دهد؛ اگر سرویس‌دهنده پاسخ ندهد، کارت بدون نشان ثبت می‌شود و پیامِ صادق می‌بینید. سرویس تطبیق کارت به تاریخ تولدِ ثبت‌شده در «اطلاعات شخصی» هم نیاز دارد. ضمناً تا وقتی «اطلاعات شخصی» فروشنده احراز (استعلامِ موفقِ کد ملی یا تأییدِ مدیر) نشده، افزودن کارت با پیامِ «اول اطلاعات شخصی را تکمیل کنید» بسته است.
                                     </span>
                                 </div>
                             @else
                                 <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
                                     <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-emerald-500" />
                                     <span>این استعلام خاموش است — کارت‌ها بدون استعلامِ مالکیت ثبت می‌شوند (رفتار قدیمی).</span>
+                                </div>
+                            @endif
+                        </div>
+
+                        {{-- چک‌باکس ۳ — تطبیق کد ملی و شماره شبا (v0.89.0) --}}
+                        <div class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                            <label class="flex cursor-pointer items-start gap-3">
+                                <input type="checkbox" wire:model.live="inquiryShebaEnabled"
+                                       class="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-slate-300 text-sky-600 outline-none transition focus:ring-4 focus:ring-sky-500/15 dark:border-slate-600 dark:bg-slate-800">
+                                <span class="flex flex-wrap items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                    <x-icon name="hash" class="size-4 text-sky-500" />
+                                    تطبیق کد ملی و شماره شبا
+                                    <span class="text-[9px] font-bold text-slate-400">— هنگام افزودن کارتِ تازه، مالکیتِ شبا با کد ملی استعلام می‌شود</span>
+                                </span>
+                            </label>
+
+                            @if ($inquiryShebaEnabled)
+                                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label class="mb-1.5 block text-[10px] font-bold text-slate-400">آدرس API (اختیاری — خالی = پیش‌فرض مستندات)</label>
+                                        <input type="url" dir="ltr" wire:model.blur="inquiryShebaEndpoint" placeholder="{{ \App\Support\IdentityInquiry::defaultEndpoint(\App\Support\IdentityInquiry::SERVICE_SHEBA, $inquiryProvider) }}"
+                                               class="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-left text-[13px] font-bold outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-500/10 dark:border-slate-700 dark:bg-slate-900">
+                                        @error('inquiryShebaEndpoint') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
+                                    </div>
+                                    <div class="flex items-end">
+                                        <button type="button" wire:click="testInquiry('sheba')" wire:loading.attr="disabled" wire:target="testInquiry"
+                                                title="یک استعلامِ واقعی و هزینه‌دار با دادهٔ نمونهٔ مستندات می‌زند و پاسخِ خام را گزارش می‌کند"
+                                                class="inline-flex items-center gap-2 rounded-xl border border-sky-300 bg-white px-5 py-2.5 text-xs font-extrabold text-sky-700 shadow-sm transition hover:bg-sky-50 active:scale-95 disabled:opacity-60 dark:border-sky-800 dark:bg-slate-900 dark:text-sky-300 dark:hover:bg-sky-950/40">
+                                            <span wire:loading wire:target="testInquiry" class="size-3.5 animate-spin rounded-full border border-sky-400 border-t-transparent"></span>
+                                            <span wire:loading.remove wire:target="testInquiry"><x-icon name="zap" class="size-3.5" /></span>
+                                            آزمایش اتصال استعلام شبا
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-sky-300 bg-sky-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-sky-700 dark:border-sky-800 dark:bg-sky-950/20 dark:text-sky-300">
+                                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0" />
+                                    <span>
+                                        با روشن‌ماندن، هنگام افزودن هر کارتِ تازه مالکیتِ «شماره شبا» هم با کد ملی فروشنده استعلام می‌شود (سرویس nirweb/sheba-national شاهراه — بدنهٔ IBAN/birth_date/national_code): «تطبیق» شبای کارت را با نشانِ «شبا تأییدشده» ثبت می‌کند و «عدمِ تطبیق» اجازهٔ ثبت نمی‌دهد؛ اگر سرویس‌دهنده پاسخ ندهد، کارت بدون نشان ثبت می‌شود و پیامِ صادق می‌بینید. این سرویس هم به تاریخ تولدِ ثبت‌شده در «اطلاعات شخصی» نیاز دارد.
+                                    </span>
+                                </div>
+                            @else
+                                <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
+                                    <x-icon name="info" class="mt-0.5 size-3.5 shrink-0 text-sky-500" />
+                                    <span>این استعلام خاموش است — شبای کارت‌ها بدون استعلامِ مالکیت ثبت می‌شود.</span>
                                 </div>
                             @endif
                         </div>

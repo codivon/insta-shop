@@ -27,6 +27,13 @@
                                 تأییدشده
                             </span>
                         @endif
+                        {{-- v0.89.0 — مالکیت شبا با استعلام کد ملی --}}
+                        @if ($card->isShebaVerified())
+                            <span class="inline-flex items-center gap-1 rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black backdrop-blur" title="مالکیت شبا با استعلام کد ملی تأیید شد">
+                                <x-icon name="shield-check" class="size-3" />
+                                شبا ✅
+                            </span>
+                        @endif
                         @if ($card->is_default)
                             <span class="rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black backdrop-blur">پیش‌فرض برداشت</span>
                         @endif

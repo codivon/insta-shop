@@ -79,6 +79,26 @@ class ShopProducts extends Component
 
     public ?int $buyPlanId = null;
 
+    /* ── v0.89.0 — «لینک فروش» (share link) modal ── */
+    public ?int $shareProductId = null;
+
+    public function openShare(int $productId): void
+    {
+        $this->shareProductId = $productId;
+    }
+
+    public function closeShare(): void
+    {
+        $this->shareProductId = null;
+    }
+
+    public function getShareUrlProperty(): string
+    {
+        return $this->shareProductId
+            ? route('product.landing', ['productId' => $this->shareProductId])
+            : '';
+    }
+
     public function placeholder()
     {
         return view('livewire.partials.shop-products-skeleton');

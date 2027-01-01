@@ -34,6 +34,17 @@ use Throwable;
  *     → {"matched": true|false, message, error_code} (docs tab of
  *       shahrah.dev/marketplace/nirweb/card-national)
  *
+ *   SERVICE_SHEBA — «تطبیق کد ملی و شماره شبا» (v0.89.0 — third matching
+ *     type the owner asked for; fired when a new bank card's SHEBA is
+ *     added; a match stamps bank_cards.sheba_verified_at):
+ *     POST https://api.shahrah.dev/api/v1/service/nirweb/sheba-national
+ *         {IBAN "IR…", national_code, birth_date "YYYY/MM/DD" جلالی}
+ *     (the try page of shahrah.dev/marketplace/nirweb/sheba-national —
+ *       screenshot of the owner — shows POST + x-api-key + this exact
+ *       JSON body; probed live 1405/10/11: /api/v1/… answers 401
+ *       "Invalid API Key" for a bad key while /api/v and /api/vv 404 —
+ *       the try page's «vv» is the site's own typo, v1 is real.)
+ *
  * THE ROOT CAUSE of the owner's «سرویس موقتا در دسترس نیست» report is
  * fixed here: v0.86/0.87 sent the key as `Authorization: Bearer …` (and
  * v0.86 pointed at napi.jibit.ir, which drops foreign IPs) while the
@@ -59,9 +70,12 @@ final class IdentityInquiry
 
     public const SERVICE_CARD = 'card';
 
+    public const SERVICE_SHEBA = 'sheba';
+
     public const SERVICES = [
         self::SERVICE_SHAHKAR => 'شاهکار (تطبیق کد ملی و شمارهٔ موبایل)',
         self::SERVICE_CARD => 'تطبیق کارت بانکی و کد ملی',
+        self::SERVICE_SHEBA => 'تطبیق کد ملی و شماره شبا',
     ];
 
     /* ───────────────────────── providers ───────────────────────── */
@@ -70,9 +84,9 @@ final class IdentityInquiry
     public const PROVIDERS = [
         'shahrah' => [
             'label' => 'شاهراه (shahrah.dev)',
-            'services' => [self::SERVICE_SHAHKAR, self::SERVICE_CARD],
-            'hint' => 'بازارچهٔ shahrah.dev — هر دو استعلامِ هویتی و بانکی با یک کلید API زده می‌شود و از هر هاستی پاسخ می‌گیرد.',
-            'docs' => 'shahrah.dev/marketplace/ehraz-plus/matching · shahrah.dev/marketplace/nirweb/card-national',
+            'services' => [self::SERVICE_SHAHKAR, self::SERVICE_CARD, self::SERVICE_SHEBA],
+            'hint' => 'بازارچهٔ shahrah.dev — هر سه استعلامِ هویتی و بانکی با یک کلید API زده می‌شود و از هر هاستی پاسخ می‌گیرد.',
+            'docs' => 'shahrah.dev/marketplace/ehraz-plus/matching · shahrah.dev/marketplace/nirweb/card-national · shahrah.dev/marketplace/nirweb/sheba-national',
         ],
     ];
 
@@ -88,6 +102,7 @@ final class IdentityInquiry
         'shahrah' => [
             self::SERVICE_SHAHKAR => 'https://api.shahrah.dev/api/v1/service/ehraz-plus/matching',
             self::SERVICE_CARD => 'https://api.shahrah.dev/api/v1/service/nirweb/card-national',
+            self::SERVICE_SHEBA => 'https://api.shahrah.dev/api/v1/service/nirweb/sheba-national',
         ],
     ];
 
@@ -109,6 +124,12 @@ final class IdentityInquiry
             'api_key' => 'shops.inquiry_shahrah_key',
             'url' => 'shops.inquiry_card_url',
         ],
+        self::SERVICE_SHEBA => [
+            'enabled' => 'shops.inquiry_sheba_enabled',
+            'provider' => 'shops.inquiry_provider',
+            'api_key' => 'shops.inquiry_shahrah_key',
+            'url' => 'shops.inquiry_sheba_url',
+        ],
     ];
 
     /** The v0.87 per-service card key — legacy fallback for the shared key. */
@@ -118,6 +139,7 @@ final class IdentityInquiry
     private const SERVICE_ENABLED_DEFAULTS = [
         self::SERVICE_SHAHKAR => true,
         self::SERVICE_CARD => false,
+        self::SERVICE_SHEBA => false,
     ];
 
     /** Default provider when the setting row is missing. */
@@ -320,6 +342,66 @@ final class IdentityInquiry
         return self::parseMatchingResponse($response);
     }
 
+    /* ─────────────────── شبا ↔ کد ملی (v0.89.0) ─────────────────── */
+
+    /**
+     * One paid sheba-ownership call — «شماره شبا متعلق به همین کد ملی است
+     * یا خیر». Fired when the seller adds a new bank card (only when the
+     * SHEBA service is configured; a match stamps bank_cards.sheba_verified_at).
+     *
+     * Body contract of the owner's screenshot of the try page (POST,
+     * x-api-key, Content-Type: application/json):
+     *   {"IBAN": "IR…", "birth_date": "1370/12/30", "national_code": "…"}
+     * the IBAN key is written exactly as the try page renders it.
+     *
+     * @return array{ok: bool, matched: bool|null, message: string, status: int, body: string}
+     */
+    public static function matchSheba(string $nationalCode, string $sheba, ?Carbon $birthDate): array
+    {
+        $key = self::apiKey(self::SERVICE_SHEBA);
+
+        if ($key === '') {
+            return self::failure('کلید API سرویس استعلام تنظیم نشده است — از تنظیمات فروشگاه‌ها تکمیل کنید.');
+        }
+
+        $code = (string) SellerIdentity::normalizeNationalCode($nationalCode);
+        $iban = preg_replace('/[^A-Za-z0-9]+/', '', Fmt::toLatin($sheba));
+
+        if (strtoupper((string) substr($iban, 0, 2)) === 'IR') {
+            $iban = substr($iban, 2);
+        }
+
+        if ($code === '' || ! preg_match('/^\d{24}$/', (string) $iban)) {
+            return self::failure('کد ملی یا شماره شبا برای استعلام معتبر نیست.');
+        }
+
+        if ($birthDate === null) {
+            return self::failure('تاریخ تولد فروشنده در «اطلاعات شخصی» ثبت نشده است — سرویس تطبیق شبا به تاریخ تولد نیاز دارد.');
+        }
+
+        [$jy, $jm, $jd] = JDate::toJalali(
+            (int) $birthDate->format('Y'),
+            (int) $birthDate->format('n'),
+            (int) $birthDate->format('j'),
+        );
+
+        // مستندات/تستِ آنلاین شاهراه (nirweb/sheba-national): POST با IBAN/نشنال_کد/بیرث_دیت جلالی
+        try {
+            $response = Http::withHeaders(['x-api-key' => $key])
+                ->acceptJson()
+                ->timeout(self::TIMEOUT)
+                ->post(self::endpoint(self::SERVICE_SHEBA), [
+                    'IBAN' => 'IR'.$iban,
+                    'national_code' => $code,
+                    'birth_date' => sprintf('%04d/%02d/%02d', $jy, $jm, $jd),
+                ]);
+        } catch (Throwable $e) {
+            return self::connectionFailure($e);
+        }
+
+        return self::parseMatchingResponse($response);
+    }
+
     /* ─────────────────── پاسخ‌گویی مشترک ─────────────────── */
 
     /**
@@ -339,9 +421,16 @@ final class IdentityInquiry
             ?? $response->json('response_body.message')
             ?? ''));
 
-        if ($status === 401 || $status === 403
-            || ($response->json('response_body.error_code') ?? '') === 'not_authenticated') {
-            return self::failure('کلید API سرویس استعلام نامعتبر است یا دسترسی ندارد.'
+        if ($status === 401) {
+            return self::failure('کلید API سرویس استعلام نامعتبر است.'
+                .($providerMessage !== '' ? ' پیام سرویس‌دهنده: '.$providerMessage : ''), $status, $body);
+        }
+
+        if ($status === 403) {
+            // کلید سرِ جایش است ولی به این سرویس دسترسی ندارد — سرویس‌های
+            // بازارچهٔ شاهراه خرید/فعال‌سازی جداگانه دارند؛ همین رایج‌ترین
+            // «خطا»ی کارت/شبا وقتی کلیدِ شاهکار خریده شده ولی سرویسِ بانکی نه.
+            return self::failure('کلید API معتبر است ولی به این سرویس دسترسی ندارد — در پنل سرویس‌دهنده (بازارچهٔ شاهراه) دسترسی یا خریدِ همین سرویس را برای کلیدِ خود فعال کنید.'
                 .($providerMessage !== '' ? ' پیام سرویس‌دهنده: '.$providerMessage : ''), $status, $body);
         }
 
@@ -434,6 +523,16 @@ final class IdentityInquiry
                     ->timeout(self::TIMEOUT)
                     ->post($endpoint, [
                         'card_number' => '6037691234567899',
+                        'national_code' => '4421046612',
+                        'birth_date' => '1381/04/08',
+                    ]);
+            } elseif ($service === self::SERVICE_SHEBA) {
+                // نمونهٔ صفحهٔ تستِ آنلاین nirweb/sheba-national (اسکرین‌شات صاحب سایت)
+                $response = Http::withHeaders(['x-api-key' => $key])
+                    ->acceptJson()
+                    ->timeout(self::TIMEOUT)
+                    ->post($endpoint, [
+                        'IBAN' => 'IR062980000000123456789001',
                         'national_code' => '4421046612',
                         'birth_date' => '1381/04/08',
                     ]);

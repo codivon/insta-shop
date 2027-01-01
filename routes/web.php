@@ -72,6 +72,7 @@ use App\Livewire\Customer\Auth\PhoneLogin;
 use App\Livewire\Customer\BankCardsPage as CustomerBankCardsPage;
 use App\Livewire\Customer\CartPage;
 use App\Livewire\Customer\CategoriesPage;
+use App\Livewire\Customer\ProductLanding;
 use App\Livewire\Customer\CategoryShowPage;
 use App\Livewire\Customer\CheckoutPage;
 use App\Livewire\Customer\FavoritesPage;
@@ -131,6 +132,18 @@ Route::get('/', LandingController::class)->name('landing'); // v0.53.0 — contr
 // deep-links used by the landing footer group «قوانین و مقررات».
 // v0.56.0 — the 17 sections are DB-driven and admin-editable (admin.terms).
 Route::get('/terms', TermsController::class)->name('terms');
+
+/*
+| v0.89.0 — «صفحهٔ خریدِ سریع» (فست‌آوردر) — the SELLER SHARE LINK the
+| owner asked for. Short, Instagram-bio-friendly address:
+|       دامنه/p/{آیدی محصول}
+| The id is the SHARING seller's own product row — the page shows ONLY
+| this row's variants (no other seller's offers) and a one-tap
+| add-to-cart; variant-less products add directly.
+*/
+Route::get('/p/{productId}', ProductLanding::class)
+    ->whereNumber('productId')
+    ->name('product.landing');
 
 // v0.56.0 — «سوالات متداول» full page: every active DB row + live search.
 // Homepage teaser section deep-links here.
