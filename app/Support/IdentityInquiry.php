@@ -8,45 +8,48 @@ use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
- * v0.87.0 — «استعلام‌ها» — the paid INQUIRY layer of seller verification,
- * rebuilt as a SERVICE registry (owner request: «سرویس دهنده های استعلام رو
- * محدود نکن فقط به شاهکار، در قسمت اطلاعات فروشنده سرویس شاهکار (کدملی و
- * شماره موبایل) برسی و در قسمت کارت ها زمانی که کارت جدید اضافه میشه باید
- * هر سرویس بررسی کارت و کدملی بررسی بشه که متعلق به فروشنده باشه»):
+ * v0.88.0 — «استعلام‌ها» — the paid INQUIRY layer of seller verification,
+ * collapsed to ONE provider after the owner's correction:
  *
- *   SERVICE_SHAHKAR — «شاهکار»: does the MOBILE belong to the national code?
- *     (used by «اطلاعات شخصی» — a match permanently locks the code)
- *   SERVICE_CARD — «تطبیق کارت و کد ملی»: does the BANK CARD belong to the
- *     seller? (used when a new bank card is added — a match stamps
- *     bank_cards.card_verified_at)
+ * «نمیخواستم که قسمت استعلام‌ها (هویتی و بانکی) را جدا کنی و نمیخواستم که
+ * یک پرووایدر استعلام جدید اضافه کنی، اون پرووایدر شاهراه خودش هر دو کار رو
+ * انجام میده، کلا بیشتر پرووایدرهای استعلام این دو کار رو انجام میدهند …
+ * پس پرووایدر نیر وب رو حذف کن».
  *
- * Each service is configured SEPARATELY from «تنظیمات فروشگاه‌ها →
- * استعلام‌ها»: its own enable switch, provider select, API key and optional
- * endpoint override. The provider registry is extensible — adding a
- * provider is one PROVIDERS entry + one call branch, nothing hard-coded
- * anywhere else.
+ * The v0.87.0 «نیر وب (زحل)» driver is GONE and the two-service provider
+ * split is GONE. One provider — «شاهراه» (shahrah.dev marketplace) — serves
+ * BOTH inquiries with ONE API key:
  *
- * Providers (both are listings on the شاهراه marketplace, shahrah.dev):
+ *   SERVICE_SHAHKAR — «تطبیق کد ملی و شمارهٔ موبایل» (used by «اطلاعات
+ *     شخصی»; a match permanently locks the national code):
+ *     GET https://api.shahrah.dev/api/v1/service/ehraz-plus/matching
+ *         ?nationalCode=…&mobileNumber=…      header: x-api-key
+ *     → {"matched": true|false} (probed live 1405/10: a bad key answers
+ *       401 {"message":"Invalid API Key","error":"Unauthorized","statusCode":401})
  *
- *   nirweb-zohal — «نیر وب» riding the Zohal gateway (service.zohal.io):
- *     POST …/inquiry/shahkar                    {mobile, national_code}
- *     POST …/inquiry/check_card_with_national_code  {card_number, national_code, birth_date}
- *     → envelope {"response_body":{"data":{…},"message","error_code"},"result"}
- *       with the answer boolean in the `matched` field. RESPONDS FROM ANY
- *       HOST (verified: answers 401-JSON from foreign IPs in ~1.3s) — this
- *       is the provider to use when the site is hosted abroad.
+ *   SERVICE_CARD — «تطبیق کارت بانکی و کد ملی» (fired when a new bank
+ *     card is added; a match stamps bank_cards.card_verified_at):
+ *     POST https://api.shahrah.dev/api/v1/service/nirweb/card-national
+ *         {card_number, national_code, birth_date "YYYY/MM/DD" جلالی}
+ *     → {"matched": true|false, message, error_code} (docs tab of
+ *       shahrah.dev/marketplace/nirweb/card-national)
  *
- *   shahrah-jibit — «احرازپلاس» riding Jibit directly (napi.jibit.ir):
- *     GET /ide/v1/services/matching?nationalCode=…&mobileNumber=…
- *     → {"matched": true|false}. ⚠️ Jibit DROPS every TCP connection from
- *     foreign IPs (verified 1405/10: timeout from DE/FI datacenters, always
- *     answers from Iranian ones) — on a foreign host this provider always
- *     reports «سرویس موقتاً در دسترس نیست». Kept for Iranian hosting.
+ * THE ROOT CAUSE of the owner's «سرویس موقتا در دسترس نیست» report is
+ * fixed here: v0.86/0.87 sent the key as `Authorization: Bearer …` (and
+ * v0.86 pointed at napi.jibit.ir, which drops foreign IPs) while the
+ * Shahrah gateway authenticates with the `x-api-key` header — every call
+ * answered «Invalid API Key».
  *
- * Legacy compatibility: v0.86.0 stored provider 'shahrah' — normalized to
- * 'shahrah-jibit'; the shahkar credentials keep their historic setting
- * keys (shops.inquiry_shahrah_key / _url) so the key the owner already
- * pasted keeps working after the upgrade.
+ * The admin panel shows ONE استعلام‌ها card: the provider select, the ONE
+ * API key, and the two matching types as CHECKBOXES (each enable/disable
+ * is persisted live). The provider registry stays extensible — adding a
+ * future provider is one PROVIDERS entry + one call branch.
+ *
+ * Legacy compatibility: v0.86 stored provider 'shahrah' and v0.87 wrote
+ * 'nirweb-zohal'/'shahrah-jibit' — all normalized to 'shahrah'; the ONE
+ * key keeps its historic setting key (shops.inquiry_shahrah_key) the
+ * owner already filled, and a v0.87 card-only key (shops.inquiry_card_key)
+ * is honored as a fallback until the shared key is set.
  */
 final class IdentityInquiry
 {
@@ -65,37 +68,34 @@ final class IdentityInquiry
 
     /** provider key => registry entry. Extensible — one entry + one call branch. */
     public const PROVIDERS = [
-        'nirweb-zohal' => [
-            'label' => 'نیر وب (زیرساخت زحل)',
+        'shahrah' => [
+            'label' => 'شاهراه (shahrah.dev)',
             'services' => [self::SERVICE_SHAHKAR, self::SERVICE_CARD],
-            'hint' => 'گیت‌وی زحل — از سرورهای خارج از ایران هم پاسخ می‌دهد؛ برای هاست خارجی پیشنهاد می‌شود.',
-            'docs' => 'shahrah.dev/marketplace/nirweb/shahkar · shahrah.dev/marketplace/nirweb/card-national',
-        ],
-        'shahrah-jibit' => [
-            'label' => 'شاهراه — احرازپلاس (زیرساخت جیبیت)',
-            'services' => [self::SERVICE_SHAHKAR],
-            'hint' => 'جیبیت فقط از سرورهای داخل ایران پاسخ می‌دهد؛ روی هاست خارج اتصال برقرار نمی‌شود.',
-            'docs' => 'shahrah.dev/marketplace/ehraz-plus/matching',
+            'hint' => 'بازارچهٔ shahrah.dev — هر دو استعلامِ هویتی و بانکی با یک کلید API زده می‌شود و از هر هاستی پاسخ می‌گیرد.',
+            'docs' => 'shahrah.dev/marketplace/ehraz-plus/matching · shahrah.dev/marketplace/nirweb/card-national',
         ],
     ];
 
-    /** Historic keys the v0.86.0 panel wrote — mapped forward. */
+    /** Legacy provider values of v0.86/0.87 panels — mapped forward. */
     private const PROVIDER_ALIASES = [
-        'shahrah' => 'shahrah-jibit',
+        'shahrah' => 'shahrah',
+        'shahrah-jibit' => 'shahrah',
+        'nirweb-zohal' => 'shahrah',
     ];
 
     /** Documented default endpoint per provider per service. */
     private const PROVIDER_ENDPOINTS = [
-        'nirweb-zohal' => [
-            self::SERVICE_SHAHKAR => 'https://service.zohal.io/api/v0/services/inquiry/shahkar',
-            self::SERVICE_CARD => 'https://service.zohal.io/api/v0/services/inquiry/check_card_with_national_code',
-        ],
-        'shahrah-jibit' => [
-            self::SERVICE_SHAHKAR => 'https://napi.jibit.ir/ide/v1/services/matching',
+        'shahrah' => [
+            self::SERVICE_SHAHKAR => 'https://api.shahrah.dev/api/v1/service/ehraz-plus/matching',
+            self::SERVICE_CARD => 'https://api.shahrah.dev/api/v1/service/nirweb/card-national',
         ],
     ];
 
-    /** Settings keys per service (historic shahkar keys kept for back-compat). */
+    /**
+     * Settings keys per service. The provider AND the API key are SHARED
+     * (one شاهراه account serves both services); each service keeps only
+     * its enable switch and its optional endpoint override.
+     */
     private const SERVICE_KEYS = [
         self::SERVICE_SHAHKAR => [
             'enabled' => 'shops.inquiry_shahkar_enabled',
@@ -105,11 +105,14 @@ final class IdentityInquiry
         ],
         self::SERVICE_CARD => [
             'enabled' => 'shops.inquiry_card_enabled',
-            'provider' => 'shops.inquiry_card_provider',
-            'api_key' => 'shops.inquiry_card_key',
+            'provider' => 'shops.inquiry_provider',
+            'api_key' => 'shops.inquiry_shahrah_key',
             'url' => 'shops.inquiry_card_url',
         ],
     ];
+
+    /** The v0.87 per-service card key — legacy fallback for the shared key. */
+    private const LEGACY_CARD_KEY = 'shops.inquiry_card_key';
 
     /** Default enable-state when the setting row is missing. */
     private const SERVICE_ENABLED_DEFAULTS = [
@@ -118,12 +121,9 @@ final class IdentityInquiry
     ];
 
     /** Default provider when the setting row is missing. */
-    private const SERVICE_PROVIDER_DEFAULTS = [
-        self::SERVICE_SHAHKAR => 'nirweb-zohal',
-        self::SERVICE_CARD => 'nirweb-zohal',
-    ];
+    private const SERVICE_PROVIDER_DEFAULT = 'shahrah';
 
-    /** Seconds before the paid call is abandoned (providers list ~1.6s avg). */
+    /** Seconds before the paid call is abandoned (gateway lists ~3s avg). */
     public const TIMEOUT = 20;
 
     /* ─────────────────────── configuration ─────────────────────── */
@@ -147,37 +147,41 @@ final class IdentityInquiry
         );
     }
 
-    /**
-     * The configured provider of one service — legacy keys normalized,
-     * unsupported (service, provider) pairs fall back to the default.
-     */
-    public static function provider(string $service): string
+    /** The ONE configured provider — legacy values normalized. */
+    public static function provider(string $service = self::SERVICE_SHAHKAR): string
     {
         if (! isset(self::SERVICE_KEYS[$service])) {
-            return self::SERVICE_PROVIDER_DEFAULTS[self::SERVICE_SHAHKAR];
+            return self::SERVICE_PROVIDER_DEFAULT;
         }
 
         $stored = (string) Setting::get(self::SERVICE_KEYS[$service]['provider'], '');
 
         $stored = self::PROVIDER_ALIASES[$stored] ?? $stored;
 
-        if ($stored === ''
-            || ! isset(self::PROVIDERS[$stored])
-            || ! in_array($service, self::PROVIDERS[$stored]['services'], true)) {
-            $stored = self::SERVICE_PROVIDER_DEFAULTS[$service];
+        if ($stored === '' || ! isset(self::PROVIDERS[$stored])) {
+            $stored = self::SERVICE_PROVIDER_DEFAULT;
         }
 
         return $stored;
     }
 
-    /** The provider's API key of one service ('' = unset). */
+    /**
+     * The provider's API key — SHARED by both services. A v0.87
+     * card-only key is honored until the shared key is set.
+     */
     public static function apiKey(string $service = self::SERVICE_SHAHKAR): string
     {
         if (! isset(self::SERVICE_KEYS[$service])) {
             return '';
         }
 
-        return trim((string) Setting::get(self::SERVICE_KEYS[$service]['api_key'], ''));
+        $key = trim((string) Setting::get(self::SERVICE_KEYS[$service]['api_key'], ''));
+
+        if ($key !== '' || $service !== self::SERVICE_CARD) {
+            return $key;
+        }
+
+        return trim((string) Setting::get(self::LEGACY_CARD_KEY, ''));
     }
 
     /** Endpoint override of one service, or the provider's documented default. */
@@ -196,13 +200,13 @@ final class IdentityInquiry
         return self::PROVIDER_ENDPOINTS[self::provider($service)][$service] ?? '';
     }
 
-    /** v0.86.0 compat — the shahkar service fully usable? */
+    /** Fully usable service? (enabled AND the shared key present) */
     public static function active(string $service = self::SERVICE_SHAHKAR): bool
     {
         return self::serviceEnabled($service) && self::apiKey($service) !== '';
     }
 
-    /** The providers the admin may pick for one service (registry filtered). */
+    /** The providers the admin may pick (registry — both services today). */
     public static function providersFor(string $service): array
     {
         return array_filter(
@@ -217,18 +221,18 @@ final class IdentityInquiry
         return self::PROVIDER_ENDPOINTS[$provider][$service] ?? '';
     }
 
-    /* ───────────────────── شاهکار — کد ملی ↔ موبایل ───────────────────── */
+    /* ───────────────── شاهکار — کد ملی ↔ موبایل ───────────────── */
 
     /**
      * One paid matching call — «کد ملی و شمارهٔ موبایل مطلقاً به یک نفر
      * هستند یا خیر». NEVER called speculatively: the seller panel runs it
-     * only for a valid, unlocked, changed-or-unverified national code.
+     * only for a valid, unlocked national code, and when the service is
+     * unusable the SAVE ITSELF is blocked (v0.88.0 owner rule — a failed
+     * inquiry must never let «مرحلهٔ تکمیل اطلاعات» pass).
      *
      * @return array{ok: bool, matched: bool|null, message: string, status: int, body: string}
      *                                                                                         ok=true → a definitive answer is in `matched`;
-     *                                                                                         ok=false → nothing usable (message is the honest Persian
-     *                                                                                         reason — the caller saves WITHOUT locking and without
-     *                                                                                         blocking).
+     *                                                                                         ok=false → nothing usable (message is the honest Persian reason).
      */
     public static function match(string $nationalCode, string $mobile): array
     {
@@ -245,34 +249,20 @@ final class IdentityInquiry
             return self::failure('کد ملی یا شمارهٔ موبایل برای استعلام معتبر نیست.');
         }
 
-        $provider = self::provider(self::SERVICE_SHAHKAR);
-        $endpoint = self::endpoint(self::SERVICE_SHAHKAR);
-
+        // مستندات شاهراه (ehraz-plus/matching): GET با nationalCode/mobileNumber و هدرِ x-api-key
         try {
-            if ($provider === 'nirweb-zohal') {
-                // مستندات نیر وب: POST JSON با کلیدهای mobile و national_code
-                $response = Http::withToken($key)
-                    ->acceptJson()
-                    ->timeout(self::TIMEOUT)
-                    ->post($endpoint, [
-                        'mobile' => $phone,
-                        'national_code' => $code,
-                    ]);
-            } else {
-                // مستندات احرازپلاس/جیبیت: GET با پارامترهای nationalCode و mobileNumber
-                $response = Http::withToken($key)
-                    ->acceptJson()
-                    ->timeout(self::TIMEOUT)
-                    ->get($endpoint, [
-                        'nationalCode' => $code,
-                        'mobileNumber' => $phone,
-                    ]);
-            }
+            $response = Http::withHeaders(['x-api-key' => $key])
+                ->acceptJson()
+                ->timeout(self::TIMEOUT)
+                ->get(self::endpoint(self::SERVICE_SHAHKAR), [
+                    'nationalCode' => $code,
+                    'mobileNumber' => $phone,
+                ]);
         } catch (Throwable $e) {
-            return self::connectionFailure($e, $provider);
+            return self::connectionFailure($e);
         }
 
-        return self::parseMatchingResponse($response, $provider);
+        return self::parseMatchingResponse($response);
     }
 
     /* ─────────────────── کارت بانکی ↔ کد ملی ─────────────────── */
@@ -282,9 +272,9 @@ final class IdentityInquiry
      * یا خیر». Fired when the seller adds a new bank card (only when the
      * card service is configured; a match stamps the card as verified).
      *
-     * The nirweb-zohal service also needs the seller's Jalali birth date —
-     * without it nothing usable can be asked for (honest failure, the card
-     * is still saved — just unstamped).
+     * The documented nirweb/card-national service needs the Jalali birth
+     * date too — without it nothing usable can be asked for (honest
+     * failure, the card is still saved — just unstamped).
      *
      * @return array{ok: bool, matched: bool|null, message: string, status: int, body: string}
      */
@@ -293,7 +283,7 @@ final class IdentityInquiry
         $key = self::apiKey(self::SERVICE_CARD);
 
         if ($key === '') {
-            return self::failure('کلید API سرویس استعلام کارت تنظیم نشده است — از تنظیمات فروشگاه‌ها تکمیل کنید.');
+            return self::failure('کلید API سرویس استعلام تنظیم نشده است — از تنظیمات فروشگاه‌ها تکمیل کنید.');
         }
 
         $code = (string) SellerIdentity::normalizeNationalCode($nationalCode);
@@ -301,12 +291,6 @@ final class IdentityInquiry
 
         if ($code === '' || strlen($card) !== 16) {
             return self::failure('کد ملی یا شمارهٔ کارت برای استعلام معتبر نیست.');
-        }
-
-        $provider = self::provider(self::SERVICE_CARD);
-
-        if ($provider === 'shahrah-jibit') {
-            return self::failure('این سرویس‌دهنده استعلام کارت بانکی را پشتیبانی نمی‌کند — سرویس‌دهندهٔ «نیر وب» را انتخاب کنید.');
         }
 
         if ($birthDate === null) {
@@ -319,8 +303,9 @@ final class IdentityInquiry
             (int) $birthDate->format('j'),
         );
 
+        // مستندات شاهراه (nirweb/card-national): POST با card_number/national_code/birth_date جلالی
         try {
-            $response = Http::withToken($key)
+            $response = Http::withHeaders(['x-api-key' => $key])
                 ->acceptJson()
                 ->timeout(self::TIMEOUT)
                 ->post(self::endpoint(self::SERVICE_CARD), [
@@ -329,29 +314,35 @@ final class IdentityInquiry
                     'birth_date' => sprintf('%04d/%02d/%02d', $jy, $jm, $jd),
                 ]);
         } catch (Throwable $e) {
-            return self::connectionFailure($e, $provider);
+            return self::connectionFailure($e);
         }
 
-        return self::parseMatchingResponse($response, $provider);
+        return self::parseMatchingResponse($response);
     }
 
     /* ─────────────────── پاسخ‌گویی مشترک ─────────────────── */
 
     /**
-     * Unify the two envelope dialects into one verdict:
-     *   jibit  → {"matched": bool}
-     *   zohal  → {"response_body":{"data":{…},"message","error_code"},"result":…}
-     * the answer boolean being `matched` (checked at the three depths the
-     * two providers are documented/observed to use).
+     * Unify the Shahrah answer into one verdict: the boolean lives in
+     * `matched`; failures ride the gateway envelope
+     * {"message","error","statusCode"} (probed live: 401 Invalid API Key)
+     * or the service envelope {message, error_code} — the provider's own
+     * words are appended so «سرویس موقتاً در دسترس نیست» is never the
+     * whole story.
      */
-    private static function parseMatchingResponse($response, string $provider): array
+    private static function parseMatchingResponse($response): array
     {
         $status = (int) $response->status();
         $body = mb_substr(trim((string) $response->body()), 0, 400);
 
+        $providerMessage = trim((string) ($response->json('message')
+            ?? $response->json('response_body.message')
+            ?? ''));
+
         if ($status === 401 || $status === 403
             || ($response->json('response_body.error_code') ?? '') === 'not_authenticated') {
-            return self::failure('کلید API سرویس استعلام نامعتبر است یا دسترسی ندارد.', $status, $body);
+            return self::failure('کلید API سرویس استعلام نامعتبر است یا دسترسی ندارد.'
+                .($providerMessage !== '' ? ' پیام سرویس‌دهنده: '.$providerMessage : ''), $status, $body);
         }
 
         if ($status === 429) {
@@ -359,7 +350,8 @@ final class IdentityInquiry
         }
 
         if (! $response->successful()) {
-            return self::failure('سرویس استعلام پاسخ ناموفق داد (کد '.$status.').', $status, $body);
+            return self::failure('سرویس استعلام پاسخ ناموفق داد (کد '.$status.').'
+                .($providerMessage !== '' ? ' پیام سرویس‌دهنده: '.$providerMessage : ''), $status, $body);
         }
 
         $matched = $response->json('matched');
@@ -373,12 +365,13 @@ final class IdentityInquiry
         }
 
         if (! is_bool($matched)) {
-            $errorCode = (string) ($response->json('response_body.error_code') ?? '');
-            $providerMessage = (string) ($response->json('response_body.message') ?? '');
+            $errorCode = (string) ($response->json('error_code')
+                ?? $response->json('response_body.error_code')
+                ?? '');
 
             $message = 'پاسخ سرویس استعلام قابل تفسیر نبود.';
 
-            if ($errorCode !== '' || $providerMessage !== '') {
+            if ($providerMessage !== '' || $errorCode !== '') {
                 $message .= ' پیام سرویس‌دهنده: '.trim($providerMessage.' '.$errorCode);
             }
 
@@ -389,25 +382,18 @@ final class IdentityInquiry
     }
 
     /**
-     * «سرویس موقتاً در دسترس نیست» with an honest ROOT CAUSE: the dominant
-     * real-world reason (verified against the providers, 1405/10) is the
-     * foreign-host geo-block of Jibit — so the failure text points at the
-     * concrete fix (switch to the Zohal-backed provider) instead of a
-     * dead-end «بعداً تلاش کنید».
+     * «اتصال برقرار نشد» with the honest root cause (timeout/DNS/…) —
+     * Shahrah's gateway answers from any host, so no geo-block advice.
      */
-    private static function connectionFailure(Throwable $e, string $provider): array
+    private static function connectionFailure(Throwable $e): array
     {
         $detail = mb_substr($e->getMessage(), 0, 220);
 
-        $message = 'اتصال به سرویس‌دهندهٔ استعلام برقرار نشد («'.(self::PROVIDERS[$provider]['label'] ?? $provider).'» — '.$detail.').';
-
-        if ($provider === 'shahrah-jibit') {
-            $message .= ' جیبیت درخواست‌های سرورهای خارج از ایران را رد می‌کند؛ اگر هاست سایت خارج است، سرویس‌دهندهٔ «نیر وب (زیرساخت زحل)» را انتخاب کنید.';
-        } else {
-            $message .= ' اتصال سرور به اینترنت یا آدرس سرویس‌دهنده را بررسی کنید.';
-        }
-
-        return self::failure($message, 0, '');
+        return self::failure(
+            'اتصال به سرویس‌دهندهٔ استعلام «شاهراه» برقرار نشد ('.$detail.') — اتصال سرور به اینترنت یا آدرس سرویس‌دهنده را بررسی کنید؛ اگر مشکل ادامه داشت، از پشتیبانی shahrah.dev تیکت بزنید.',
+            0,
+            '',
+        );
     }
 
     /** A uniform unusable-answer record (status 0 = never reached the wire). */
@@ -421,9 +407,8 @@ final class IdentityInquiry
     /**
      * One REAL paid call with the provider's own documented sample data,
      * using the values currently typed in the admin form (they may not be
-     * saved yet) — the honest wiring check that turns «موقتاً در دسترس
-     * نیست» into a diagnosable state. Returns the verdict + raw response
-     * snippet; the caller toasts it.
+     * saved yet) — the honest wiring check. Returns the verdict + raw
+     * response snippet; the caller toasts it.
      *
      * @return array{ok: bool, matched: bool|null, message: string, status: int, body: string}
      */
@@ -441,14 +426,10 @@ final class IdentityInquiry
             return self::failure('آدرس API سرویس تعیین نشده است — سرویس‌دهنده را انتخاب کنید یا آدرس را دستی وارد کنید.');
         }
 
-        if ($service === self::SERVICE_CARD) {
-            if ($provider !== 'nirweb-zohal') {
-                return self::failure('این سرویس‌دهنده استعلام کارت بانکی را پشتیبانی نمی‌کند.');
-            }
-
-            try {
-                // نمونهٔ مستندات: کارتِ لان‌معتبر + کد ملی + تاریخ تولد جلالی
-                $response = Http::withToken($key)
+        try {
+            if ($service === self::SERVICE_CARD) {
+                // نمونهٔ مستندات nirweb/card-national: کارتِ نمونه + کد ملی + تاریخ تولد جلالی
+                $response = Http::withHeaders(['x-api-key' => $key])
                     ->acceptJson()
                     ->timeout(self::TIMEOUT)
                     ->post($endpoint, [
@@ -456,25 +437,9 @@ final class IdentityInquiry
                         'national_code' => '4421046612',
                         'birth_date' => '1381/04/08',
                     ]);
-            } catch (Throwable $e) {
-                return self::connectionFailure($e, $provider);
-            }
-
-            return self::parseMatchingResponse($response, $provider);
-        }
-
-        try {
-            // نمونهٔ مستندات احرازپلاس: nationalCode=4421046612 · mobileNumber=09130971306
-            if ($provider === 'nirweb-zohal') {
-                $response = Http::withToken($key)
-                    ->acceptJson()
-                    ->timeout(self::TIMEOUT)
-                    ->post($endpoint, [
-                        'mobile' => '09130971306',
-                        'national_code' => '4421046612',
-                    ]);
             } else {
-                $response = Http::withToken($key)
+                // نمونهٔ مستندات ehraz-plus/matching: nationalCode=4421046612 · mobileNumber=09130971306
+                $response = Http::withHeaders(['x-api-key' => $key])
                     ->acceptJson()
                     ->timeout(self::TIMEOUT)
                     ->get($endpoint, [
@@ -483,9 +448,9 @@ final class IdentityInquiry
                     ]);
             }
         } catch (Throwable $e) {
-            return self::connectionFailure($e, $provider);
+            return self::connectionFailure($e);
         }
 
-        return self::parseMatchingResponse($response, $provider);
+        return self::parseMatchingResponse($response);
     }
 }

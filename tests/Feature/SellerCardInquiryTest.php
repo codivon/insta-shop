@@ -22,20 +22,22 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * v0.87.0 — «استعلام‌ها» به‌صورتِ دو سرویسِ مستقل + درایورهای نیر وب (زحل)
- * و شاهراه/جیبیت + دکمهٔ «آزمایش اتصال» (درخواست صاحب سایت):
+ * v0.88.0 — «استعلام‌ها» روی یک سرویس‌دهندهٔ یکتا (شاهراه) — اصلاحِ صاحب
+ * سایت: «نمیخواستم که قسمت استعلام‌ها (هویتی و بانکی) را جدا کنی و
+ * نمیخواستم که یک پرووایدر استعلام جدید اضافه کنی، اون پرووایدر شاهراه
+ * خودش هر دو کار رو انجام میده … پس پرووایدر نیر وب رو حذف کن … یک کارد
+ * باشه که پرووایدر استعلام انتخاب بشه … و موارد استعلام‌های تطبیق کد ملی
+ * و شمارهٔ موبایل و تطبیق کارت بانکی و کد ملی به صورت چک باکس … وقتی هم
+ * که تطبیق کارت بانکی و کد ملی فعال بود، در پنل فروشنده موقع اضافه شدن
+ * کارت استعلام بگیره».
  *
- * «سرویس دهنده های استعلام رو محدود نکن فقط به شاهکار، در قسمت اطلاعات
- * فروشنده، سرویس شاهکار (کدملی و شماره موبایل) برسی و در قسمت کارت ها
- * زمانی که کارت جدید اضافه میشه، باید هر سرویس برسی کارت و کدملی برسی
- * بشه که مطلق به فروشنده باشه» + «من api key سرویس دهنده شاهراه رو وارد
- * کردم ولی مینویسه سرویس موقتا در دسترس نیست، برسی کن».
- *
- * پوشش: درایورِ زحل (POST /inquiry/shahkar و /check_card_with_national_code)،
- * مهرِ کارتِ تأییدشده، ردِ کارتِ بی‌ملکیت، ناتوانیِ سرویس (ثبت بدون مُهر)،
- * فروشندهٔ بی‌کدملی، کلیدِ لنگ، نامِ قدیمیِ «شاهراه» → درایورِ جیبیت،
- * کلیدهای لحظه‌ایِ دو سرویس، ذخیرهٔ اطلاعات کارت، دکمهٔ آزمایش اتصال،
- * وضعیتِ احراز در صفحهٔ فروشندهٔ ادمین و کارتِ «ذخیره»ی یکتای اطلاعات شخصی.
+ * پوشش: درایورِ شاهراه (GET ehraz-plus/matching با هدرِ x-api-key + POST
+ * nirweb/card-national با card_number/national_code/birth_date جلالی)،
+ * مهرِ کارتِ تأییدشده، ردِ کارتِ بی‌ملکیت، ناتوانیِ سرویس (ثبت کارت بدون
+ * مُهر)، فروشندهٔ بی‌کدملی، کلیدِ لنگ، نام‌های قدیمیِ پرووایدرها → شاهراه،
+ * کلیدِ مشترکِ دو استعلام + fallback کلیدِ کارتِ v0.87، ذخیرهٔ اطلاعاتِ
+ * سرویس‌دهنده، دکمهٔ آزمایش اتصال، وضعیتِ احراز در صفحهٔ فروشندهٔ ادمین و
+ * کارتِ «ذخیره»ی یکتای اطلاعات شخصی.
  */
 class SellerCardInquiryTest extends TestCase
 {
@@ -53,9 +55,9 @@ class SellerCardInquiryTest extends TestCase
     /** شماره شبای معتبر (mod-97) — فقط ۲۴ رقمِ بعد از IR. */
     private const SHEBA = '960629800000001234567890';
 
-    private const ZOHAL_SHAHKAR = 'service.zohal.io/api/v0/services/inquiry/shahkar';
+    private const SHAHRAH_SHAHKAR = 'api.shahrah.dev/api/v1/service/ehraz-plus/matching';
 
-    private const ZOHAL_CARD = 'service.zohal.io/api/v0/services/inquiry/check_card_with_national_code';
+    private const SHAHRAH_CARD = 'api.shahrah.dev/api/v1/service/nirweb/card-national';
 
     /* ───────────────────────── fixtures ───────────────────────── */
 
@@ -93,12 +95,13 @@ class SellerCardInquiryTest extends TestCase
         Setting::set('shops.inquiry_enabled', true, 'boolean');
     }
 
+    /** v0.88.0 — کلید و پرووایدر برای هر دو استعلام مشترک است. */
     private function enableCardService(array $overrides = []): void
     {
         $this->enableMaster();
         Setting::set('shops.inquiry_card_enabled', true, 'boolean');
-        Setting::set('shops.inquiry_card_provider', $overrides['provider'] ?? 'nirweb-zohal', 'text');
-        Setting::set('shops.inquiry_card_key', $overrides['key'] ?? 'zohal-test-key', 'text');
+        Setting::set('shops.inquiry_provider', $overrides['provider'] ?? 'shahrah', 'text');
+        Setting::set('shops.inquiry_shahrah_key', $overrides['key'] ?? 'shahrah-test-key', 'text');
 
         if (array_key_exists('url', $overrides)) {
             Setting::set('shops.inquiry_card_url', $overrides['url'], 'text');
@@ -153,8 +156,8 @@ class SellerCardInquiryTest extends TestCase
         $this->enableCardService();
 
         Http::fake([
-            '*'.$this::ZOHAL_CARD => Http::response([
-                'response_body' => ['data' => ['matched' => true], 'message' => '', 'error_code' => ''],
+            '*'.$this::SHAHRAH_CARD => Http::response([
+                'matched' => true, 'message' => '', 'error_code' => '',
             ]),
         ]);
 
@@ -170,14 +173,14 @@ class SellerCardInquiryTest extends TestCase
         $this->assertTrue($card->isVerified());
         $this->assertNotNull($card->card_verified_at);
 
-        // قراردادِ مستندات نیر وب: POST با کارت/کد ملی/تاریخ تولدِ جلالی + Bearer
+        // قراردادِ مستندات شاهراه (nirweb/card-national): POST با کارت/کد ملی/تاریخ تولدِ جلالی + هدرِ x-api-key
         Http::assertSent(function ($request): bool {
-            return str_contains($request->url(), self::ZOHAL_CARD)
+            return str_contains($request->url(), self::SHAHRAH_CARD)
                 && $request->method() === 'POST'
                 && $request->data()['card_number'] === self::CARD
                 && $request->data()['national_code'] === self::CODE_A
                 && $request->data()['birth_date'] === '1370/12/30'
-                && $request->hasHeader('Authorization', 'Bearer zohal-test-key');
+                && $request->hasHeader('x-api-key', 'shahrah-test-key');
         });
     }
 
@@ -186,8 +189,8 @@ class SellerCardInquiryTest extends TestCase
         $this->enableCardService();
 
         Http::fake([
-            '*'.$this::ZOHAL_CARD => Http::response([
-                'response_body' => ['data' => ['matched' => false], 'message' => '', 'error_code' => ''],
+            '*'.$this::SHAHRAH_CARD => Http::response([
+                'matched' => false, 'message' => '', 'error_code' => '',
             ]),
         ]);
 
@@ -207,7 +210,7 @@ class SellerCardInquiryTest extends TestCase
         $this->enableCardService();
 
         Http::fake([
-            '*'.$this::ZOHAL_CARD => Http::response(['boom'], 500),
+            '*'.$this::SHAHRAH_CARD => Http::response(['boom'], 500),
         ]);
 
         $seller = $this->makeSeller('7004');
@@ -258,19 +261,34 @@ class SellerCardInquiryTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /* ═══════════ ۲) درایورِ شاهکار — زحل و نامِ قدیمیِ شاهراه ═══════════ */
+    public function test_v087_card_only_key_still_works_until_a_shared_key_is_set(): void
+    {
+        // پنلِ v0.87 کلیدِ کارت را جداگانه می‌نوشت — تا وقتی کلیدِ مشترک خالی
+        // است، همان کلید قدیمی کار می‌کند
+        $this->enableCardService(['key' => '']);
+        Setting::set('shops.inquiry_card_key', 'legacy-card-key', 'text');
 
-    public function test_zohal_shahkar_driver_posts_the_documented_body_and_parses_the_envelope(): void
+        $this->assertSame('legacy-card-key', IdentityInquiry::apiKey(IdentityInquiry::SERVICE_CARD));
+        $this->assertTrue(IdentityInquiry::active(IdentityInquiry::SERVICE_CARD));
+
+        // کلیدِ مشترک هر دو سرویس را برمی‌گیرد
+        Setting::set('shops.inquiry_shahrah_key', 'shared-key', 'text');
+
+        $this->assertSame('shared-key', IdentityInquiry::apiKey(IdentityInquiry::SERVICE_CARD));
+        $this->assertSame('shared-key', IdentityInquiry::apiKey(IdentityInquiry::SERVICE_SHAHKAR));
+    }
+
+    /* ═══════════ ۲) درایورِ شاهکارِ شاهراه + نام‌های قدیمی ═══════════ */
+
+    public function test_shahrah_shahkar_driver_sends_the_documented_request_and_parses_matched(): void
     {
         $this->enableMaster();
         Setting::set('shops.inquiry_shahkar_enabled', true, 'boolean');
-        Setting::set('shops.inquiry_provider', 'nirweb-zohal', 'text');
-        Setting::set('shops.inquiry_shahrah_key', 'zohal-key-1', 'text');
+        Setting::set('shops.inquiry_provider', 'shahrah', 'text');
+        Setting::set('shops.inquiry_shahrah_key', 'shahrah-key-1', 'text');
 
         Http::fake([
-            '*'.$this::ZOHAL_SHAHKAR => Http::response([
-                'response_body' => ['data' => [], 'matched' => true, 'message' => '', 'error_code' => ''],
-            ]),
+            '*'.$this::SHAHRAH_SHAHKAR.'*' => Http::response(['matched' => true]),
         ]);
 
         $result = IdentityInquiry::match(self::CODE_A, '+98 913 000 2001');
@@ -278,39 +296,40 @@ class SellerCardInquiryTest extends TestCase
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['matched']);
 
-        Http::assertSent(fn ($request): bool => str_contains($request->url(), self::ZOHAL_SHAHKAR)
-            && $request->method() === 'POST'
-            && $request->data()['mobile'] === '09130002001'
-            && $request->data()['national_code'] === self::CODE_A
-            && $request->hasHeader('Authorization', 'Bearer zohal-key-1'));
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), self::SHAHRAH_SHAHKAR)
+            && $request->method() === 'GET'
+            && str_contains($request->url(), 'nationalCode='.self::CODE_A)
+            && str_contains($request->url(), 'mobileNumber=09130002001')
+            && $request->hasHeader('x-api-key', 'shahrah-key-1'));
     }
 
-    public function test_legacy_shahrah_provider_alias_maps_to_the_jibit_driver(): void
+    public function test_legacy_provider_values_all_normalize_to_shahrah(): void
     {
-        // همان مقداری که پنلِ v0.86.0 می‌نوشت — باید به درایورِ جیبیت نقشه شود
-        Setting::set('shops.inquiry_provider', 'shahrah', 'text');
-        Setting::set('shops.inquiry_shahrah_key', 'jibit-token-1', 'text');
+        // مقادیری که پنل‌های v0.86/v0.87 می‌نوشتند — همه به شاهراه نقشه می‌شوند
+        foreach (['shahrah', 'shahrah-jibit', 'nirweb-zohal'] as $legacy) {
+            Setting::set('shops.inquiry_provider', $legacy, 'text');
 
-        $this->assertSame('shahrah-jibit', IdentityInquiry::provider(IdentityInquiry::SERVICE_SHAHKAR));
-        $this->assertSame('https://napi.jibit.ir/ide/v1/services/matching', IdentityInquiry::endpoint(IdentityInquiry::SERVICE_SHAHKAR));
+            $this->assertSame('shahrah', IdentityInquiry::provider(IdentityInquiry::SERVICE_SHAHKAR));
+            $this->assertSame('shahrah', IdentityInquiry::provider(IdentityInquiry::SERVICE_CARD));
+        }
 
-        Http::fake([
-            'https://napi.jibit.ir/ide/v1/services/matching*' => Http::response(['matched' => false]),
-        ]);
-
-        $result = IdentityInquiry::match(self::CODE_A, '09130002001');
-
-        $this->assertTrue($result['ok']);
-        $this->assertFalse($result['matched']);
+        $this->assertSame(
+            'https://api.shahrah.dev/api/v1/service/ehraz-plus/matching',
+            IdentityInquiry::endpoint(IdentityInquiry::SERVICE_SHAHKAR),
+        );
+        $this->assertSame(
+            'https://api.shahrah.dev/api/v1/service/nirweb/card-national',
+            IdentityInquiry::endpoint(IdentityInquiry::SERVICE_CARD),
+        );
     }
 
-    public function test_unauthenticated_zohal_answer_reports_the_invalid_key(): void
+    public function test_unauthenticated_gateway_answer_reports_the_invalid_key(): void
     {
         $this->enableCardService();
 
         Http::fake([
-            '*'.$this::ZOHAL_CARD => Http::response([
-                'response_body' => ['data' => [], 'message' => 'اطلاعات برای اعتبارسنجی ارسال نشده است.', 'error_code' => 'not_authenticated'],
+            '*'.$this::SHAHRAH_CARD => Http::response([
+                'message' => 'Invalid API Key', 'error' => 'Unauthorized', 'statusCode' => 401,
             ], 401),
         ]);
 
@@ -318,11 +337,12 @@ class SellerCardInquiryTest extends TestCase
 
         $this->assertFalse($result['ok']);
         $this->assertStringContainsString('کلید API', $result['message']);
+        $this->assertStringContainsString('Invalid API Key', $result['message']);
     }
 
-    /* ═══════════ ۳) کلیدهای لحظه‌ای دو سرویس + اطلاعات سرویس‌دهندهٔ کارت ═══════════ */
+    /* ═══════════ ۳) چک‌باکس‌های لحظه‌ای + اطلاعات سرویس‌دهندهٔ مشترک ═══════════ */
 
-    public function test_service_toggles_persist_instantly(): void
+    public function test_service_checkboxes_persist_instantly(): void
     {
         $admin = $this->superAdmin();
 
@@ -340,26 +360,31 @@ class SellerCardInquiryTest extends TestCase
         $this->assertFalse(IdentityInquiry::serviceEnabled(IdentityInquiry::SERVICE_SHAHKAR));
         $this->assertTrue(IdentityInquiry::serviceEnabled(IdentityInquiry::SERVICE_CARD));
 
-        // استعلامِ شاهکار و کارت کلیدِ مستقل دارند — کارتِ بی‌کلید استعلام نمی‌گیرد
+        // استعلامِ بی‌کلید فعال نمی‌شود — کلیدِ مشترک خالی است
         $this->assertFalse(IdentityInquiry::active(IdentityInquiry::SERVICE_CARD));
     }
 
-    public function test_card_provider_credentials_save_and_activate_the_service(): void
+    public function test_shared_provider_credentials_save_and_activate_both_services(): void
     {
         $this->enableMaster();
         $this->superAdmin();
 
         Livewire::actingAs($this->superAdmin(), 'admin')
             ->test(ShopsSettings::class)
-            ->set('inquiryCardEnabled', true) // کلیدِ سرویس — همان لحظه ذخیره می‌شود
-            ->set('inquiryCardProvider', 'nirweb-zohal')
-            ->set('inquiryCardKey', 'zohal-key-9')
+            ->set('inquiryProvider', 'shahrah')
+            ->set('inquiryApiKey', 'shahrah-key-9')
+            ->set('inquiryShahkarEnabled', true) // چک‌باکس‌ها لحظه‌ای ذخیره می‌شوند
+            ->set('inquiryCardEnabled', true)
+            ->set('inquiryEndpoint', 'https://example.com/matching')
             ->set('inquiryCardEndpoint', 'https://example.com/card-check')
-            ->call('saveInquiryCard')
+            ->call('saveInquiry')
             ->assertHasNoErrors();
 
-        $this->assertSame('zohal-key-9', IdentityInquiry::apiKey(IdentityInquiry::SERVICE_CARD));
+        $this->assertSame('shahrah-key-9', IdentityInquiry::apiKey(IdentityInquiry::SERVICE_SHAHKAR));
+        $this->assertSame('shahrah-key-9', IdentityInquiry::apiKey(IdentityInquiry::SERVICE_CARD));
+        $this->assertSame('https://example.com/matching', IdentityInquiry::endpoint(IdentityInquiry::SERVICE_SHAHKAR));
         $this->assertSame('https://example.com/card-check', IdentityInquiry::endpoint(IdentityInquiry::SERVICE_CARD));
+        $this->assertTrue(IdentityInquiry::active(IdentityInquiry::SERVICE_SHAHKAR));
         $this->assertTrue(IdentityInquiry::active(IdentityInquiry::SERVICE_CARD));
     }
 
@@ -371,16 +396,16 @@ class SellerCardInquiryTest extends TestCase
         // یک پاسخِ ترتیبی: ۲۰۰ موفق → ۴۰۱ بی‌کلید → (بی‌کلیدِ خالی هیچ
         // درخواستی نمی‌زند و ترتیب تمام نمی‌شود)
         Http::fake([
-            '*'.$this::ZOHAL_SHAHKAR => Http::sequence()
-                ->push(['response_body' => ['data' => ['matched' => true]]])
-                ->push(['response_body' => ['data' => [], 'message' => '', 'error_code' => 'not_authenticated']], 401),
+            '*'.$this::SHAHRAH_SHAHKAR.'*' => Http::sequence()
+                ->push(['matched' => true])
+                ->push(['message' => 'Invalid API Key', 'statusCode' => 401], 401),
         ]);
 
         // ۱) موفق — پاسخِ ۲۰۰ با matched
         Livewire::actingAs($admin, 'admin')
             ->test(ShopsSettings::class)
             ->set('inquiryEnabled', true)
-            ->set('inquiryProvider', 'nirweb-zohal')
+            ->set('inquiryProvider', 'shahrah')
             ->set('inquiryApiKey', 'live-key')
             ->call('testInquiry', 'shahkar')
             ->assertDispatched('panel-toast', type: 'success');
@@ -389,7 +414,7 @@ class SellerCardInquiryTest extends TestCase
         Livewire::actingAs($admin, 'admin')
             ->test(ShopsSettings::class)
             ->set('inquiryEnabled', true)
-            ->set('inquiryProvider', 'nirweb-zohal')
+            ->set('inquiryProvider', 'shahrah')
             ->set('inquiryApiKey', 'live-key')
             ->call('testInquiry', 'shahkar')
             ->assertDispatched('panel-toast', type: 'error');
@@ -485,7 +510,7 @@ class SellerCardInquiryTest extends TestCase
             ->test(IdentityPage::class)
             ->set('firstName', 'علی')
             ->set('lastName', 'محمدی')
-            ->set('nationalCode', self::CODE_A)
+            ->set('nationalCode', self::CODE_B)
             ->call('save')
             ->assertDispatched('panel-toast', type: 'success');
 

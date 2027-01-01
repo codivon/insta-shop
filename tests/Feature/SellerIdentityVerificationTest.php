@@ -455,7 +455,8 @@ class SellerIdentityVerificationTest extends TestCase
         $admin = $this->superAdmin();
         $this->enableFeature();
 
-        $upload = File::fake()->image('national-card.jpg');
+        // PNG — تولیدِ تصویرِ آزمایشی به imagepng تکیه می‌کند (مستقل از کتابخانهٔ JPEG محیط)
+        $upload = File::fake()->image('national-card.png');
 
         Livewire::withoutLazyLoading()
             ->actingAs($seller, 'seller')

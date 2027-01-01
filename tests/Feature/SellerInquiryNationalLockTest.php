@@ -208,7 +208,7 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->enableInquiry();
 
         Http::fake([
-            '*/ide/v1/services/matching*' => Http::response(['matched' => true]),
+            '*/ehraz-plus/matching*' => Http::response(['matched' => true]),
         ]);
 
         $seller = $this->makeSeller('2001');
@@ -229,7 +229,7 @@ class SellerInquiryNationalLockTest extends TestCase
 
         Http::assertSent(fn ($request) => str_contains($request->url(), 'nationalCode='.self::VALID_NATIONAL_A)
             && str_contains($request->url(), 'mobileNumber='.rawurlencode($seller->phone))
-            && $request->hasHeader('Authorization', 'Bearer test-api-key'));
+            && $request->hasHeader('x-api-key', 'test-api-key'));
     }
 
     public function test_mismatching_inquiry_blocks_the_save_and_keeps_the_old_value(): void
@@ -238,7 +238,7 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->enableInquiry();
 
         Http::fake([
-            '*/ide/v1/services/matching*' => Http::response(['matched' => false]),
+            '*/ehraz-plus/matching*' => Http::response(['matched' => false]),
         ]);
 
         $seller = $this->makeSeller('2002');
@@ -260,20 +260,42 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->assertFalse($verification->isNationalCodeLocked());
     }
 
-    public function test_service_failure_saves_unlocked_and_a_recovered_retry_locks(): void
+    /**
+     * v0.88.0 — قاعدهٔ صاحب سایت: «خطای اعتبارسنجی از طرف پرووایدر استعلام»
+     * هم مانعِ ذخیره است — هیچ چیزی نوشته نمی‌شود و گامِ «تکمیل اطلاعات»
+     * اشتباهی کامل نمی‌شود؛ پس از بهبودِ سرویس، ذخیرهٔ بعدی استعلامِ تازه
+     * می‌گیرد و کد قفل می‌شود.
+     */
+    public function test_service_failure_blocks_the_save_and_a_recovered_retry_locks(): void
     {
         $this->enableFeature();
         $this->enableInquiry();
 
         // درخواستِ اول: سرویس پایین است؛ درخواستِ دوم: بهبود یافته و «تطبیق» می‌دهد
         Http::fake([
-            '*/ide/v1/services/matching*' => Http::sequence()
+            '*/ehraz-plus/matching*' => Http::sequence()
                 ->push(['error' => 'boom'], 500)
                 ->push(['matched' => true]),
         ]);
 
         $seller = $this->makeSeller('2003');
 
+        // ناتوانیِ سرویس — ذخیره رد می‌شود و هیچ چیزی نوشته نمی‌شود
+        Livewire::actingAs($seller, 'seller')
+            ->test(IdentityPage::class)
+            ->set('firstName', 'علی')
+            ->set('lastName', 'محمدی')
+            ->set('nationalCode', self::VALID_NATIONAL_A)
+            ->call('save')
+            ->assertHasErrors(['nationalCode']);
+
+        $verification = SellerIdentity::forSeller((int) $seller->id);
+
+        $this->assertNull($verification->national_code);
+        $this->assertNull($verification->first_name);
+        $this->assertFalse($verification->isNationalCodeLocked());
+
+        // سرویس بهبود یافته — ذخیرهٔ دوباره استعلام می‌گیرد و قفل می‌شود
         Livewire::actingAs($seller, 'seller')
             ->test(IdentityPage::class)
             ->set('firstName', 'علی')
@@ -284,16 +306,7 @@ class SellerInquiryNationalLockTest extends TestCase
 
         $verification = SellerIdentity::forSeller((int) $seller->id);
 
-        $this->assertFalse($verification->isNationalCodeLocked());
         $this->assertSame(self::VALID_NATIONAL_A, $verification->national_code);
-
-        // سرویس بهبود یافته — ذخیرهٔ بعدی (کدِ بدون تغییر) دوباره استعلام می‌گیرد
-        Livewire::actingAs($seller, 'seller')
-            ->test(IdentityPage::class)
-            ->set('nationalCode', self::VALID_NATIONAL_A)
-            ->call('save')
-            ->assertHasNoErrors();
-
         $this->assertTrue($verification->refresh()->isNationalCodeLocked());
     }
 
@@ -370,7 +383,7 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->enableInquiry();
 
         Http::fake([
-            '*/ide/v1/services/matching*' => Http::response(['matched' => true]),
+            '*/ehraz-plus/matching*' => Http::response(['matched' => true]),
         ]);
 
         $seller = $this->makeSeller('2006');
@@ -495,7 +508,7 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->enableInquiry();
 
         Http::fake([
-            'https://napi.jibit.ir/ide/v1/services/matching*' => Http::response(['matched' => true]),
+            'https://api.shahrah.dev/api/v1/service/ehraz-plus/matching*' => Http::response(['matched' => true]),
         ]);
 
         $result = IdentityInquiry::match(self::VALID_NATIONAL_A, '+98 913 000 2001');
@@ -503,10 +516,10 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['matched']);
 
-        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://napi.jibit.ir/ide/v1/services/matching')
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.shahrah.dev/api/v1/service/ehraz-plus/matching')
             && str_contains($request->url(), 'nationalCode=0012345679')
             && str_contains($request->url(), 'mobileNumber=09130002001')
-            && $request->hasHeader('Authorization', 'Bearer test-api-key'));
+            && $request->hasHeader('x-api-key', 'test-api-key'));
     }
 
     public function test_shahrah_match_reports_definitive_mismatch_and_service_failures(): void
@@ -515,7 +528,7 @@ class SellerInquiryNationalLockTest extends TestCase
 
         // پاسخِ اول: «تطبیق نکرد»؛ پاسخِ دوم: ۵۰۰ سمتِ سرویس
         Http::fake([
-            '*/ide/v1/services/matching*' => Http::sequence()
+            '*/ehraz-plus/matching*' => Http::sequence()
                 ->push(['matched' => false])
                 ->push(['error' => 'boom'], 500),
         ]);
@@ -537,7 +550,9 @@ class SellerInquiryNationalLockTest extends TestCase
         $this->enableInquiry();
 
         Http::fake([
-            '*/ide/v1/services/matching*' => Http::response(['message' => 'unauthenticated'], 401),
+            '*/ehraz-plus/matching*' => Http::response([
+                'message' => 'Invalid API Key', 'error' => 'Unauthorized', 'statusCode' => 401,
+            ], 401),
         ]);
 
         $result = IdentityInquiry::match(self::VALID_NATIONAL_A, '09130002001');

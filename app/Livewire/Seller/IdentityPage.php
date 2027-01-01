@@ -32,9 +32,12 @@ use Livewire\WithFileUploads;
  * ذخیره یک دکمه باشه و دکمه ذخیره پیشنویس رو حذف کن، و وقتی فیلد های
  * اجباری تکمیل نشده، ذخیره نشه»). A save with any required item
  * incomplete writes NOTHING (and burns no paid inquiry); a complete save
- * goes to the review queue (draft/rejected → pending) and notifies the
- * admin once; a pending row stays EDITABLE (fresh saves just update it,
- * without re-notifying) — only an APPROVED row is read-only for the seller.
+ * is only accepted when the ACTIVE استعلام answers «تطبیق» (v0.88.0 —
+ * owner: a mismatch OR a provider error must never save the info and
+ * falsely complete the «تکمیل اطلاعات» step). The accepted save goes to
+ * the review queue (draft/rejected → pending) and notifies the admin
+ * once; a pending row stays EDITABLE (fresh saves just update it, without
+ * re-notifying) — only an APPROVED row is read-only for the seller.
  * A rejected row is editable again and shows the admin's note.
  *
  * Privacy: uploaded scans live on the PRIVATE `local` disk — the page
@@ -198,7 +201,11 @@ class IdentityPage extends Component
      *   ۲) ولویدیشنِ فرمت‌ها
      *   ۳) کامل‌بودنِ مواردِ اجباری — ناقص یعنی هیچ چیزی ذخیره نمی‌شود
      *      (و هیچ استعلامِ هزینه‌داری هم زده نمی‌شود)
-     *   ۴) استعلام شاهکار کد ملی ↔ موبایل
+     *   ۴) استعلام شاهکار کد ملی ↔ موبایل — هر پاسخی جز «تطبیق» مانعِ
+     *      ذخیره است (v0.88.0: «در صورت اشتباه بودن و یکسان نبودن شماره با
+     *      کدملی، یا این که خطای اعتبارسنجی بده از طرف پرووایدر استعلام،
+     *      اطلاعات شخصی ذخیره میشه و مرحله تکمیل اطلاعات از بین میره» —
+     *      ناتوانیِ سرویس هم دیگر اجازهٔ ذخیره نمی‌گیرد)
      *   ۵) نوشتن + ارسال برای بررسی + اعلان به مدیر
      */
     public function save(): void
@@ -260,8 +267,11 @@ class IdentityPage extends Component
         // فروشنده تطبیق داده می‌شود (هر استعلام هزینه دارد؛ فقط همین‌جا و فقط
         // وقتی هنوز تأیید نشده صدا می‌شود — پس از تأیید، کد قفل است و دیگر
         // استعلامی در کار نیست).
+        // v0.88.0 — قاعدهٔ صاحب سایت: وقتی استعلام فعال است، فقط «تطبیق»
+        // اجازهٔ ذخیره می‌دهد؛ ناهمخوانی یا خطای سرویس‌دهنده یا قطعیِ اتصال
+        // یعنی هیچ چیزی ذخیره نمی‌شود — تا «اطلاعات شخصی» ناقص نمانَد و
+        // گامِ «تکمیل اطلاعات» چک‌لیست اشتباهی از بین نرود.
         $inquiryMatched = false;
-        $inquiryFailed = false; // سرویسِ فعالِ استعلام پاسخ نداد — ارسال برای بررسی به تعویق می‌افتد
         $code = $this->normalizedNationalCode();
 
         if ($code !== null
@@ -283,12 +293,15 @@ class IdentityPage extends Component
 
                 return;
             } else {
-                // سرویس پایین/تنظیم‌نشده — ذخیره بدون استعلام و بدون قفل؛
-                // ردیف قابل‌ویرایش می‌ماند تا ذخیرهٔ بعدی دوباره استعلام بگیرد.
-                $inquiryFailed = true;
+                // ناتوانیِ سرویس‌دهنده (قطعیِ اتصال/کلیدِ نامعتبر/پاسخِ نامفهوم) —
+                // v0.88.0: ذخیره انجام نمی‌شود و ردیف دست‌نخورده می‌ماند تا
+                // فروشنده بعد از رفعِ مشکل سرویس، دوباره «ذخیره» را بزند.
+                $message = 'استعلام شاهکار انجام نشد — '.$result['message'].' هیچ چیزی ذخیره نشد؛ پس از رفع مشکل سرویس، دوباره «ذخیره اطلاعات» را بزنید.';
 
-                $this->dispatch('panel-toast', type: 'warning',
-                    message: $result['message'].' اطلاعات ذخیره شد؛ پس از رفع مشکل سرویس، دوباره ذخیره کنید تا کد ملی تأیید و قفل شود.');
+                $this->addError('nationalCode', $message);
+                $this->dispatch('panel-toast', type: 'error', message: $message);
+
+                return;
             }
         }
 
@@ -309,43 +322,33 @@ class IdentityPage extends Component
 
         $this->syncDocumentAnswers($verification);
 
-        // v0.87.0 — ذخیرهٔ کامل = ارسال برای بررسی (دکمهٔ «ثبت برای بررسی»
-        // قدیم در همین‌جا ادغام شد): وضعیت به نوبتِ بررسی می‌رود و مدیر
-        // همان لحظه اعلان می‌گیرد. تنها استثنا: وقتی استعلامِ فعالِ شاهکار
-        // پاسخ نداد — ردیف در وضعیتِ قابل‌ویرایش می‌ماند تا فروشنده با رفعِ
-        // مشکل سرویس دوباره ذخیره کند و کد ملی تأیید و قفل شود (مسیرِ
-        // «ذخیره → قرنطینهٔ فقط‌خواندنی بدون استعلام» تله است).
-        if (! $inquiryFailed) {
-            // دکمهٔ «ذخیره»ی یکتا — وضعیت‌گذاری:
-            //   پیش‌نویس/ردشده → نوبتِ بررسی + اعلانِ مدیر (ارسال برای بررسی)
-            //   نوبتِ بررسی → فقط به‌روزرسانیِ همان ردیف (بدون اعلانِ تکراری)
-            $wasInQueue = $verification->status === SellerVerification::STATUS_PENDING;
+        // دکمهٔ «ذخیره»ی یکتا — وضعیت‌گذاری:
+        //   پیش‌نویس/ردشده → نوبتِ بررسی + اعلانِ مدیر (ارسال برای بررسی)
+        //   نوبتِ بررسی → فقط به‌روزرسانیِ همان ردیف (بدون اعلانِ تکراری)
+        $wasInQueue = $verification->status === SellerVerification::STATUS_PENDING;
 
-            if (! $wasInQueue) {
-                $verification->forceFill([
-                    'status' => SellerVerification::STATUS_PENDING,
-                    'admin_note' => null,
-                    'reviewed_at' => null,
-                ])->save();
+        if (! $wasInQueue) {
+            $verification->forceFill([
+                'status' => SellerVerification::STATUS_PENDING,
+                'admin_note' => null,
+                'reviewed_at' => null,
+            ])->save();
 
-                AdminNotifier::notify(
-                    'seller.verification',
-                    'مدارک احراز هویت ارسال شد 🛡️ '.($seller->full_name ?: '@'.$seller->instagram_username),
-                    'برای تأیید یا رد، صفحهٔ فروشنده را باز کنید.',
-                    route('admin.users.sellers.show', ['seller' => $seller->id]),
-                    'shield-check',
-                    $seller,
-                );
-            }
+            AdminNotifier::notify(
+                'seller.verification',
+                'مدارک احراز هویت ارسال شد 🛡️ '.($seller->full_name ?: '@'.$seller->instagram_username),
+                'برای تأیید یا رد، صفحهٔ فروشنده را باز کنید.',
+                route('admin.users.sellers.show', ['seller' => $seller->id]),
+                'shield-check',
+                $seller,
+            );
         }
 
         SellerIdentity::flushOnboarding($seller->id);
 
-        $this->dispatch('panel-toast', type: $inquiryFailed ? 'warning' : 'success', message: $inquiryMatched
+        $this->dispatch('panel-toast', type: 'success', message: $inquiryMatched
             ? 'اطلاعات شخصی ذخیره شد و کد ملی با استعلام شاهکار تأیید شد — کد ملی شما قفل شد. 🔒'
-            : ($inquiryFailed
-                ? 'اطلاعات شخصی ذخیره شد — اما استعلام شاهکار انجام نشد؛ پس از رفع مشکل سرویس دوباره ذخیره کنید تا کد ملی تأیید شود.'
-                : 'اطلاعات شخصی ذخیره و برای بررسی ثبت شد؛ نتیجه به‌صورت اعلان اطلاع داده می‌شود.'));
+            : 'اطلاعات شخصی ذخیره و برای بررسی ثبت شد؛ نتیجه به‌صورت اعلان اطلاع داده می‌شود.');
     }
 
     /**

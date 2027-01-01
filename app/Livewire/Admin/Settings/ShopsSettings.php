@@ -111,48 +111,43 @@ class ShopsSettings extends Component
 
     public bool $newDocRequired = false;
 
-    /* ── v0.87.0 — «استعلام‌ها»: دو سرویسِ مستقل، هرکدام با سرویس‌دهندهٔ خودش ──
+    /* ── v0.88.0 — «استعلام‌ها»: یک کارت، یک سرویس‌دهنده (شاهراه)، دو چک‌باکس ──
      *
-     * گزارش صاحب سایت (v0.87.0): «سرویس دهنده های استعلام رو محدود نکن فقط
-     * به شاهکار، در قسمت اطلاعات فروشنده، سرویس شاهکار (کدملی و شماره موبایل)
-     * برسی و در قسمت کارت ها زمانی که کارت جدید اضافه میشه، باید هر سرویس
-     * بررسی کارت و کدملی برسی بشه که مطلق به فروشنده باشه» + «من api key
-     * سرویس دهنده شاهراه رو وارد کردم ولی مینویسه سرویس موقتا در دسترس
-     * نیست، برسی کن».
+     * اصلاحِ صاحب سایت (v0.88.0): «نمیخواستم که قسمت استعلام‌ها (هویتی و
+     * بانکی) را جدا کنی و نمیخواستم که یک پرووایدر استعلام جدید اضافه کنی،
+     * اون پرووایدر شاهراه خودش هر دو کار رو انجام میده … پس پرووایدر نیر وب
+     * رو حذف کن … یک کارد باشه که پرووایدر استعلام انتخاب بشه و بر اساس
+     * پرووایدر فیلد های مورد نیاز را نمایش دهد و موارد استعلام های تطبیق
+     * کد ملی و شمارهٔ موبایل و تطبیق کارت بانکی و کد ملی به صورت چک باکس
+     * باشه یا رادیو باتون که بتونیم فعال و غیرفعال کنیم».
      *
-     *   سرویس شاهکار      → کلیدِ لحظه‌ای + سرویس‌دهنده + کلید + آدرس
-     *   سرویس کارت و کدملی → کلیدِ لحظه‌ای + سرویس‌دهنده + کلید + آدرس
-     * دکمهٔ «آزمایش اتصال» یک فراخوانِ واقعی و هزینه‌دار با دادهٔ نمونهٔ
-     * مستندات می‌زند و پاسخِ خام را گزارش می‌کند تا «موقتاً در دسترس نیست»
-     * قابلِ تشخیص شود (ریشهٔ رایج: جیبیت IP خارج را می‌بندد — سرویس‌دهندهٔ
-     * نیر وب/زحل از همه‌جا پاسخ می‌دهد).
+     * یک سرویس‌دهنده (شاهراه) + یک کلید API مشترک؛ دو استعلام با چک‌باکس
+     * لحظه‌ای فعال/غیرفعال می‌شوند و هرکدام آدرسِ API و «آزمایش اتصال»
+     * خودش را دارد (فراخوانِ واقعی و هزینه‌دار با دادهٔ نمونهٔ مستندات).
+     * ریشهٔ «سرویس موقتاً در دسترس نیست» هم همین‌جا در سرویس‌دهنده حل شد:
+     * کلید حالا با هدرِ x-api-key به api.shahrah.dev می‌رود (کدِ قبلی
+     * Bearer می‌فرستاد و پاسخِ «Invalid API Key» می‌گرفت).
      */
 
     /** کلید اصلی استعلام — خاموش یعنی هیچ استعلام هزینه‌داری در هیچ جایی زده نمی‌شود. */
     public bool $inquiryEnabled = false;
 
-    /** سرویس «شاهکار» (کد ملی ↔ موبایل) — فعال/غیرفعال مستقل. */
+    /** استعلام «تطبیق کد ملی و شمارهٔ موبایل» (شاهکار) — چک‌باکسِ لحظه‌ای. */
     public bool $inquiryShahkarEnabled = true;
 
-    /** سرویس‌دهندهٔ سرویس شاهکار. */
-    public string $inquiryProvider = 'nirweb-zohal';
+    /** سرویس‌دهندهٔ استعلام — مشترک بین هر دو استعلام (شاهراه). */
+    public string $inquiryProvider = 'shahrah';
 
-    /** کلید API سرویس‌دهندهٔ شاهکار (در settings ذخیره می‌شود). */
+    /** کلید API سرویس‌دهندهٔ استعلام — مشترک بین هر دو استعلام. */
     public string $inquiryApiKey = '';
 
-    /** آدرس API شاهکار — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
+    /** آدرس API استعلام شاهکار — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
     public string $inquiryEndpoint = '';
 
-    /** سرویس «تطبیق کارت و کد ملی» — فعال/غیرفعال مستقل. */
+    /** استعلام «تطبیق کارت بانکی و کد ملی» — چک‌باکسِ لحظه‌ای. */
     public bool $inquiryCardEnabled = false;
 
-    /** سرویس‌دهندهٔ سرویس کارت. */
-    public string $inquiryCardProvider = 'nirweb-zohal';
-
-    /** کلید API سرویس‌دهندهٔ کارت. */
-    public string $inquiryCardKey = '';
-
-    /** آدرس API کارت — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
+    /** آدرس API استعلام کارت — خالی = آدرس مستنداتِ پیش‌فرض سرویس‌دهنده. */
     public string $inquiryCardEndpoint = '';
 
     public function mount(): void
@@ -190,8 +185,6 @@ class ShopsSettings extends Component
         $this->inquiryApiKey = IdentityInquiry::apiKey(IdentityInquiry::SERVICE_SHAHKAR);
         $this->inquiryEndpoint = trim((string) Setting::get('shops.inquiry_shahrah_url', ''));
         $this->inquiryCardEnabled = IdentityInquiry::serviceEnabled(IdentityInquiry::SERVICE_CARD);
-        $this->inquiryCardProvider = IdentityInquiry::provider(IdentityInquiry::SERVICE_CARD);
-        $this->inquiryCardKey = IdentityInquiry::apiKey(IdentityInquiry::SERVICE_CARD);
         $this->inquiryCardEndpoint = trim((string) Setting::get('shops.inquiry_card_url', ''));
     }
 
@@ -302,7 +295,7 @@ class ShopsSettings extends Component
             : 'سرویس تطبیق کارت خاموش شد — کارت‌ها بدون استعلام ثبت می‌شوند. ✅');
     }
 
-    /** تغییر سرویس‌دهندهٔ شاهکار — همان لحظه ذخیره می‌شود. */
+    /** تغییر سرویس‌دهندهٔ استعلام (مشترکِ هر دو استعلام) — همان لحظه ذخیره می‌شود. */
     public function updatedInquiryProvider(): void
     {
         if (! isset(IdentityInquiry::providersFor(IdentityInquiry::SERVICE_SHAHKAR)[$this->inquiryProvider])) {
@@ -312,91 +305,55 @@ class ShopsSettings extends Component
         Setting::set('shops.inquiry_provider', $this->inquiryProvider, 'text');
 
         $this->dispatch('panel-toast', type: 'success',
-            message: 'سرویس‌دهندهٔ شاهکار: '.IdentityInquiry::PROVIDERS[$this->inquiryProvider]['label'].' — ذخیره شد. ✅');
+            message: 'سرویس‌دهندهٔ استعلام: '.IdentityInquiry::PROVIDERS[$this->inquiryProvider]['label'].' — ذخیره شد. ✅');
     }
 
-    /** تغییر سرویس‌دهندهٔ کارت — همان لحظه ذخیره می‌شود. */
-    public function updatedInquiryCardProvider(): void
-    {
-        if (! isset(IdentityInquiry::providersFor(IdentityInquiry::SERVICE_CARD)[$this->inquiryCardProvider])) {
-            $this->inquiryCardProvider = IdentityInquiry::provider(IdentityInquiry::SERVICE_CARD);
-        }
-
-        Setting::set('shops.inquiry_card_provider', $this->inquiryCardProvider, 'text');
-
-        $this->dispatch('panel-toast', type: 'success',
-            message: 'سرویس‌دهندهٔ تطبیق کارت: '.IdentityInquiry::PROVIDERS[$this->inquiryCardProvider]['label'].' — ذخیره شد. ✅');
-    }
-
-    /** ذخیرهٔ اطلاعات سرویس‌دهندهٔ شاهکار (کلید API + آدرس اختیاری) — دکمهٔ داخل کارت. */
+    /** ذخیرهٔ اطلاعات سرویس‌دهندهٔ استعلام — کلیدِ مشترک + هر دو آدرسِ اختیاری. */
     public function saveInquiry(): void
     {
         $this->validateWithToast(fn () => $this->validate([
             'inquiryProvider' => ['required', 'in:'.implode(',', array_keys(IdentityInquiry::providersFor(IdentityInquiry::SERVICE_SHAHKAR)))],
             'inquiryApiKey' => ['nullable', 'string', 'max:500'],
             'inquiryEndpoint' => ['nullable', 'string', 'max:500', 'url'],
+            'inquiryCardEndpoint' => ['nullable', 'string', 'max:500', 'url'],
         ], [
             'inquiryProvider.in' => 'سرویس‌دهندهٔ استعلام را انتخاب کنید.',
-            'inquiryEndpoint.url' => 'آدرس API باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
+            'inquiryEndpoint.url' => 'آدرس API استعلام هویتی باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
+            'inquiryCardEndpoint.url' => 'آدرس API استعلام بانکی باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
         ]));
 
-        $snapshot = ActivityLogger::settingsSnapshot(['shops.inquiry_provider', 'shops.inquiry_shahrah_key', 'shops.inquiry_shahrah_url']);
+        $snapshot = ActivityLogger::settingsSnapshot(['shops.inquiry_provider', 'shops.inquiry_shahrah_key', 'shops.inquiry_shahrah_url', 'shops.inquiry_card_url']);
 
         Setting::set('shops.inquiry_provider', $this->inquiryProvider, 'text');
         Setting::set('shops.inquiry_shahrah_key', trim($this->inquiryApiKey), 'text');
         Setting::set('shops.inquiry_shahrah_url', trim($this->inquiryEndpoint), 'text');
+        Setting::set('shops.inquiry_card_url', trim($this->inquiryCardEndpoint), 'text');
 
-        ActivityLogger::logSettingsChanged('اطلاعات سرویس‌دهندهٔ شاهکار ذخیره شد', $snapshot, [
+        ActivityLogger::logSettingsChanged('اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد', $snapshot, [
             'shops.inquiry_provider' => $this->inquiryProvider,
             'shops.inquiry_shahrah_key' => $this->inquiryApiKey !== '' ? '(تنظیم شده)' : '(خالی)',
             'shops.inquiry_shahrah_url' => trim($this->inquiryEndpoint) !== '' ? trim($this->inquiryEndpoint) : '(پیش‌فرض)',
-        ]);
-
-        $this->dispatch('panel-toast', type: 'success', message: $this->inquiryApiKey !== ''
-            ? 'اطلاعات سرویس‌دهندهٔ شاهکار ذخیره شد — با دکمهٔ «آزمایش اتصال» سلامتِ آن را بسنجید. ✅'
-            : 'اطلاعات سرویس‌دهندهٔ شاهکار ذخیره شد (کلید API خالی است — استعلام فعلاً کار نمی‌کند). ⚠️');
-    }
-
-    /** ذخیرهٔ اطلاعات سرویس‌دهندهٔ کارت (کلید API + آدرس اختیاری). */
-    public function saveInquiryCard(): void
-    {
-        $this->validateWithToast(fn () => $this->validate([
-            'inquiryCardProvider' => ['required', 'in:'.implode(',', array_keys(IdentityInquiry::providersFor(IdentityInquiry::SERVICE_CARD)))],
-            'inquiryCardKey' => ['nullable', 'string', 'max:500'],
-            'inquiryCardEndpoint' => ['nullable', 'string', 'max:500', 'url'],
-        ], [
-            'inquiryCardProvider.in' => 'سرویس‌دهندهٔ تطبیق کارت را انتخاب کنید.',
-            'inquiryCardEndpoint.url' => 'آدرس API باید یک آدرس اینترنتی معتبر باشد (مثل https://…).',
-        ]));
-
-        $snapshot = ActivityLogger::settingsSnapshot(['shops.inquiry_card_provider', 'shops.inquiry_card_key', 'shops.inquiry_card_url']);
-
-        Setting::set('shops.inquiry_card_provider', $this->inquiryCardProvider, 'text');
-        Setting::set('shops.inquiry_card_key', trim($this->inquiryCardKey), 'text');
-        Setting::set('shops.inquiry_card_url', trim($this->inquiryCardEndpoint), 'text');
-
-        ActivityLogger::logSettingsChanged('اطلاعات سرویس‌دهندهٔ تطبیق کارت ذخیره شد', $snapshot, [
-            'shops.inquiry_card_provider' => $this->inquiryCardProvider,
-            'shops.inquiry_card_key' => $this->inquiryCardKey !== '' ? '(تنظیم شده)' : '(خالی)',
             'shops.inquiry_card_url' => trim($this->inquiryCardEndpoint) !== '' ? trim($this->inquiryCardEndpoint) : '(پیش‌فرض)',
         ]);
 
-        $this->dispatch('panel-toast', type: 'success', message: $this->inquiryCardKey !== ''
-            ? 'اطلاعات سرویس‌دهندهٔ تطبیق کارت ذخیره شد — با دکمهٔ «آزمایش اتصال» سلامتِ آن را بسنجید. ✅'
-            : 'اطلاعات سرویس‌دهندهٔ تطبیق کارت ذخیره شد (کلید API خالی است — استعلام کارت فعلاً کار نمی‌کند). ⚠️');
+        $this->dispatch('panel-toast', type: 'success', message: $this->inquiryApiKey !== ''
+            ? 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد — با دکمهٔ «آزمایش اتصال» سلامتِ هر دو سرویس را بسنجید. ✅'
+            : 'اطلاعات سرویس‌دهندهٔ استعلام ذخیره شد (کلید API خالی است — استعلام فعلاً کار نمی‌کند). ⚠️');
     }
 
     /**
-     * v0.87.0 — «آزمایش اتصال»: یک فراخوانِ واقعی و هزینه‌دار با دادهٔ
+     * v0.88.0 — «آزمایش اتصال»: یک فراخوانِ واقعی و هزینه‌دار با دادهٔ
      * نمونهٔ مستندات، با همان مقادیری که همین حالا در فرم است (حتی قبل از
      * ذخیره) — پاسخِ خام گزارش می‌شود تا «سرویس موقتاً در دسترس نیست»
-     * قابلِ تشخیص شود: کلیدِ نامعتبر، آدرسِ اشتباه یا مسدودیِ IP خارج.
+     * قابلِ تشخیص شود: کلیدِ نامعتبر، آدرسِ اشتباه یا قطعیِ اتصالِ سرور.
      */
     public function testInquiry(string $service): void
     {
+        // کلید و سرویس‌دهنده مشترک است؛ فقط آدرسِ override برای هر استعلام جداست
         if ($service === IdentityInquiry::SERVICE_CARD) {
-            $provider = $this->inquiryCardProvider;
-            $key = $this->inquiryCardKey;
+            $service = IdentityInquiry::SERVICE_CARD;
+            $provider = $this->inquiryProvider;
+            $key = $this->inquiryApiKey;
             $endpoint = $this->inquiryCardEndpoint;
         } else {
             $service = IdentityInquiry::SERVICE_SHAHKAR;
@@ -591,8 +548,6 @@ class ShopsSettings extends Component
             'inquiryApiKey' => ['nullable', 'string', 'max:500'],
             'inquiryEndpoint' => ['nullable', 'string', 'max:500', 'url'],
             'inquiryCardEnabled' => ['boolean'],
-            'inquiryCardProvider' => ['required', 'in:'.implode(',', array_keys(IdentityInquiry::providersFor(IdentityInquiry::SERVICE_CARD)))],
-            'inquiryCardKey' => ['nullable', 'string', 'max:500'],
             'inquiryCardEndpoint' => ['nullable', 'string', 'max:500', 'url'],
         ];
     }
