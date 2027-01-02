@@ -104,6 +104,12 @@ class ShopsSettings extends Component
     /** لیست فیلدهای مدارک و مجوزها (توسط مدیر ساخته می‌شود). */
     public array $verificationDocuments = [];
 
+    /**
+     * v0.95.0 — متنِ راهنمای «عکس سلفی با کارت ملی» — خالی بودن یعنی
+     * استفاده از متنِ پیش‌فرض (SellerIdentity::SELFIE_GUIDE_DEFAULT).
+     */
+    public string $selfieGuideText = '';
+
     /* ── فرم «افزودن مورد جدید» ── */
     public string $newDocLabel = '';
 
@@ -184,6 +190,7 @@ class ShopsSettings extends Component
         $this->verificationEnabled = SellerIdentity::enabled();
         $this->verificationPersonal = SellerIdentity::personalRequired();
         $this->verificationDocuments = SellerIdentity::documentFields();
+        $this->selfieGuideText = SellerIdentity::selfieGuideText();
 
         $this->inquiryEnabled = IdentityInquiry::enabled();
         $this->inquiryShahkarEnabled = IdentityInquiry::serviceEnabled(IdentityInquiry::SERVICE_SHAHKAR);
@@ -244,6 +251,11 @@ class ShopsSettings extends Component
         $this->validateWithToast(fn () => $this->validate($this->documentRules(), $this->messages()));
 
         $this->persistDocuments();
+
+        // v0.95.0 — متن راهنمای عکس سلفی با کارت ملی — خالی = متن پیش‌فرض
+        $guide = trim($this->selfieGuideText);
+        Setting::set(SellerIdentity::SELFIE_GUIDE_SETTING, $guide !== '' ? $guide : '', 'text');
+
         SellerOnboarding::flushAll();
 
         $this->dispatch('panel-toast', type: 'success', message: 'فیلدهای مدارک و مجوزها ذخیره شد. ✅');
@@ -462,6 +474,23 @@ class ShopsSettings extends Component
             ->filter()
             ->values()
             ->all();
+
+        // v0.95.0 — «عکس سلفی با کارت ملی» هرگز از لیستِ ذخیره‌شده حذف نمی‌شود
+        // (حذفش یعنی دوباره‌سرِ جایش — ردیفِ پیش‌فرض). نمایش/اجباری‌بودنش با
+        // همان دو کلیدِ فعال/اجباری کنترل می‌شود.
+        $hasSelfie = false;
+
+        foreach ($cleanDocuments as $row) {
+            if (($row['id'] ?? null) === SellerIdentity::SELFIE_FIELD_ID) {
+                $hasSelfie = true;
+
+                break;
+            }
+        }
+
+        if (! $hasSelfie) {
+            $cleanDocuments[] = SellerIdentity::SELFIE_FIELD_DEFAULT;
+        }
 
         $this->verificationDocuments = $cleanDocuments;
         Setting::set('shops.verification_documents', $cleanDocuments, 'json');

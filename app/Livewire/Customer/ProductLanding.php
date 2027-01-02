@@ -38,9 +38,6 @@ class ProductLanding extends Component
     /** The variant the customer picked (null = variant-less product). */
     public ?int $selectedVariantId = null;
 
-    /** Shows the «بررسی سبد و پرداخت» call-to-action after a successful add. */
-    public bool $justAdded = false;
-
     public function mount(int $productId): void
     {
         // Public page — only published products of publicly visible shops.
@@ -98,7 +95,6 @@ class ProductLanding extends Component
     {
         if ($this->variants->contains('id', $variantId)) {
             $this->selectedVariantId = $variantId;
-            $this->justAdded = false;
         }
     }
 
@@ -149,6 +145,11 @@ class ProductLanding extends Component
     /**
      * The ONE action of the page — «محصول به سبد اضافه بشه». Works for
      * guests (the shared-cookie cart) exactly like the product page.
+     *
+     * v0.95.0 — owner: «بعد از افزودن به سبد مستقیم بره صفحه checkout» —
+     * a successful add NAVIGATES straight to checkout (wire:navigate);
+     * no success toast, no intermediate state. Failures stay on the
+     * page with their honest toast.
      */
     public function addToCart(): void
     {
@@ -198,10 +199,9 @@ class ProductLanding extends Component
 
         $item->update(['quantity' => $item->quantity + 1]);
 
-        $this->justAdded = true;
-
         $this->dispatch('cart-changed', count: $cart->countDistinct());
-        $this->dispatch('product-toast', message: 'به سبد خرید اضافه شد. ✅');
+
+        $this->redirect(route('shop.checkout'), navigate: true);
     }
 
     /* ───────────────────── data ───────────────────────── */

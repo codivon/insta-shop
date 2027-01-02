@@ -363,19 +363,29 @@
 
                     <div class="mt-3 space-y-2">
                         @forelse ($verificationDocuments as $index => $doc)
-                            <div wire:key="doc-{{ $doc['id'] ?? $index }}" class="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                            @php
+                                // v0.95.0 — ردیفِ پیش‌فرضِ «عکس سلفی با کارت ملی»:
+                                // تایپش قفل است، حذف ندارد و با بجِ «پیش‌فرض» متمایز می‌شود
+                                $isSelfieRow = ($doc['id'] ?? '') === \App\Support\SellerIdentity::SELFIE_FIELD_ID;
+                            @endphp
+                            <div wire:key="doc-{{ $doc['id'] ?? $index }}" class="rounded-xl border {{ $isSelfieRow ? 'border-violet-200 dark:border-violet-900' : 'border-slate-200 dark:border-slate-700' }} bg-white p-3 dark:bg-slate-900">
                                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:order-1">
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-lg {{ $isSelfieRow ? 'bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }} sm:order-1">
                                         <x-icon name="{{ \App\Support\SellerIdentity::typeIcon($doc['type'] ?? 'text') }}" class="size-4" />
                                     </span>
                                     <input type="text" wire:model.blur="verificationDocuments.{{ $index }}.label" placeholder="عنوان مورد"
                                            class="h-10 w-full min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-700 dark:bg-slate-900 sm:order-2">
-                                    <select wire:model="verificationDocuments.{{ $index }}.type"
-                                            class="h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold outline-none transition focus:border-teal-400 dark:border-slate-700 dark:bg-slate-900 sm:order-3 sm:w-44">
-                                        @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
-                                            <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
-                                        @endforeach
-                                    </select>
+                                    <div class="flex items-center gap-2 sm:order-3">
+                                        @if ($isSelfieRow)
+                                            <span class="shrink-0 rounded-full bg-violet-100 px-2.5 py-1.5 text-[9px] font-black text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">پیش‌فرض</span>
+                                        @endif
+                                        <select wire:model="verificationDocuments.{{ $index }}.type" @disabled($isSelfieRow)
+                                                class="h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold outline-none transition focus:border-teal-400 dark:border-slate-700 dark:bg-slate-900 sm:w-44 {{ $isSelfieRow ? 'cursor-not-allowed opacity-60' : '' }}">
+                                            @foreach (\App\Support\SellerIdentity::FIELD_TYPES as $typeKey => $typeLabel)
+                                                <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
                                 </div>
                                 <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 sm:px-1">
                                     <label class="flex cursor-pointer items-center gap-2">
@@ -394,10 +404,10 @@
                                         </span>
                                         <span class="text-[10px] font-extrabold {{ ($doc['active'] ?? true) ? 'text-primary-600 dark:text-primary-400' : 'text-slate-500 dark:text-slate-400' }}">فعال</span>
                                     </label>
-                                    <button type="button" wire:click="removeDocument({{ $index }})" wire:loading.attr="disabled" wire:target="removeDocument"
-                                            class="ms-auto grid size-8 place-items-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400"
-                                            title="حذف مورد">
-                                        <x-icon name="trash" class="size-3.5" />
+                                    <button type="button" @if ($isSelfieRow) disabled @else wire:click="removeDocument({{ $index }})" @endif wire:loading.attr="disabled" wire:target="removeDocument"
+                                            class="ms-auto grid size-8 place-items-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400"
+                                            title="{{ $isSelfieRow ? 'این مورد پیش‌فرض است و حذف نمیشود — با کلید «فعال» مخفی کنید' : 'حذف مورد' }}">
+                                        <x-icon name="{{ $isSelfieRow ? 'lock' : 'trash' }}" class="size-3.5" />
                                     </button>
                                 </div>
                                 @error('verificationDocuments.'.$index.'.label') <p class="mt-1 text-[10px] font-bold text-rose-500 sm:px-1">{{ $message }}</p> @enderror
@@ -448,6 +458,29 @@
                                 </button>
                             </div>
                         </div>
+                    </div>
+
+                    {{-- v0.95.0 — متنِ راهنمای «عکس سلفی با کارت ملی»: در پنل فروشنده، بالای فیلدِ
+                         سلفی یک بنرِ «راهنمای گرفتن عکس سلفی را حتما بخوانید» می‌آید که با ضربه
+                         رویش، مودالِ راهنما (از پایین) با همین متن + تصویرِ نمونه باز می‌شود.
+                         متنِ پیش‌فرض ثابتِ کد است؛ اینجا می‌توانید ویرایشش کنید — خالی‌کردن یعنی برگشت به پیش‌فرض. --}}
+                    <div class="mt-3 rounded-2xl border border-violet-200 bg-violet-50/50 p-4 dark:border-violet-900 dark:bg-violet-950/20">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h4 class="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                <x-icon name="help-circle" class="size-4 text-violet-500" />
+                                راهنمای «عکس سلفی با کارت ملی»
+                            </h4>
+                            <span class="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-1 text-[9px] font-black text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+                                در مودالِ راهنمای پنل فروشنده نمایش داده می‌شود
+                            </span>
+                        </div>
+                        <textarea wire:model.blur="selfieGuideText" rows="10"
+                                  placeholder="متن پیش‌فرض کد — برای ویرایش بنویسید؛ خالی بگذارید تا متن پیش‌فرض استفاده شود"
+                                  class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12px] font-semibold leading-6 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-500/10 dark:border-slate-700 dark:bg-slate-900">{{ old('selfieGuideText', $selfieGuideText) }}</textarea>
+                        <div class="mt-2 flex items-center justify-between gap-2">
+                            <p class="text-[9px] leading-4 text-slate-400">با دکمهٔ «ذخیرهٔ مدارک» همان بالا ذخیره می‌شود — متنِ خالی یعنی متنِ پیش‌فرض.</p>
+                        </div>
+                        @error('selfieGuideText') <p class="mt-1 text-[10px] font-bold text-rose-500">{{ $message }}</p> @enderror
                     </div>
 
                     <div class="mt-3 flex items-start gap-2 rounded-xl border border-dashed border-teal-300 bg-teal-50/70 px-3 py-2.5 text-[10px] font-semibold leading-5 text-teal-700 dark:border-teal-800 dark:bg-teal-950/20 dark:text-teal-300">

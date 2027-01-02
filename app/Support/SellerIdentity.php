@@ -54,6 +54,65 @@ final class SellerIdentity
         'birth_date' => 'calendar',
     ];
 
+    /* ── v0.95.0 — «عکس سلفی با کارت ملی» ──────────────────────────
+     *
+     * Owner: «میخوام یک مورد دیگه به مدارک و مجوزها اضافه کنی و به صورت
+     * پیشفرض در لیست دریافت مدارک و مجوزها (احراز هویت فروشنده) باشد،
+     * و قابلیت نمایش و عدم نمایش و اجباری بودن و نبودن را دارا باشه».
+     *
+     * The field is a DEFAULT ROW of the admin-built document list: it is
+     * merged into documentFields() whenever the stored JSON lacks it, so
+     * fresh AND existing installs get it without a migration. The admin
+     * toggles its نمایش (active) / اجباری (required) like any other row —
+     * only the row itself cannot be deleted (it re-merges on next read).
+     * Default required = FALSE: an APPROVED seller is read-only and could
+     * otherwise never satisfy a newly-required document again.
+     *
+     * The seller panel shows a clickable «راهنمای گرفتن عکس سلفی را حتما
+     * بخوانید» banner above the upload of THIS field; the guide text is
+     * admin-editable (selfieGuideText / shops.selfie_guide_text) and
+     * falls back to SELFIE_GUIDE_DEFAULT when the setting is empty. */
+    public const SELFIE_FIELD_ID = 'selfie_card';
+
+    public const SELFIE_FIELD_LABEL = 'عکس سلفی با کارت ملی';
+
+    /** Default row of the document list (visible, optional). */
+    public const SELFIE_FIELD_DEFAULT = [
+        'id' => self::SELFIE_FIELD_ID,
+        'label' => self::SELFIE_FIELD_LABEL,
+        'type' => 'image',
+        'required' => false,
+        'active' => true,
+    ];
+
+    /** Setting key of the admin-editable guide text. */
+    public const SELFIE_GUIDE_SETTING = 'shops.selfie_guide_text';
+
+    /** Public asset shown inside the guide modal (the owner's illustration). */
+    public const SELFIE_GUIDE_IMAGE = '/images/guide/selfie-card.jpg';
+
+    /** The default guide text — adapted for Mallona (was copied from another site). */
+    public const SELFIE_GUIDE_DEFAULT = <<<'TXT'
+    نکات مهم جهت تهیهٔ عکس احراز هویت:
+
+    - کارت ملی خود را به‌گونه‌ای در دست بگیرید که مشخصات آن کاملاً واضح و خوانا باشد.
+    - متن زیر باید به‌صورت دست‌نویس روی کاغذ نوشته شود و نام کامل به‌همراه تاریخ و امضا به‌صورت واضح در زیر آن قید شود:
+
+    «ضمن مطالعه و تأیید قوانین استفاده از خدمات مالونا، مدارک به‌جهت احراز هویت در این سایت ارسال گردیده است. همچنین متعهد می‌شوم حساب کاربری و مدارک خود را در اختیار اشخاص غیر قرار ندهم.»
+
+    نام و نام خانوادگی:
+    تاریخ:
+    امضا:
+
+    سایر نکات مهم:
+
+    - از نوشتن متن با ماژیک خودداری کنید.
+    - مدارک باید کاملاً خوانا و واضح باشند؛ عکس‌های تار و ناخوانا تأیید نمی‌شوند.
+    - تصاویر نباید به‌صورت آینه‌ای یا معکوس باشند.
+    - کارت ملی را روی فرم تعهد نچسبانید.
+    - رعایت حجاب اسلامی برای بانوان الزامی است.
+    TXT;
+
     /**
      * Admin-selectable document field types — each maps to a distinct
      * validation on the seller panel (v0.85.0: «تایپ هارو بیشتر کن که بر
@@ -130,6 +189,26 @@ final class SellerIdentity
             return [];
         }
 
+        // v0.95.0 — «عکس سلفی با کارت ملی» is a DEFAULT member of the list:
+        // whenever the stored JSON does not carry it (a PRE-0.95 install or
+        // an emptied list), the default row is appended. The check happens
+        // on the RAW stored rows — before the onlyActive filter — so a
+        // deactivated selfie stays deactivated for the seller form and is
+        // never resurrected there (only the admin view sees it, to re-enable).
+        $selfieStored = false;
+
+        foreach ($stored as $row) {
+            if (is_array($row)
+                && isset($row['id'])
+                && trim((string) $row['id']) === self::SELFIE_FIELD_ID
+                && isset($row['label'])
+                && trim((string) $row['label']) !== '') {
+                $selfieStored = true;
+
+                break;
+            }
+        }
+
         $out = [];
 
         foreach ($stored as $row) {
@@ -160,7 +239,29 @@ final class SellerIdentity
             $out[] = $field;
         }
 
+        // the default selfie row joins ONLY when nothing stored it — and,
+        // for the seller form (onlyActive), only while its default state is
+        // an active one (a stored-but-deactivated selfie never resurrects)
+        if (! $selfieStored && (! $onlyActive || self::SELFIE_FIELD_DEFAULT['active'])) {
+            $out[] = self::SELFIE_FIELD_DEFAULT;
+        }
+
         return $out;
+    }
+
+    /**
+     * The guide text of the «عکس سلفی با کارت ملی» banner — the admin's
+     * stored text when non-empty, otherwise SELFIE_GUIDE_DEFAULT.
+     */
+    public static function selfieGuideText(): string
+    {
+        $stored = Setting::get(self::SELFIE_GUIDE_SETTING, null);
+
+        if (is_string($stored) && trim($stored) !== '') {
+            return trim($stored);
+        }
+
+        return self::SELFIE_GUIDE_DEFAULT;
     }
 
     /* ───────────────────────── answers ───────────────────────── */

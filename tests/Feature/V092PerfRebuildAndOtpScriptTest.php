@@ -22,11 +22,12 @@ use Tests\TestCase;
  *    این آزمون‌ها سنتینلِ ساختاریِ همان رفع‌اند.
  *
  * 2) درخواست‌های favicon به دامنه‌های فیلترشده (?ipwa=…) در هر بار لود:
- *    آن‌ها تصاویرِ پروبِ تشخیص فیلترشکن در pwa-sheets بودند — روی نسخهٔ
- *    لوکال نمی‌توانند بنشینند (تصویر هم‌مبدأ همیشه «لود می‌شود» و
- *    «فیلترشکن روشن است» به همه اعلام می‌شود). رفع: کشِ نتیجه در
- *    localStorage با TTL + یک URL به‌ازای هر خانواده + گیتِ dismissed/auth
- *    + فقط یک‌بار در هر سند SPA. سنتینل این آزمون همان ساختار را قفل می‌کند.
+ *    آن‌ها تصاویرِ پروبِ تشخیص فیلترشکن در pwa-sheets بودند. v0.95.0 —
+ *    گزارشِ دوبارهٔ صاحب سایت (facebook/twitter/telegram با
+ *    ERR_CONNECTION_REFUSED/TIMEOUT و کندیِ صفحات) کلِ پروب و شیتِ VPN
+ *    حذف شد؛ تشخیص فیلترشکن بدون درخواستِ خارجی ممکن نیست، پس هیچ
+ *    درخواستی به هیچ دامنهٔ خارجی نمی‌رود. سنتینلِ این آزمون «صفر
+ *    دامنهٔ خارجی + بازگشتِ مودالِ نصبِ خودکار» را قفل می‌کند.
  *
  * 3) «کلاً سایت کند شده» — سمت سرور: RefreshDeploymentCache بعد از هر
  *    دیپلوی فقط optimize:clear می‌زد و هیچ‌کس کش‌ها را بازنمی‌ساخت؛ سایت
@@ -126,40 +127,37 @@ class V092PerfRebuildAndOtpScriptTest extends TestCase
         $this->assertStringContainsString('window.__otpCd', $script); // stays global on purpose
     }
 
-    /* ══════════════════ VPN probe (pwa-sheets sentinel) ══════════════════ */
+    /* ══════════════════ PWA sheets sentinel (v0.95.0) ══════════════════ */
 
-    public function test_vpn_probe_is_cached_gated_and_one_url_per_family(): void
+    public function test_pwa_sheet_probes_no_foreign_host_and_auto_opens_the_install_modal(): void
     {
         $content = file_get_contents(
             __DIR__.'/../../resources/views/partials/pwa-sheets.blade.php',
         );
 
-        // verdict cache: localStorage key + helpers + SPA-document dedupe
-        $this->assertStringContainsString("ls('ip.vpn.state')", $content);
-        $this->assertStringContainsString('function vpnCached()', $content);
-        $this->assertStringContainsString('function vpnRemember(', $content);
-        $this->assertStringContainsString('window.__ipwaVpnProbed', $content);
+        // v0.95.0 — «از سایت های خارجی نباید cdn داشته باشیم؛ این سایت ها در
+        // ایران فیلتر هستن و باعث میشه صفحه ها دیر لود بشن» — the VPN image
+        // probe is GONE, together with every foreign request and the ?ipwa=
+        // cache-buster:
+        $this->assertStringNotContainsString('facebook.com', $content);
+        $this->assertStringNotContainsString('abs.twimg.com', $content);
+        $this->assertStringNotContainsString('telegram.org', $content);
+        $this->assertStringNotContainsString('gstatic.com', $content);
+        $this->assertStringNotContainsString('ipwa=', $content);
+        $this->assertStringNotContainsString('VPN_FAMILIES', $content);
 
-        // never spend requests when the notice can not even be shown
-        $this->assertStringContainsString('if (!canAutoVpn()) {', $content);
+        // …and the custom install modal AUTO-OPENS again on Chromium too —
+        // owner: «وقتی فروشنده در پنل خودش هست … باید مودال نصب رو نمایش
+        // بده، و وقتی هم در صفحه /shop هستیم باید مودال نصب برنامه Mallona
+        // رو بده». The event stays UNPREVENTED so the console stays silent.
+        $this->assertStringContainsString("addEventListener('beforeinstallprompt'", $content);
+        $this->assertStringContainsString("fire('ip-pwa-install', true)", $content);
+        $this->assertStringNotContainsString('e.preventDefault', $content);
 
-        // the four duplicate probe hosts are gone (the owner's console noise)
-        $this->assertStringNotContainsString('https://www.youtube.com/favicon.ico', $content);
-        $this->assertStringNotContainsString('https://www.instagram.com/favicon.ico', $content);
-        $this->assertStringNotContainsString('https://x.com/favicon.ico', $content);
-        $this->assertStringNotContainsString('https://t.me/favicon.ico', $content);
-
-        // exactly FOUR families with ONE url each
-        $block = str($content)->after('var VPN_FAMILIES = {')->before('};')->toString();
-        $this->assertSame(4, substr_count($block, "'https://"));
-        $this->assertSame(1, substr_count($block, 'google: ['));
-        $this->assertSame(1, substr_count($block, 'meta: ['));
-        $this->assertSame(1, substr_count($block, 'twitter: ['));
-        $this->assertSame(1, substr_count($block, 'telegram: ['));
-
-        // the tunnel criterion stays ≥2 families; timeout tightened
-        $this->assertStringContainsString('finish(familiesOk >= 2 && okCount >= 2);', $content);
-        $this->assertStringContainsString('setTimeout(settled, 4500);', $content);
+        // one-time reset of the stale dismissal flags — the owner closed the
+        // sheet during the broken v0.93/0.94 era and the sticky flag would
+        // have kept the FIXED modal hidden forever
+        $this->assertStringContainsString("ls('ip.pwa.gen') !== '2'", $content);
     }
 
     /* ══════════════════ helpers ══════════════════ */

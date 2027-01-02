@@ -1,57 +1,35 @@
 {{-- ═══════════════════════════════════════════════════════════
   PWA sheets — include ONCE per mobile panel layout (before </body>).
 
-  ① Install bottom-sheet — appears when the browser fires
-     beforeinstallprompt (Chrome/Android) or on iOS (manual
-     «Add to Home Screen» guide). Includes the «turn your VPN
-     ON to install» notice (the domain is filtered in Iran).
-  ② VPN-active bottom-sheet — shown at most ONCE per app open.
-     DEFINITIVE reachability probe: inside Iran (no VPN) the big
-     foreign platforms (Meta / X / Telegram / Google-media) are
-     IP+SNI FILTERED, so an image from them can never decode. We
-     probe with <img> loads — an HTML block page CANNOT decode, so
-     it can never fake a success — spread across DIFFERENT platform
-     families. A real tunnel answers for ≥2 families, while an
-     ordinary Iranian connection may leak at most one family
-     (Google's HTTP/3 QUIC/UDP traffic often slips past SNI filters —
-     that leak is exactly what made the old fetch-based probe falsely
-     announce «فیلترشکن فعال است» on every google.com/gstatic target;
-     one ambiguous family is therefore treated as VPN OFF, silently).
-     Fires once per session (sessionStorage): each time the app opens
-     the user is told once, never nagged again until the next open.
-     «دیگه نمایش نده» → localStorage (per role).
+  ① Install bottom-sheet — v0.95.0 (owner: «مودال نصب برنامه را
+     نمایش نمیدهد … باید مودال نصب رو نمایش بده») — the custom
+     sheet AUTO-OPENS again on every platform, per role:
+       • seller panel  → «اپ فروشنده را روی گوشی نصب کنید» (Mallona | فروشنده)
+       • customer (/shop, product, …) → «Mallona را روی گوشی نصب کنید»
+     v0.93.0 had handed the Chromium install to the browser's own
+     banner (to silence one console message) — the owner's custom
+     modal never appeared on Android, which is exactly what he
+     reported. The event stays UNPREVENTED (preventDefault() is what
+     makes Chrome print «Banner not shown…»), so Chrome may still
+     slide its small native bar in; our sheet is the primary,
+     styled surface and closes on appinstalled.
 
-     v0.92.0 COST CONTROL (owner report: the probe images hit FILTERED
-     hosts — ERR_CONNECTION_REFUSED / QUIC timeouts in the console on
-     EVERY page load, and the site felt slow): previously the probe
-     re-ran after every wire:navigate with 8 requests and no memory.
-     Now:
-     • the verdict is CACHED in localStorage («on» 1h / «off» 6h) —
-       repeat page loads inside the TTL fire ZERO probe requests;
-     • ONE url per platform family (4 probes instead of 8) — the
-       criterion is unchanged (≥2 DIFFERENT families must answer;
-       hosts of the same family fail together under the same regime);
-     • dismissed («دیگه نمایش نده») users and auth pages never probe;
-     • the probe runs once per SPA document (window flag), so a
-       wire:navigate re-run of this script never fires a second volley.
-     NOTE: the probe images CANNOT be served from local project paths —
-     a same-origin image always loads, which would announce
-     «VPN روشن است» for every visitor (the whole signal is that a
-     FILTERED host fails without a tunnel and loads with one).
-     ③ Auto-sheet queue — the auto-opening sheets NEVER stack: each
-     claims ONE shared slot (window.__ipAutoSheetOpen). v0.93.0: on
-     Chromium the BROWSER'S OWN install banner owns the install (see
-     the beforeinstallprompt handler below) so the install sheet only
-     auto-opens for the iOS weekly guide; the VPN notice claims when
-     its probe resolves and is parked while the slot is busy. EVERY
-     close path (بستن, backdrop, swipe, buttons, wire:navigate) frees
-     the slot through the sheets' x-effect → __ipwa.releaseSheet(),
-     and a parked sheet slides up automatically right after
-     (ip-auto-sheet-closed event fires too, for observability).
-     Permanent «دیگه نمایش نده» naturally lets the queue continue with
-     the next sheet.
+  ② VPN detection is GONE — v0.95.0 (owner: «از سایت های خارجی
+     نباید cdn داشته باشیم، این سایت ها در ایران فیلتر هستن، و باعث
+     میشه صفحه ها دیر لود بشن»). The old reachability probe fired
+     image requests at facebook / twitter / telegram / gstatic
+     (ERR_CONNECTION_REFUSED / timeouts in the console, sockets
+     held hostage on every page load). Detecting a VPN without
+     touching a foreign host is impossible, so the whole VPN sheet
+     + probe is removed — the only VPN mention left is the static
+     amber notice inside the install sheet (no network cost).
+
+  ③ Auto-sheet queue — the auto-opening sheets never stack: each
+     claims ONE shared slot (window.__ipAutoSheetOpen). EVERY close
+     path (بستن, backdrop, swipe, buttons, wire:navigate) frees the
+     slot through the sheets' x-effect → __ipwa.releaseSheet().
      Debug/E2E API: window.__ipwa
-═══════════════════════════════════════════════════════════ --}}
+════════════════════════════════════════════════════════════ --}}
 @php
     $pwaRole = $role ?? (\App\Support\PanelContext::current()->key() === 'seller' ? 'seller' : 'customer');
     $pwaIsSeller = $pwaRole === 'seller';
@@ -60,7 +38,7 @@
     $pwaInstallTitle = $pwaIsSeller ? 'اپ فروشنده را روی گوشی نصب کنید' : ($pwaApp.' را روی گوشی نصب کنید');
 @endphp
 
-{{-- ─────────── ① Install bottom-sheet ─────────── --}}
+{{-- ─────────── Install bottom-sheet ─────────── --}}
 {{-- wasOpen + x-effect = release the auto-sheet slot on EVERY close path
      (بستن / backdrop / swipe / CTA / programmatic hide / navigation) --}}
 {{-- E2E v0.41 (bug 1a): the $event.detail && guard below is defense-in-depth
@@ -141,7 +119,7 @@
 
                 <div class="mt-3 space-y-2 text-right">
                     @foreach ([
-                        ['icon' => 'rocket', 'title' => 'دسترسی سریع به پنل', 'sub' => $pwaIsSeller ? 'بدون باز کردن مرورگر و جست‌وجو' : 'بدون باز کردن مرورگر و جست‌وجو'],
+                        ['icon' => 'rocket', 'title' => 'دسترسی سریع به پنل', 'sub' => 'بدون باز کردن مرورگر و جست‌وجو'],
                         ['icon' => 'wifi',   'title' => 'حتی وقتی اینترنت قطع است', 'sub' => 'صفحه‌های بازشدهٔ اخیر در دسترس می‌مانند'],
                         ['icon' => 'bell',   'title' => 'پیگیری لحظه‌ای سفارش‌ها', 'sub' => $pwaIsSeller ? 'اعلان سفارش جدید و وضعیت فروشگاه همیشه همراه شما' : 'اعلان‌ها و وضعیت سفارش همیشه همراه شما'],
                     ] as $b)
@@ -172,82 +150,6 @@
     </div>
 </div>
 
-{{-- ─────────── ② VPN-active bottom-sheet ─────────── --}}
-{{-- wasOpen + x-effect = release the auto-sheet slot on EVERY close path
-     (بستن / backdrop / swipe / CTA / programmatic hide / navigation) --}}
-<div x-data="{ open: false, dont: false, wasOpen: false }"
-     x-on:ip-pwa-vpn.window="if ($event.detail && window.__ipwa && !window.__ipwa.canAutoVpn()) return; open = !!$event.detail"
-     x-effect="if (open) { wasOpen = true; window.__ipAutoSheetVisible = 'vpn' } else if (wasOpen) { window.__ipwa && window.__ipwa.releaseSheet('vpn') }"
-     x-cloak x-show="open"
-     class="fixed inset-0 z-[95]"
-     role="dialog" aria-modal="true" aria-labelledby="ip-vpn-title">
-    <div x-show="open" x-transition.opacity.duration.200ms
-         class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
-         x-on:click="open = false; if (dont) { window.__ipwa && window.__ipwa.dismissVpn(); }"></div>
-
-    <div x-show="open"
-         x-transition:enter="transition duration-300 ease-out" x-transition:enter-start="translate-y-full" x-transition:enter-end="translate-y-0"
-         x-transition:leave="transition duration-200 ease-in" x-transition:leave-start="translate-y-0" x-transition:leave-end="translate-y-full"
-         class="absolute inset-x-0 bottom-0 mx-auto flex max-w-[430px] flex-col rounded-t-3xl border border-b-0 border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-
-        <div class="mx-auto mt-2.5 h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700"
-             x-on:touchstart="window.__ipwaSwipe = $event.touches[0].clientY"
-             x-on:touchmove="if (window.__ipwaSwipe !== null && $event.touches[0].clientY - window.__ipwaSwipe > 70) { window.__ipwaSwipe = null; open = false; if (dont) { window.__ipwa && window.__ipwa.dismissVpn(); } }"></div>
-
-        <div class="scroll-slim max-h-[86dvh] overflow-y-auto px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-4">
-            <div class="flex items-start justify-between">
-                <button type="button" x-on:click="open = false; if (dont) { window.__ipwa && window.__ipwa.dismissVpn(); }"
-                        class="grid size-9 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-                        aria-label="بستن">
-                    <x-icon name="x" class="size-5" />
-                </button>
-            </div>
-
-            <div class="-mt-7 flex flex-col items-center text-center">
-                <span class="grid size-20 place-items-center rounded-[1.4rem] bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-xl shadow-primary-600/30">
-                    <x-icon name="shield-off" class="size-9" />
-                </span>
-                <h2 id="ip-vpn-title" class="mt-4 text-lg font-extrabold text-slate-900 dark:text-white">فیلترشکن شما فعال است</h2>
-                <p class="mt-1.5 text-[13px] leading-6 text-slate-500 dark:text-slate-400">برای بهره‌بری سریع‌تر، اتصال پایدار و سرعت بهتر، لطفاً فیلترشکن خود را خاموش کنید.</p>
-                <span class="mt-3 inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-1.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    <span class="size-2 rounded-full bg-emerald-500"></span>
-                    اتصال فعال از طریق: فیلترشکن
-                </span>
-            </div>
-
-            <div class="mt-4 space-y-2 text-right">
-                @foreach ([
-                    ['icon' => 'zap',    'title' => 'سرعت بارگذاری بالاتر',   'sub' => 'ترافیک مستقیم به سرور داخلی، بدون دورزدن از سرور خارجی'],
-                    ['icon' => 'check',  'title' => 'اتصال پایدارتر در پنل‌ها', 'sub' => 'قطع‌وصل کمتر هنگام کار، گفتگو و آپلود مدارک'],
-                    ['icon' => 'cpu',    'title' => 'مصرف بهینهٔ اینترنت',     'sub' => 'ترافیک داخلی معمولاً نیم‌بها محاسبه می‌شود'],
-                ] as $b)
-                    <div class="flex items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/60">
-                        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary-100 text-primary-600 dark:bg-primary-950 dark:text-primary-400">
-                            <x-icon name="{{ $b['icon'] }}" class="size-4.5" />
-                        </span>
-                        <div>
-                            <div class="pointer-events-none text-[13px] font-extrabold text-slate-800 dark:text-slate-200">{{ $b['title'] }}</div>
-                            <div class="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">{{ $b['sub'] }}</div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-
-            <button type="button" x-on:click="open = false; if (dont) { window.__ipwa && window.__ipwa.dismissVpn(); }"
-                    class="mt-4 w-full rounded-2xl bg-gradient-to-l from-primary-500 via-primary-600 to-primary-800 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary-600/30 transition active:scale-[0.98]">
-                متوجه شدم، خاموش می‌کنم
-            </button>
-
-            <label class="mt-3 flex cursor-pointer items-center justify-center gap-2 text-xs text-slate-400 select-none">
-                <input type="checkbox" x-model="dont" class="size-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800">
-                دیگه نمایش نده
-            </label>
-
-            <p class="mt-2 text-center text-[11px] leading-5 text-slate-400 dark:text-slate-500">پس از خاموش‌کردن فیلترشکن، صفحه را یک بار رفرش کنید تا اتصال جدید برقرار شود.</p>
-        </div>
-    </div>
-</div>
-
 <script>
 (function () {
     'use strict';
@@ -274,16 +176,25 @@
     var deferredPrompt = null;
     var installShownThisLoad = false;
     var installOpen = false;
-    var vpnProbeDone = false;
-    var vpnState = 'unknown'; // unknown | probing | on | off
+
+    // ── v0.95.0 — one-time reset of the sticky dismissal flags ──────────
+    // The old auto-open was broken on Android (v0.93/0.94) and the owner
+    // closed whatever he saw — the «بستن = dismissal forever» flags from
+    // that era would keep the FIXED modal hidden for him forever. One
+    // generation bump clears those stale flags once, for everyone.
+    try {
+        if (ls('ip.pwa.gen') !== '2') {
+            ['ip.pwa.dismissed.' + ROLE, 'ip.pwa.snooze.' + ROLE, 'ip.pwa.ios.hint.' + ROLE, 'ip-pwa-banner-dismissed']
+                .forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+            ls('ip.pwa.gen', '2');
+        }
+    } catch (e) {}
 
     // ── auto-sheet queue: at most ONE auto-opening sheet on screen ──
     // State lives on `window` (not in this closure) on purpose: this
     // partial's inline script re-runs after every wire:navigate, and the
     // queue must survive those re-runs without double-arming. The claim
-    // dedupe below makes re-execution a no-op. The install banner always
-    // claims first (at prompt/iOS-schedule time), the VPN notice parks
-    // behind it and slides up as soon as the banner is dismissed.
+    // dedupe below makes re-execution a no-op.
     if (!window.__ipAutoSheetWaiters) window.__ipAutoSheetWaiters = [];
     if (!window.__ipAutoSheetClaimed) window.__ipAutoSheetClaimed = {};
 
@@ -339,187 +250,6 @@
     function canAutoInstall() {
         return !standalone() && !dismissedForever() && !bannerDismissed() && !snoozed() && !onAuthPage();
     }
-    function canAutoVpn() { return !onAuthPage() && ls('ip.vpn.dismissed') !== '1'; }
-
-    function maybeQueueVpn() {
-        // the VPN check waits for its turn while the install sheet is open —
-        // closing that sheet (ip-pwa-closed) re-schedules the probe
-        if (!installOpen) runVpnProbe();
-    }
-
-    function runVpnProbe() {
-        if (vpnProbeDone) return;
-
-        // v0.92.0 — never spend the probe requests when the notice can not
-        // even be shown: dismissed users and auth pages skip probing
-        // entirely (previously the network cost was paid regardless).
-        if (!canAutoVpn()) {
-            vpnProbeDone = true;
-            return;
-        }
-
-        // v0.92.0 — a fresh localStorage verdict («on» 1h / «off» 6h)
-        // answers WITHOUT any request; this is what turns the filtered
-        // probe hosts from an every-page-load cost into a once-per-TTL one.
-        var cached = vpnCached();
-        if (cached !== null) {
-            vpnProbeDone = true;
-            vpnState = cached;
-            if (cached === 'on' && !vpnShownThisSession()) {
-                markVpnShown();
-                autoSheetClaim('vpn', function () { fire('ip-pwa-vpn', true); });
-            }
-            return;
-        }
-
-        // v0.92.0 — once per SPA document: this script re-runs after every
-        // wire:navigate; the first run's verdict lands in localStorage, so
-        // later re-runs take the cached path above (no second volley).
-        if (window.__ipwaVpnProbed) { vpnProbeDone = true; return; }
-        window.__ipwaVpnProbed = true;
-        vpnProbeDone = true;
-
-        probeVpn().then(function (on) {
-            // at most ONE notice per app open (sessionStorage) — every
-            // fresh open of the app may show it a single time again,
-            // «دیگه نمایش نده» still silences it forever
-            if (on && !onAuthPage() && !vpnShownThisSession() && ls('ip.vpn.dismissed') !== '1') {
-                markVpnShown();
-                // never stack on the install banner: if it holds the
-                // auto-sheet slot, this open is parked until it closes
-                autoSheetClaim('vpn', function () { fire('ip-pwa-vpn', true); });
-            }
-        });
-    }
-
-    function vpnShownThisSession() {
-        try { return sessionStorage.getItem('ip.vpn.shown.' + ROLE) === '1'; } catch (e) { return false; }
-    }
-
-    function markVpnShown() {
-        try { sessionStorage.setItem('ip.vpn.shown.' + ROLE, '1'); } catch (e) {}
-    }
-
-    // ── DEFINITIVE VPN detection (cross-family image probes) ─────────
-    // Inside Iran WITHOUT a VPN these platforms are IP+SNI blocked — a
-    // real image can never arrive, and an ISP block page is HTML, which
-    // an <img> simply cannot decode (the old no-cors fetch() treated any
-    // HTTP response — including Google's QUIC leak and block pages — as
-    // success and falsely reported «فیلترشکن فعال است»). Probes are
-    // grouped by platform FAMILY; a genuine tunnel answers for several
-    // families at once, while an ordinary Iranian connection may leak at
-    // most one (Google HTTP/3 over UDP often bypasses SNI filtering).
-    //   ≥2 families answered  ⇒ definitely tunnelled ⇒ VPN on
-    //   0–1 family answered   ⇒ ambiguous / direct ⇒ VPN off (silent)
-    var VPN_FAMILIES = {
-        // v0.92.0 — ONE probe host per family (4 requests instead of 8).
-        // The tunnel criterion is unchanged: ≥2 DIFFERENT platform families
-        // answering means tunneled traffic. Redundancy WITHIN a family added
-        // little — both hosts of the same family live under the same country
-        // block regime, so they fail and succeed together. Dropped: the
-        // youtube.com, instagram.com, x.com and t.me duplicates (their
-        // console noise was the owner's complaint; the QUIC-hanging ones are
-        // the worst offenders because they occupy the browser's sockets the
-        // longest).
-        google: [
-            'https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png',
-        ],
-        meta: [
-            'https://www.facebook.com/favicon.ico',
-        ],
-        twitter: [
-            'https://abs.twimg.com/favicons/twitter.3.ico',
-        ],
-        telegram: [
-            'https://telegram.org/favicon.ico',
-        ],
-    };
-
-    // ── v0.92.0 — verdict cache (localStorage) ───────────────────────
-    // Value shape: "on|<ms>" / "off|<ms>". TTLs: a fresh «on» verdict is
-    // re-probed after ONE hour (VPNs get turned off fairly often and the
-    // notice must return promptly), a fresh «off» verdict is trusted for
-    // SIX hours (turning a VPN ON is rarer and only delays the notice).
-    function vpnCached() {
-        var raw = ls('ip.vpn.state');
-        if (!raw) return null;
-        var i = raw.indexOf('|');
-        if (i < 1) return null;
-        var state = raw.slice(0, i);
-        var at = Number(raw.slice(i + 1));
-        if ((state !== 'on' && state !== 'off') || !at) return null;
-        if (Date.now() - at > (state === 'on' ? 3600e3 : 6 * 3600e3)) return null;
-        return state;
-    }
-
-    function vpnRemember(state) {
-        ls('ip.vpn.state', state + '|' + Date.now());
-    }
-
-    function probeVpn() {
-        if (vpnState === 'on' || vpnState === 'off') {
-            return Promise.resolve(vpnState === 'on');
-        }
-        vpnState = 'probing';
-
-        return new Promise(function (resolve) {
-            var settled = false;
-
-            function finish(on) {
-                if (settled) return;
-                settled = true;
-                vpnState = on ? 'on' : 'off';
-                vpnRemember(vpnState); // v0.92.0 — persist the verdict (TTL in vpnCached)
-                resolve(on);
-            }
-
-            if (navigator.onLine === false) { finish(false); return; }
-
-            var total = 0;
-            var done = 0;
-            var familiesOk = 0;
-            var okCount = 0;
-
-            Object.keys(VPN_FAMILIES).forEach(function (family) {
-                total += VPN_FAMILIES[family].length;
-            });
-
-            Object.keys(VPN_FAMILIES).forEach(function (family) {
-                var familyPassed = false;
-
-                VPN_FAMILIES[family].forEach(function (url) {
-                    var imgDone = false;
-                    var img = new Image();
-
-                    function settled() {
-                        if (imgDone) return;
-                        imgDone = true;
-                        if (++done === total) {
-                            finish(familiesOk >= 2 && okCount >= 2); // v0.92.0 — 1 url/family ⇒ familiesOk == okCount
-                        }
-                    }
-
-                    // v0.92.0 — 6.5s → 4.5s: the verdict waits for ALL probes,
-                    // and QUIC-style blackhole hangs never resolve anyway — a
-                    // quicker settle means the notice (or its absence) lands sooner.
-                    var timer = setTimeout(settled, 4500);
-
-                    img.onload = function () {
-                        clearTimeout(timer);
-                        if (!familyPassed) { familyPassed = true; familiesOk++; }
-                        okCount++;
-                        settled();
-                    };
-                    img.onerror = function () {
-                        clearTimeout(timer);
-                        settled();
-                    };
-                    img.referrerPolicy = 'no-referrer';
-                    img.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'ipwa=' + Date.now();
-                });
-            });
-        });
-    }
 
     // ── public API (also the E2E/debug surface) ─────────────────
     window.__ipwa = {
@@ -528,16 +258,13 @@
         standalone: standalone,
         showInstall: function () { fire('ip-pwa-install', true); installShownThisLoad = true; installOpen = true; },
         hideInstall: function () { fire('ip-pwa-install', false); installOpen = false; },
-        showVpn: function () { fire('ip-pwa-vpn', true); },
-        hideVpn: function () { fire('ip-pwa-vpn', false); },
         releaseSheet: autoSheetRelease, // frees the auto-sheet queue slot (used by the sheets' x-effect)
         installNow: function () {
-            // v0.93.0 — the beforeinstallprompt event is NO LONGER
-            // prevented (silence in the console, see the handler below),
-            // and prompt() on a non-prevented event rejects/throws
-            // (InvalidStateError). Every failure — no captured event,
-            // rejection, throw — falls back to the manual guide, which
-            // works on every platform through the browser menu.
+            // v0.93.0 — the beforeinstallprompt event is NOT prevented
+            // (silence in the console), so prompt() works on the captured
+            // event. Every failure — no captured event, rejection, throw —
+            // falls back to the manual guide, which works on every platform
+            // through the browser menu.
             var manual = function () {
                 fire('ip-pwa-install-ios', true);
                 installShownThisLoad = true;
@@ -557,13 +284,9 @@
             } catch (e) { manual(); }
         },
         dismissForever: function () { ls('ip.pwa.dismissed.' + ROLE, '1'); },
-        dismissVpn: function () { ls('ip.vpn.dismissed', '1'); },
         // E2E/debug surface of the auto-open gates (the sheets' Alpine
         // listeners consult these before rendering an auto-open event)
         canAutoInstall: canAutoInstall,
-        canAutoVpn: canAutoVpn,
-        probeVpn: probeVpn,
-        families: VPN_FAMILIES,
         state: function () {
             return {
                 role: ROLE,
@@ -573,9 +296,6 @@
                 dismissed: dismissedForever(),
                 snoozed: snoozed(),
                 bannerDismissed: bannerDismissed(),
-                vpnDismissed: ls('ip.vpn.dismissed') === '1',
-                vpnShownThisSession: vpnShownThisSession(),
-                vpn: vpnState,
                 autoSheet: window.__ipAutoSheetOpen || false,
                 autoSheetVisible: window.__ipAutoSheetVisible || null,
             };
@@ -592,7 +312,6 @@
         ls('ip-pwa-banner-dismissed', String(Date.now()));
         if (!dismissedForever()) ls('ip.pwa.snooze.' + ROLE, String(Date.now() + 3 * DAY));
         installOpen = false;
-        setTimeout(runVpnProbe, 1500); // VPN notice gets its turn afterwards
     });
 
     // wire:navigate swaps in a fresh page where every sheet is closed —
@@ -603,26 +322,35 @@
         if (window.__ipAutoSheetVisible) autoSheetRelease(window.__ipAutoSheetVisible);
     });
 
-    // ── v0.93.0 — «کلا هیچ پیغامی نباید باشه» ─────────────────────
-    // The event is intentionally left UNPREVENTED: calling
-    // preventDefault() makes Chrome print «Banner not shown:
-    // beforeinstallpromptevent.preventDefault() called. The page must
-    // call beforeinstallpromptevent.prompt() to show the banner.» in
-    // the console of EVERY installable page load — the owner's third
-    // console complaint. The browser's OWN install banner (native,
-    // zero console noise, paced by Chrome itself) now does the install
-    // job on Chromium; this app keeps the custom sheet for the iOS
-    // weekly manual guide and manual/debug opens. The captured event is
-    // still recorded so installNow() and the debug state stay honest.
+    // ── Chromium/Android: auto-open the OWNER'S install modal ──────
+    // v0.95.0 — owner: «وقتی فروشنده در پنل خودش هست، و نرم افزار رو نصب
+    // نکرده، باید مودال نصب رو نمایش بده، و وقتی هم در صفحه /shop هستیم
+    // باید مودال نصب برنامه Mallona رو بده». The event is left UNPREVENTED
+    // (preventDefault() is what logs «Banner not shown…» — the owner's
+    // «کلا هیچ پیغامی نباید باشه»); Chrome's small native bar may still
+    // appear, but our styled sheet is the primary surface and closes the
+    // moment the install actually happens (appinstalled below).
     window.addEventListener('beforeinstallprompt', function (e) {
         deferredPrompt = e;
+
+        if (isIOS || !canAutoInstall() || installShownThisLoad) return;
+
+        autoSheetClaim('install', function () {
+            setTimeout(function () {
+                if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
+                if (!canAutoInstall() || standalone()) { autoSheetRelease('install'); return; }
+                if (installShownThisLoad || installOpen) { autoSheetRelease('install'); return; }
+                installShownThisLoad = true;
+                installOpen = true;
+                fire('ip-pwa-install', true);
+            }, 2500); // let the page settle first — the sheet must never fight the first paint
+        });
     });
 
     window.addEventListener('appinstalled', function () {
         ls('ip.pwa.installed.' + ROLE, '1');
         installOpen = false;
         fire('ip-pwa-install', false);
-        fire('ip-pwa-vpn', false);
         autoSheetRelease('install'); // also frees a claimed-but-not-yet-shown banner
     });
 
@@ -633,8 +361,7 @@
     if (isIOS && canAutoInstall()) {
         var lastHint = Number(ls('ip.pwa.ios.hint.' + ROLE) || 0);
         var ran = false;
-        // hold the auto-sheet slot while the 5s decision window runs so
-        // the VPN notice can never jump ahead of the iOS guide
+        // hold the auto-sheet slot while the 5s decision window runs
         autoSheetClaim('install', function () {
             setTimeout(function () {
                 if (window.__ipAutoSheetOpen !== 'install') return; // queue was reset meanwhile
@@ -645,25 +372,11 @@
                     ls('ip.pwa.ios.hint.' + ROLE, String(Date.now()));
                     fire('ip-pwa-install-ios', true);
                 } else {
-                    autoSheetRelease('install'); // snoozed this week — VPN notice gets its turn
+                    autoSheetRelease('install'); // snoozed this week
                 }
             }, 5000);
         });
     }
-
-    // ── VPN reachability probe: right after the app opens (only while
-    //    the tab is visible — background tabs throttle timers and would
-    //    make the probes look blocked when they are not). Fires the
-    //    notice ONCE per app open, shortly after the first paint. ─────
-    setTimeout(function () {
-        if (document.visibilityState === 'visible') { maybeQueueVpn(); return; }
-        var onVisible = function () {
-            if (document.visibilityState !== 'visible') return;
-            document.removeEventListener('visibilitychange', onVisible);
-            maybeQueueVpn();
-        };
-        document.addEventListener('visibilitychange', onVisible);
-    }, 2000);
 
     // ── service worker (needed for the install prompt) ──────────
     if ('serviceWorker' in navigator) {

@@ -230,6 +230,23 @@
                                     @php
                                         $existing = \App\Support\SellerIdentity::answerFor($verification, $field['id']);
                                     @endphp
+                                    @if ($field['id'] === \App\Support\SellerIdentity::SELFIE_FIELD_ID)
+                                        {{-- v0.95.0 — بنرِ راهنمای «عکس سلفی با کارت ملی» —
+                                             کلیکِ واضح (آیکونِ سؤال + پالس) و مودالِ از پایین --}}
+                                        <button type="button" x-on:click="$dispatch('open-selfie-guide')"
+                                                class="group mt-2 flex w-full items-center gap-2.5 rounded-xl border border-amber-300 bg-gradient-to-l from-amber-50 to-orange-50 px-3.5 py-3 text-right shadow-sm transition hover:border-amber-400 active:scale-[.99] dark:border-amber-700/60 dark:from-amber-950/40 dark:to-orange-950/30"
+                                                wire:key="selfie-guide-banner">
+                                            <span class="relative grid size-8 shrink-0 place-items-center rounded-full bg-amber-500 text-white shadow-lg shadow-amber-500/30">
+                                                <x-icon name="help-circle" class="size-4.5" />
+                                                <span class="absolute inset-0 animate-ping rounded-full bg-amber-400/50"></span>
+                                            </span>
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block text-[11.5px] font-extrabold text-amber-800 dark:text-amber-200">راهنمای گرفتن عکس سلفی را حتما بخوانید</span>
+                                                <span class="mt-0.5 block text-[9.5px] font-bold text-amber-600/90 dark:text-amber-300/80">برای دیدن نکات مهم و نمونهٔ درست، ضربه بزنید</span>
+                                            </span>
+                                            <x-icon name="chevron-left" class="size-4 shrink-0 text-amber-500 transition group-hover:-translate-x-0.5" />
+                                        </button>
+                                    @endif
                                     @if ($existing && $existing->file_path)
                                         <div class="mb-2 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/30">
                                             <img src="{{ route('seller.profile.identity.file', ['file' => $existing->id]) }}"
@@ -329,5 +346,57 @@
                 </div>
             @endif
         </form>
+    </div>
+
+    {{-- ═════════ v0.95.0 — مودالِ راهنمای «عکس سلفی با کارت ملی» ═════════
+         با ضربه روی بنرِ راهنما از پایین باز می‌شود: تصویرِ نمونهٔ درست +
+         متنِ راهنما (متنِ قابل‌ویرایشِ مدیر از تنظیمات — پیش‌فرض همان متنِ
+         SellerIdentity::SELFIE_GUIDE_DEFAULT). --}}
+    <div x-data="{ open: false }" x-on:open-selfie-guide.window="open = true"
+         x-cloak x-show="open"
+         class="fixed inset-0 z-[95]"
+         role="dialog" aria-modal="true" aria-labelledby="selfie-guide-title">
+        <div x-show="open" x-transition.opacity.duration.200ms
+             class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+             x-on:click="open = false"></div>
+
+        <div x-show="open"
+             x-transition:enter="transition duration-300 ease-out" x-transition:enter-start="translate-y-full" x-transition:enter-end="translate-y-0"
+             x-transition:leave="transition duration-200 ease-in" x-transition:leave-start="translate-y-0" x-transition:leave-end="translate-y-full"
+             class="absolute inset-x-0 bottom-0 mx-auto flex max-w-[430px] flex-col rounded-t-3xl border border-b-0 border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+
+            {{-- drag handle + swipe-down to close --}}
+            <div class="mx-auto mt-2.5 h-1.5 w-12 shrink-0 rounded-full bg-slate-300 dark:bg-slate-700"
+                 x-on:touchstart="window.__selfieGuideSwipe = $event.touches[0].clientY"
+                 x-on:touchmove="if (window.__selfieGuideSwipe !== null && $event.touches[0].clientY - window.__selfieGuideSwipe > 70) { window.__selfieGuideSwipe = null; open = false; }"></div>
+
+            <div class="scroll-slim max-h-[86dvh] overflow-y-auto px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3">
+                <div class="flex items-start justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="grid size-9 place-items-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400">
+                            <x-icon name="help-circle" class="size-4.5" />
+                        </span>
+                        <h2 id="selfie-guide-title" class="text-[13.5px] font-extrabold">راهنمای گرفتن عکس سلفی با کارت ملی</h2>
+                    </div>
+                    <button type="button" x-on:click="open = false"
+                            class="grid size-9 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                            aria-label="بستن راهنما">
+                        <x-icon name="x" class="size-5" />
+                    </button>
+                </div>
+
+                {{-- تصویرِ راهنما — نمونهٔ درستِ گرفتن عکس --}}
+                <img src="{{ \App\Support\SellerIdentity::SELFIE_GUIDE_IMAGE }}" alt="نمونهٔ درست گرفتن عکس سلفی با کارت ملی"
+                     class="mt-3 w-full rounded-2xl border border-slate-200 bg-slate-50 object-cover dark:border-slate-700 dark:bg-slate-800" loading="lazy">
+
+                {{-- متنِ راهنما — قابل‌ویرایش از تنظیماتِ مدیریت --}}
+                <div class="mt-3 whitespace-pre-line rounded-2xl border border-slate-100 bg-slate-50 p-4 text-[12px] font-semibold leading-7 text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200">{{ \App\Support\SellerIdentity::selfieGuideText() }}</div>
+
+                <button type="button" x-on:click="open = false"
+                        class="mt-4 w-full rounded-2xl bg-gradient-to-l from-teal-600 to-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-teal-600/25 transition hover:brightness-105 active:scale-[.98]">
+                    خواندم، متوجه شدم
+                </button>
+            </div>
+        </div>
     </div>
 </div>

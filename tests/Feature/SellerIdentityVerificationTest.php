@@ -168,8 +168,13 @@ class SellerIdentityVerificationTest extends TestCase
 
         $this->assertTrue((bool) Setting::get('shops.verification_enabled'));
         $this->assertSame(['first_name' => true, 'last_name' => false, 'national_code' => true, 'birth_date' => false], SellerIdentity::personalRequired());
-        $this->assertCount(1, SellerIdentity::documentFields());
-        $this->assertSame('شماره دوم', SellerIdentity::documentFields()[0]['label']);
+
+        // v0.95.0 — «عکس سلفی با کارت ملی» ردیفِ پیش‌فرضِ فهرست است: حتی وقتی
+        // مدیر فقط «شماره دوم» را ذخیره کرده، سلفی هم در لیست می‌ماند.
+        $fields = SellerIdentity::documentFields();
+        $this->assertCount(2, $fields);
+        $this->assertSame('شماره دوم', $fields[0]['label']);
+        $this->assertSame(SellerIdentity::SELFIE_FIELD_ID, $fields[1]['id']);
 
         // مورف چک‌لیستِ همهٔ فروشندگان از حقیقت تازه می‌خواند
         $this->assertFalse(Cache::has(SellerOnboarding::cacheKey($seller->id)));
